@@ -1,4 +1,8 @@
 {
+  "app": {
+    "id": "com.schroedernathan.arcadeempire",
+    "name": "Arcade Empire"
+  },
   "game": {
     "assets": true
   }
