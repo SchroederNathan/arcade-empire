@@ -1,0 +1,9 @@
+{
+  "name": "arcade-empire",
+  "version": "0.0.0",
+  "private": true,
+  "scripts": {
+    "check": "bun tools/check-exact.mjs && bun exact.mjs test-rust && bun exact.mjs test web",
+    "exact:pin": "bun tools/pin-exact.mjs"
+  }
+}
