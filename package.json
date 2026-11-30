@@ -3,7 +3,8 @@
   "version": "0.0.0",
   "private": true,
   "scripts": {
-    "check": "bun tools/check-exact.mjs && bun exact.mjs test-rust && bun exact.mjs test web",
-    "exact:pin": "bun tools/pin-exact.mjs"
+    "check": "bun tools/check-exact.mjs && bun tools/sprites/pack.mjs --check && bun test tools/ && bun exact.mjs test-rust && bun exact.mjs test web",
+    "exact:pin": "bun tools/pin-exact.mjs",
+    "sprites": "bun tools/sprites/placeholders.mjs && bun tools/sprites/pack.mjs"
   }
 }
