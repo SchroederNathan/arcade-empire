@@ -56,6 +56,18 @@ pub struct Player {
     pub ui: Ui,
 }
 
+/// What the world knows about the host's clock and the last save it sent.
+#[derive(Default, Resource)]
+pub struct Session {
+    /// The host answered `hello` with `start` or `load`.
+    pub known: bool,
+    /// The host's clock less the world's clock, in milliseconds.
+    pub clock_offset_ms: f64,
+    pub saved_tick: u64,
+    pub saved_cash: i64,
+    pub saved_revision: u32,
+}
+
 /// Wheel movement that doubles the zoom.
 const WHEEL_PER_DOUBLING: f32 = 400.0;
 /// Art pixels per second that the keyboard pans at zoom 1.
@@ -103,6 +115,7 @@ impl Game for ArcadeEmpire {
         let centre = iso::to_world((a.x + b.x + 1) as f32 / 2.0, (a.y + b.y + 1) as f32 / 2.0);
         w.insert_resource(arcade);
         w.insert_resource(Player::default());
+        w.insert_resource(Session::default());
         w.insert_resource(Lens {
             view: View { centre, zoom: 1.0 },
             ..Lens::default()
@@ -128,6 +141,7 @@ impl Game for ArcadeEmpire {
 
     fn tick(w: &mut World, input: &Input, _: &Options) {
         let gestures = read_pointers(w, input);
+        keep(w, input);
         play(w, input, &gestures);
         simulate(w);
         scene::sync(w);
@@ -205,6 +219,84 @@ fn read_pointers(w: &mut World, input: &Input) -> Vec<Gesture> {
     lens.view
         .clamp_centre(Vec2::new(west, south), Vec2::new(east, 0.0));
     gestures
+}
+
+/// Asks the host for its save and clock, loads the save it sends, and sends saves back.
+fn keep(w: &mut World, input: &Input) {
+    let (Ok(catalog), Ok(tuning)) = (
+        w.table::<Catalog>(catalog::TABLE),
+        w.table::<Tuning>(tuning::TABLE),
+    ) else {
+        return;
+    };
+    let hz = u64::from(ArcadeEmpire::HZ);
+    let tick = w.tick();
+    let world_ms = tick as f64 * 1000.0 / hz as f64;
+    let mut session = w.resource_mut::<Session>();
+    let mut arcade = w.resource_mut::<Arcade>();
+    let mut player = w.resource_mut::<Player>();
+    for text in input.messages() {
+        let (now_ms, loaded) = match HudMessage::parse(text) {
+            Some(HudMessage::Start { now_ms }) => (now_ms, None),
+            Some(HudMessage::Load { now_ms, text }) => (now_ms, Some(text)),
+            _ => continue,
+        };
+        session.known = true;
+        session.clock_offset_ms = now_ms - world_ms;
+        session.saved_tick = tick;
+        session.saved_cash = arcade.cash;
+        session.saved_revision = arcade.revision;
+        let Some(text) = loaded else {
+            continue;
+        };
+        let restored = save::decode(&text).and_then(|saved| {
+            let away = save::away(&saved, now_ms, tuning);
+            save::restore(&saved, catalog).map(|arcade| (arcade, away))
+        });
+        match restored {
+            Ok((mut back, away)) => {
+                back.cash += away.earned;
+                back.revision = arcade.revision + 1;
+                back.paths_revision = back.revision;
+                *arcade = back;
+                player.ui = Ui::default();
+                if away.earned > 0 {
+                    let welcome = format!(
+                        "Welcome back! You earned ${} while you were away.",
+                        away.earned
+                    );
+                    player.ui.say(welcome, tick);
+                }
+                session.saved_tick = tick;
+                session.saved_cash = arcade.cash - away.earned;
+                session.saved_revision = arcade.revision;
+            }
+            Err(_) => {
+                w.emit("loadfailed");
+                player.ui.say("The saved arcade could not be read.", tick);
+            }
+        }
+    }
+    if !session.known {
+        if tick % hz == 1 {
+            w.emit("hello");
+        }
+        return;
+    }
+    let rebuilt = arcade.revision != session.saved_revision;
+    let changed = rebuilt || arcade.cash != session.saved_cash;
+    let wait = if rebuilt {
+        hz
+    } else {
+        u64::from(tuning.autosave_seconds) * hz
+    };
+    if changed && tick >= session.saved_tick + wait {
+        let text = save::encode(&arcade, session.clock_offset_ms + world_ms);
+        w.emit(format!("save {text}"));
+        session.saved_tick = tick;
+        session.saved_cash = arcade.cash;
+        session.saved_revision = arcade.revision;
+    }
 }
 
 /// Applies the HUD's messages, the shortcut keys and the pointer gestures to the arcade.
