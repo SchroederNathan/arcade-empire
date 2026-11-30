@@ -15,7 +15,10 @@ fn a_tile_is_a_64_by_32_diamond() {
 fn a_world_position_maps_back_to_its_floor_point() {
     for (x, y) in [(0.0, 0.0), (3.25, 7.5), (-2.0, 11.0), (23.99, 0.01)] {
         let (fx, fy) = to_floor(to_world(x, y));
-        assert!((fx - x).abs() < 1e-4 && (fy - y).abs() < 1e-4, "{x},{y} -> {fx},{fy}");
+        assert!(
+            (fx - x).abs() < 1e-4 && (fy - y).abs() < 1e-4,
+            "{x},{y} -> {fx},{fy}"
+        );
     }
 }
 

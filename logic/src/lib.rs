@@ -1,3 +1,4 @@
+pub mod grid;
 pub mod iso;
 
 use exact_game::character::Character;
