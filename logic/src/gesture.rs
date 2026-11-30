@@ -1,0 +1,187 @@
+//! Turns pointer contacts into taps, drags and pinches.
+use exact_game::{Data, Vec2};
+
+/// A contact that moves at most this many points before it lifts is a tap.
+pub const TAP_SLOP: f32 = 8.0;
+
+/// A contact that is down, with the position where it went down.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Contact {
+    pub id: u64,
+    pub origin: Vec2,
+    pub position: Vec2,
+}
+
+/// A contact that ended this tick.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Lift {
+    pub id: u64,
+    pub origin: Vec2,
+    pub at: Vec2,
+    /// The host took the contact away. A cancelled contact never taps.
+    pub cancelled: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Gesture {
+    Tap {
+        at: Vec2,
+    },
+    DragStart {
+        from: Vec2,
+    },
+    /// `delta` is the movement since the previous tick.
+    Drag {
+        from: Vec2,
+        to: Vec2,
+        delta: Vec2,
+    },
+    DragEnd {
+        from: Vec2,
+        to: Vec2,
+    },
+    /// Two contacts moved. `scale` is the ratio of their distance to the previous tick's
+    /// distance, and `delta` is the movement of their midpoint.
+    Pinch {
+        centre: Vec2,
+        scale: f32,
+        delta: Vec2,
+    },
+}
+
+/// What the pointers are doing between ticks.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Data)]
+pub enum Tracking {
+    #[default]
+    Idle,
+    Pressed {
+        id: u64,
+        origin: Vec2,
+    },
+    Dragging {
+        id: u64,
+        origin: Vec2,
+        last: Vec2,
+    },
+    Pinching {
+        a: u64,
+        b: u64,
+        centre: Vec2,
+        spread: f32,
+    },
+}
+
+impl Tracking {
+    /// Advances by one tick. `down` holds the contacts that are down now, in id order, and
+    /// `lifts` the contacts that ended since the previous tick.
+    pub fn step(&mut self, down: &[Contact], lifts: &[Lift]) -> Vec<Gesture> {
+        let mut gestures = Vec::new();
+        if let [first, second, ..] = down {
+            let centre = (first.position + second.position) / 2.0;
+            let spread = first.position.distance(second.position).max(1.0);
+            match *self {
+                Self::Pinching {
+                    a,
+                    b,
+                    centre: before,
+                    spread: old,
+                } if (a, b) == (first.id, second.id) => gestures.push(Gesture::Pinch {
+                    centre,
+                    scale: spread / old,
+                    delta: centre - before,
+                }),
+                Self::Dragging { origin, last, .. } => gestures.push(Gesture::DragEnd {
+                    from: origin,
+                    to: last,
+                }),
+                _ => {}
+            }
+            *self = Self::Pinching {
+                a: first.id,
+                b: second.id,
+                centre,
+                spread,
+            };
+            return gestures;
+        }
+        let Some(contact) = down.first() else {
+            match *self {
+                Self::Idle => {
+                    let quick = lifts
+                        .iter()
+                        .find(|lift| !lift.cancelled && lift.origin.distance(lift.at) <= TAP_SLOP);
+                    gestures.extend(quick.map(|lift| Gesture::Tap { at: lift.at }));
+                }
+                Self::Pressed { id, .. } => {
+                    let lift = lifts.iter().find(|lift| lift.id == id && !lift.cancelled);
+                    gestures.extend(lift.map(|lift| Gesture::Tap { at: lift.at }));
+                }
+                Self::Dragging { id, origin, last } => {
+                    let to = lifts
+                        .iter()
+                        .find(|lift| lift.id == id)
+                        .map_or(last, |lift| lift.at);
+                    gestures.push(Gesture::DragEnd { from: origin, to });
+                }
+                Self::Pinching { .. } => {}
+            }
+            *self = Self::Idle;
+            return gestures;
+        };
+        match *self {
+            Self::Dragging { id, origin, last } if id == contact.id => {
+                if contact.position != last {
+                    gestures.push(Gesture::Drag {
+                        from: origin,
+                        to: contact.position,
+                        delta: contact.position - last,
+                    });
+                }
+                *self = Self::Dragging {
+                    id,
+                    origin,
+                    last: contact.position,
+                };
+            }
+            Self::Pinching { .. } => {
+                gestures.push(Gesture::DragStart {
+                    from: contact.position,
+                });
+                *self = Self::Dragging {
+                    id: contact.id,
+                    origin: contact.position,
+                    last: contact.position,
+                };
+            }
+            _ => {
+                if let Self::Dragging { origin, last, .. } = *self {
+                    gestures.push(Gesture::DragEnd {
+                        from: origin,
+                        to: last,
+                    });
+                }
+                if contact.origin.distance(contact.position) > TAP_SLOP {
+                    gestures.push(Gesture::DragStart {
+                        from: contact.origin,
+                    });
+                    gestures.push(Gesture::Drag {
+                        from: contact.origin,
+                        to: contact.position,
+                        delta: contact.position - contact.origin,
+                    });
+                    *self = Self::Dragging {
+                        id: contact.id,
+                        origin: contact.origin,
+                        last: contact.position,
+                    };
+                } else {
+                    *self = Self::Pressed {
+                        id: contact.id,
+                        origin: contact.origin,
+                    };
+                }
+            }
+        }
+        gestures
+    }
+}
