@@ -5,6 +5,7 @@
   "scripts": {
     "check": "bun tools/check-exact.mjs && bun tools/sprites/pack.mjs --check && bun test tools/ && bun exact.mjs test-rust && bun exact.mjs test web",
     "exact:pin": "bun tools/pin-exact.mjs",
-    "sprites": "bun tools/sprites/placeholders.mjs && bun tools/sprites/pack.mjs"
+    "sprites": "bun tools/sprites/placeholders.mjs && bun tools/sprites/pack.mjs",
+    "testflight": "bash tools/testflight.sh"
   }
 }
