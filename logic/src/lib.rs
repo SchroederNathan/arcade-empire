@@ -10,6 +10,7 @@ pub mod iso;
 pub mod path;
 pub mod plot;
 pub mod scene;
+pub mod tuning;
 pub mod view;
 
 use exact_game::*;

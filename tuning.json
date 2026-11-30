@@ -1,0 +1,7 @@
+{
+ "starting_cash": 1000,
+ "land_base_price": 60,
+ "land_price_step": 3,
+ "sell_refund": 0.5,
+ "undo_limit": 20
+}
