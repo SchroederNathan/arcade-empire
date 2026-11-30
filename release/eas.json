@@ -1,0 +1,28 @@
+{
+  "cli": {
+    "version": ">= 21.4.0",
+    "appVersionSource": "remote"
+  },
+  "build": {
+    "production": {
+      "autoIncrement": true,
+      "distribution": "store",
+      "environment": "production",
+      "bun": "1.4.2",
+      "ios": {
+        "config": "exact-ios-store.yml",
+        "image": "macos-tahoe-26.6-xcode-27.2"
+      }
+    },
+    "unsigned": {
+      "distribution": "store",
+      "environment": "production",
+      "withoutCredentials": true,
+      "bun": "1.4.2",
+      "ios": {
+        "config": "exact-ios-unsigned.yml",
+        "image": "macos-tahoe-26.6-xcode-27.2"
+      }
+    }
+  }
+}
