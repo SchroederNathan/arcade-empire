@@ -1,13 +1,13 @@
 mod common;
 
-use arcade_empire_logic::save::{decode, SaveV1};
+use arcade_empire_logic::save::{decode, Save};
 use arcade_empire_logic::{Arcade, ArcadeEmpire};
 use common::{post, published_number, published_text, start, tap_tile};
 use exact_game::{Sim, Transform};
 
 const NOON: f64 = 1_795_996_112_395.0;
 
-fn saves(game: &mut Sim<ArcadeEmpire>) -> Vec<SaveV1> {
+fn saves(game: &mut Sim<ArcadeEmpire>) -> Vec<Save> {
     game.take_messages()
         .iter()
         .filter_map(|message| message.strip_prefix("save "))
@@ -72,7 +72,7 @@ fn a_construction_change_is_saved_within_a_second_with_the_hosts_time() {
     let sent = saves(&mut game);
     let save = sent.last().expect("no save after a change");
     assert_eq!(save.cash, 850);
-    assert_eq!(save.objects.len(), 8);
+    assert_eq!(save.objects.len(), 9);
     let elapsed_ms = (f64::from(game.world().now().seconds()) - started) * 1000.0;
     assert!(save.saved_at_ms > NOON && save.saved_at_ms <= NOON + elapsed_ms + 100.0);
 }

@@ -8,11 +8,12 @@ use crate::catalog::Catalog;
 use crate::crowd::Crowd;
 use crate::grid::{Edge, Rotation, Side, Tile};
 use crate::objects::Placed;
+use crate::perks::{total, Effect, Owned, Perks};
 use crate::plot::{Plot, Wall};
 use crate::tuning::Tuning;
 use exact_game::{json, Data};
 
-pub const VERSION: u32 = 1;
+pub const VERSION: u32 = 2;
 
 /// The only field that every version of the save shares.
 #[derive(Clone, Debug, Default, PartialEq, Data)]
@@ -50,7 +51,73 @@ pub struct SaveV1 {
     pub last_object_id: u32,
 }
 
-const OBJECT_FIELDS: usize = 8;
+/// Save format 2. It adds each item's price step and the owned staff and upgrades.
+#[derive(Clone, Debug, Default, PartialEq, Data)]
+pub struct SaveV2 {
+    pub version: u32,
+    /// The host's clock at the save, in milliseconds since 1970.
+    pub saved_at_ms: f64,
+    pub cash: i64,
+    pub level: u32,
+    pub xp: f32,
+    pub satisfaction: f32,
+    pub served: u32,
+    /// Takings less upkeep in the last whole minute before the save.
+    pub income_per_minute: i64,
+    pub plot_size: i32,
+    pub wall_style: String,
+    /// The floor styles that `tiles` names by letter: `a` is the first.
+    pub floors: Vec<String>,
+    /// One character for each tile, row by row: `.` not owned, `_` owned, a letter for floor.
+    pub tiles: String,
+    /// Interior walls as `x, y, side` triples. Side 0 is north and 1 is west.
+    pub walls: Vec<i32>,
+    pub doors: Vec<i32>,
+    /// The item ids that `objects` names by index.
+    pub items: Vec<String>,
+    /// Nine numbers for each placed item: id, item index, x, y, quarter turns, condition in
+    /// thousandths, uses, takings, price step.
+    pub objects: Vec<i64>,
+    pub last_object_id: u32,
+    /// The ids of the owned perks, and the level of each in the same order.
+    pub perks: Vec<String>,
+    pub perk_levels: Vec<u32>,
+}
+
+/// The newest save format.
+pub type Save = SaveV2;
+
+impl From<SaveV1> for SaveV2 {
+    fn from(old: SaveV1) -> Self {
+        Self {
+            version: 2,
+            saved_at_ms: old.saved_at_ms,
+            cash: old.cash,
+            level: old.level,
+            xp: old.xp,
+            satisfaction: old.satisfaction,
+            served: old.served,
+            income_per_minute: old.income_per_minute,
+            plot_size: old.plot_size,
+            wall_style: old.wall_style,
+            floors: old.floors,
+            tiles: old.tiles,
+            walls: old.walls,
+            doors: old.doors,
+            items: old.items,
+            objects: old
+                .objects
+                .chunks_exact(8)
+                .flat_map(|object| object.iter().copied().chain([0]))
+                .collect(),
+            last_object_id: old.last_object_id,
+            perks: Vec::new(),
+            perk_levels: Vec::new(),
+        }
+    }
+}
+
+const OBJECT_FIELDS: usize = 9;
 
 fn edges_out(edges: impl Iterator<Item = Edge>) -> Vec<i32> {
     edges
@@ -118,9 +185,10 @@ pub fn encode(arcade: &Arcade, saved_at_ms: f64) -> String {
             (placed.condition * 1000.0).round() as i64,
             i64::from(placed.uses),
             placed.earned,
+            i64::from(placed.price_step),
         ]);
     }
-    let save = SaveV1 {
+    let save = SaveV2 {
         version: VERSION,
         saved_at_ms,
         cash: arcade.cash,
@@ -143,15 +211,21 @@ pub fn encode(arcade: &Arcade, saved_at_ms: f64) -> String {
             .map(|placed| placed.id)
             .max()
             .unwrap_or(0),
+        perks: arcade.perks.iter().map(|perk| perk.id.clone()).collect(),
+        perk_levels: arcade.perks.iter().map(|perk| perk.level).collect(),
     };
     json::to_string(&save).unwrap_or_default()
 }
 
 /// Reads save text of any known version as the current record.
-pub fn decode(text: &str) -> Result<SaveV1, String> {
+pub fn decode(text: &str) -> Result<Save, String> {
     let header: Header = json::from_str(text).map_err(|error| format!("not a save: {error}"))?;
+    let damaged = |error| format!("a damaged save: {error}");
     match header.version {
-        1 => json::from_str(text).map_err(|error| format!("a damaged save: {error}")),
+        1 => json::from_str::<SaveV1>(text)
+            .map(Save::from)
+            .map_err(damaged),
+        2 => json::from_str(text).map_err(damaged),
         0 => Err("not a save: it has no version".into()),
         newer => Err(format!(
             "this save is version {newer}, and this game reads up to version {VERSION}"
@@ -161,7 +235,7 @@ pub fn decode(text: &str) -> Result<SaveV1, String> {
 
 /// Builds the arcade that a save describes. A style or an item that the catalogue no longer
 /// has is replaced or left out, so a save survives a content update.
-pub fn restore(save: &SaveV1, catalog: &Catalog) -> Result<Arcade, String> {
+pub fn restore(save: &Save, catalog: &Catalog, perks: &Perks) -> Result<Arcade, String> {
     let size = save.plot_size;
     if size != Arcade::PLOT_SIZE || save.tiles.chars().count() != (size * size) as usize {
         return Err("the saved plot has the wrong size".into());
@@ -221,6 +295,18 @@ pub fn restore(save: &SaveV1, catalog: &Catalog) -> Result<Arcade, String> {
         paths_revision: 1,
         ..Arcade::default()
     };
+    arcade.perks = save
+        .perks
+        .iter()
+        .zip(&save.perk_levels)
+        .filter_map(|(id, level)| {
+            let def = perks.get(id)?;
+            Some(Owned {
+                id: id.clone(),
+                level: (*level).min(def.max_level),
+            })
+        })
+        .collect();
     arcade.crowd.satisfaction = save.satisfaction.clamp(0.0, 100.0);
     arcade.crowd.served = save.served;
     let mut kept = Vec::new();
@@ -247,6 +333,7 @@ pub fn restore(save: &SaveV1, catalog: &Catalog) -> Result<Arcade, String> {
             condition: (object[5] as f32 / 1000.0).clamp(0.0, 1.0),
             uses: object[6] as u32,
             earned: object[7],
+            price_step: object[8] as i32,
         });
         arcade
             .objects
@@ -263,13 +350,19 @@ pub struct Away {
 }
 
 /// The money for the time between a save and now: a share of the saved income rate, for at
-/// most the capped time. A clock that ran backwards earns nothing.
-pub fn away(save: &SaveV1, now_ms: f64, tuning: &Tuning) -> Away {
+/// most the capped time. Staff and upgrades raise the share and the cap. A clock that ran
+/// backwards earns nothing.
+pub fn away(save: &Save, now_ms: f64, tuning: &Tuning, perks: &Perks, owned: &[Owned]) -> Away {
     let seconds = ((now_ms - save.saved_at_ms) / 1000.0).max(0.0);
-    let paid = seconds.min(f64::from(tuning.offline_cap_hours) * 3600.0);
+    let hours = tuning.offline_cap_hours + total(perks, owned, Effect::OfflineHours);
+    let rate = (tuning.offline_rate + total(perks, owned, Effect::OfflineRate)).min(1.0);
+    // The table's shares are decimal fractions. Rounding drops the noise that 32-bit floats add,
+    // so 0.5 + 0.4 pays 90 percent and not a dollar less.
+    let rate = (f64::from(rate) * 1e4).round() / 1e4;
+    let paid = seconds.min(f64::from(hours) * 3600.0);
     let per_second = save.income_per_minute.max(0) as f64 / 60.0;
     Away {
         seconds,
-        earned: (paid * per_second * f64::from(tuning.offline_rate)).floor() as i64,
+        earned: (paid * per_second * rate + 1e-6).floor() as i64,
     }
 }
