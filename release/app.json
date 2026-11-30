@@ -1,0 +1,14 @@
+{
+  "expo": {
+    "name": "Arcade Empire",
+    "slug": "arcade-empire",
+    "owner": "exponathan",
+    "version": "1.0.0",
+    "ios": {
+      "bundleIdentifier": "com.schroedernathan.arcadeempire",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
+    }
+  }
+}
