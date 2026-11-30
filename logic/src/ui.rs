@@ -1,0 +1,120 @@
+//! What the player is doing: the active tool, the selection, and the messages from the HUD.
+use crate::grid::{Rotation, Tile};
+use exact_game::Data;
+
+/// The active tool decides what a tap or a drag on the floor does.
+#[derive(Clone, Debug, Default, PartialEq, Data)]
+pub enum Tool {
+    /// A tap selects the item under it.
+    #[default]
+    Inspect,
+    /// A tap places a new item. The tool stays active to place more.
+    Place { item: String, rotation: Rotation },
+    /// A tap moves the selected item.
+    Move { id: u32, rotation: Rotation },
+    /// A drag builds a rectangle of floor.
+    Floor { style: String },
+    /// A drag removes a rectangle of floor.
+    Erase,
+    /// A tap buys a land tile.
+    Land,
+    /// A tap builds or removes the interior wall on the nearest tile edge.
+    Wall,
+    /// A tap opens or closes a doorway in the nearest wall.
+    Door,
+}
+
+impl Tool {
+    /// The name the HUD knows the tool by.
+    pub fn name(&self) -> &'static str {
+        match self {
+            Self::Inspect => "inspect",
+            Self::Place { .. } => "place",
+            Self::Move { .. } => "move",
+            Self::Floor { .. } => "floor",
+            Self::Erase => "erase",
+            Self::Land => "land",
+            Self::Wall => "wall",
+            Self::Door => "door",
+        }
+    }
+
+    /// Whether a one-finger drag belongs to the tool. Otherwise it pans the camera.
+    pub fn drags(&self) -> bool {
+        matches!(self, Self::Floor { .. } | Self::Erase)
+    }
+}
+
+/// A message that the HUD posts to the world.
+#[derive(Clone, Debug, PartialEq)]
+pub enum HudMessage {
+    Inspect,
+    Place { item: String },
+    Floor { style: String },
+    Erase,
+    Land,
+    Wall,
+    Door,
+    WallStyle { style: String },
+    Rotate,
+    MoveSelected,
+    SellSelected,
+    Deselect,
+    Undo,
+}
+
+impl HudMessage {
+    /// Parses `tool place cabinet_retro`, `rotate`, `undo` and the other HUD messages.
+    pub fn parse(text: &str) -> Option<Self> {
+        let words: Vec<&str> = text.split_whitespace().collect();
+        Some(match words.as_slice() {
+            ["tool", "inspect"] => Self::Inspect,
+            ["tool", "place", item] => Self::Place {
+                item: (*item).to_owned(),
+            },
+            ["tool", "floor", style] => Self::Floor {
+                style: (*style).to_owned(),
+            },
+            ["tool", "erase"] => Self::Erase,
+            ["tool", "land"] => Self::Land,
+            ["tool", "wall"] => Self::Wall,
+            ["tool", "door"] => Self::Door,
+            ["wallstyle", style] => Self::WallStyle {
+                style: (*style).to_owned(),
+            },
+            ["rotate"] => Self::Rotate,
+            ["move"] => Self::MoveSelected,
+            ["sell"] => Self::SellSelected,
+            ["deselect"] => Self::Deselect,
+            ["undo"] => Self::Undo,
+            _ => return None,
+        })
+    }
+}
+
+/// The player's tool, selection and pointer, and the last thing the game told them.
+#[derive(Clone, Debug, Default, PartialEq, Data)]
+pub struct Ui {
+    pub tool: Tool,
+    /// The id of the selected item, or 0.
+    pub selected: u32,
+    /// The tile under the pointer or the last tap, when there is one.
+    pub hover: Tile,
+    pub hovering: bool,
+    /// The corners of the rectangle a floor drag covers so far.
+    pub drag_from: Tile,
+    pub drag_to: Tile,
+    pub dragging: bool,
+    pub toast: String,
+    /// The tick that set the toast. The HUD hides it after `TOAST_TICKS`.
+    pub toast_tick: u64,
+}
+
+pub const TOAST_SECONDS: u64 = 3;
+
+impl Ui {
+    pub fn say(&mut self, text: impl Into<String>, tick: u64) {
+        self.toast = text.into();
+        self.toast_tick = tick;
+    }
+}

@@ -14,6 +14,7 @@ pub mod path;
 pub mod plot;
 pub mod scene;
 pub mod tuning;
+pub mod ui;
 pub mod view;
 
 pub use arcade::Arcade;
