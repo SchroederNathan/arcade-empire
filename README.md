@@ -1,107 +1,118 @@
 # Arcade Empire
 
-`bun proof.mjs` verifies gameplay, Contract text/accessibility and saves on the GPU-less Linux host. `bun proof.mjs web` adds pixels. First run `bun '.exact/checkout/game/prove.mjs' .` to fill empty pins after every mode and host agrees; accept later intentional changes with `--repin`. Use `prove --release` before shipping; `prove --repin --release` publishes that coverage for existing pins.
+Arcade Empire is an isometric pixel-art tycoon game built on [Exact](https://github.com/expo/exact). You start with an empty 6 by 6 room, buy arcade machines, and guests arrive to play them. Their money pays for more machines, more land, staff, and upgrades.
 
-`proof.mjs` opens with engine facts that hold for any game, then one block headed
-`// starter: replace these with your game's checks`. The facts: on every GPU host the
-renderer reports itself ready and the canvas, less what its own subtree draws over it
-(the HUD), is not one cleared colour; when the HUD covers the whole canvas the fact rests
-on the renderer's reports alone and the proof says so. And a save restored in a fresh
-process continues identically, byte for byte. Keep the facts, replace the starter
-block (its "covers most of the canvas" band is the starter scene's own number), and
-change `play` if your title screen differs. A proof script
-elsewhere in the game, such as `tools/playtest.mjs`, proves the game around it (the
-nearest directory above it with `app.json` or `logic/src/lib.rs`), or the one
-`--app <dir>` names; it imports `proof.mjs` from the SDK with one more `../` than this
-file does.
+The world is Rust in `logic/`. The HUD is Contract in `app.contract`. One build runs on iOS, Android, the web, and the desktop.
 
-Rust hostless tests read simulation time with `sim.world().now()` and save with
-`sim.save()`. JavaScript app proofs inspect the running host with
-`await session.world('world').snapshot()`.
+## Run the game
 
-The simulation defaults to 120 Hz: the measured 60 Hz tick-wait p95 was about 17 ms. Choosing 60 Hz is an explicit latency/CPU trade, not the starter default.
+Install Bun 1.4.2 and Rust. The game expects an Exact checkout at `../expo/exact-arcade-empire`, at the commit in `EXACT2_COMMIT`. Set `EXACT` to use another path.
 
-The HUD is one structure the screen's shape lays out: a `hud-top` group (what the
-player reads at a glance, Pause and Restart), a `hud-bottom` group (the on-screen
-stick and buttons, shown under `pointer: coarse`) and a `panel` (what the player
-opens on purpose: the controls, the Touch controls setting, a shop). In landscape
-the groups sit in the corners and the panel beside the world; when
-`exactViewport()`'s `height` exceeds its `width` they become a top bar and a bottom
-strip and the panel a sheet behind the bar's Menu button, so nothing covers the
-middle third of the world. Add your HUD to these three groups rather than placing
-new corner boxes; the proof drives `resize 420x900`, checks the middle third is
-clear and taps Touch controls through the sheet.
+```sh
+git clone https://github.com/expo/exact ../expo/exact-arcade-empire
+git -C ../expo/exact-arcade-empire checkout "$(cat EXACT2_COMMIT)"
+bun ../expo/exact-arcade-empire/scripts/exact.mjs setup
+```
 
-The canvas binds `world(seed=7, paused=paused, restart=again)` by the names in
-`Options`. Reorder these arguments freely; omitted fields use `Options::default()`.
-`world()` takes every default; short positional calls take the remaining defaults.
-Raw host JSON key order is not a hash input.
+| Target | Command |
+| --- | --- |
+| Web | `bun exact.mjs web` |
+| macOS | `bun exact.mjs mac --run` |
+| iOS simulator | `bun exact.mjs ios --run --sim <udid>` |
+| Android | `bun exact.mjs android --run` |
+| Windows | `bun exact.mjs windows --run` |
 
-Every proof ends with its look: each world drawn offscreen (on this machine's GPU,
-even from the GPU-less Linux host), its tells, and `LOOK` paths to open once before
-you report. A frame that is near black, near white or clipped, particles that cover
-nothing or a shadowed sun with no caster fail the look result, printed beside the
-simulation's (`simulation: PASS · look: PASS, 0 tells`); a look the game intends is
-silenced by name in `app.json` (`"game": {"look": {"silence": ["near-black"]}}`). A
-world with no picture or a measurement not taken leaves the look `UNVERIFIED`. The
-proof also shows the scene from above (`look(session, {top: 30}, 'plan')`).
-Capture the picture below with `bun proof.mjs web --screenshot-only` at `artifacts/web/game.png`.
-This reports `UNVERIFIED` because it skips gameplay checks; `bun proof.mjs web` runs the full browser proof.
-The grid, sky-colored height fog, sun shadows, beacon pads and bloom are starter defaults.
-Colours are CSS, as in `app.contract`: `Material::hex("#e7aa59")`, `Color::hex("#bad6d1")`;
-`Material::rgb` takes linear light, where 0.5 is not mid-grey.
-Victory uses the beacon count from setup; extending the Rust scene list needs no Contract edit.
-Gameplay reloads preserve the running world. To apply edits inside `setup`, pause
-and choose **Restart**; setup runs again and play resumes from the beginning.
-`Glow(Tween)` on a `Material::glow` mesh is sampled by the renderer at frame time;
-the tick only retargets the tween. The scene steps `Follow` after your tick.
-`scene::follow(w)` remains optional when you need to choose an earlier ordering.
+Boot an iOS simulator with SimSlim before you run the game on it: `simslim-agent-boot <udid>`.
 
-![Starter proof capture](artifacts/web/game.png)
+## Check your change
 
-The critter sleeps until the player comes within 2.5 m. Awake, it keeps 3 m from a
-lit beacon (`steer::flee`), else follows the player and stops 1.2 m short
-(`steer::arrive`), else wanders (`steer::wander`). A `Spawner` in it drops a coin
-every 2 s, which `collect::drift` brings to the player within 3 m. It starves 40 s
-after it last ate; the shop's Feed (1) unlocks when it is half hungry, and Shoes (2)
-adds a metre a second to the player, three times. The rows, prices and lock reasons
-are published as `shop` and the HUD's buttons hold the same actions as the keys.
-While it is awake and fed the critter declares `busy`, so `clock settle` does not
-report rest between coins; asleep or starved it does not. At most five coins lie on
-the ground; the ones it owes beyond that wait in `Critter.owed`, in order.
-`SaveContract` versions the saves: `Game::restorable` refuses a save of another
-version by name. Bump it when a save from before a change cannot run after it.
-`a_bot_plays_five_minutes_and_the_loop_pays` in `logic/tests/sim.rs` plays five
-minutes on three seeds in about a second and checks the critter never starves and
-the income pays for all three pairs of shoes: change a price or the income and it
-says whether the loop still closes. The SDK's `game/recipes/` (steering, pickup,
-spawner, shop) are the text for this code.
+```sh
+bun run check
+```
 
-One `nearest_xz_mut` result supplies both the lighting write and the HUD name;
-`w.count::<Beacon>(|b| b.lit)` supplies the total. The proof checks W against
-`d = a*m*(m+1)/(2*h*h) + (n-m)*v/h`, where `m=min(n,floor(v*h/a))`.
-Character uses constant acceleration up to its speed limit, so this is the sum
-of its semi-implicit velocity steps, with a 1 mm float tolerance. Hash pins still
-check the exact saved simulation. Space and Enter on the focused Pause button
-activate that button without reaching the world.
+`bun run check` runs these steps in order and stops at the first failure.
 
-This game is the files you write: `logic/src/lib.rs`, `app.contract` and
-`proof.mjs`, with `logic/tests/` for hostless tests and the tool-written
-`pins.json`. Identity derives from the directory name and `Game::ID`; add an
-`app.json` only for keys you author (a title, `game.audio`, a bundle id). The
-bake generates everything else, ignored, under `.shells/`. Linux proofs use the
-incremental `gpu-dev` profile, as do web proofs; Apple and deploy retain their production
-profiles. `EXACT_GAME_PROOF_PROFILE=release bun proof.mjs` checks Linux against
-release without changing the game.
+1. `tools/check-exact.mjs` compares the Exact checkout with `EXACT2_COMMIT`.
+2. `tools/sprites/pack.mjs --check` compares `art/atlas.png` and `atlas.json` with `art-src/`.
+3. `bun test tools/` tests the sprite tools.
+4. `bun exact.mjs test-rust` runs the hostless Rust tests in `logic/tests/` and the determinism lints.
+5. `bun exact.mjs test web` builds the web game and runs `app.test.contract` in a browser.
 
-Run the Rust tests, from a fresh clone too, with
-`bun '.exact/checkout/game/app/shells.mjs' . --test`: it generates `.shells/`
-(so a new `logic/tests/*.rs` is a test target at once),
-resolves against the SDK's lock offline and locked, and checks the SDK's
-determinism lints (exact2's `game/README.md`, "Determinism — the contract").
-To depend on another crate, write `logic/Cargo.toml` (`package.workspace =
-"../.shells"`, SDK crates as `exact-game.workspace = true`; a game with `art/`
-also needs `[dev-dependencies]` `exact-game-bake.workspace = true` for
-`sim_with_art!`), then capture
-this game's own lock with `bun '.exact/checkout/game/app/shells.mjs' . --update-lock`
-and commit `Cargo.lock`.
+To run the HUD tests on another host, use `bun exact.mjs test ios --sim <udid>`, `bun exact.mjs test macos`, or `bun exact.mjs test android`.
+
+## Add an item
+
+A new machine needs sprites and one table row. It needs no Rust and no Contract change.
+
+1. Draw the sprites and save them under `art-src/<folder>/<item>/`. Name each file `<animation>.<rotation>.<frame>.png`, for example `idle.0.0.png` and `active.3.1.png`. Rotation 0 faces the lower left of the screen, and each next rotation is one quarter turn clockwise seen from above.
+2. Run `bun tools/sprites/pack.mjs`. The packer refuses a sprite that breaks the art standard, and says why.
+3. Add a row to `items.json`.
+4. Run `bun run check`. A test runs `Catalog::problems` on the tables, so a row with a missing frame, a wrong sprite width, or an interaction tile inside the footprint fails with the item's id and the reason.
+
+The shop, placement, the customers, the economy, and the renderer all read the same row.
+
+### The art standard
+
+| Property | Value |
+| --- | --- |
+| Projection | 2:1 isometric |
+| Tile | 64 by 32 pixels |
+| Object sprite width | 32 pixels for each tile of footprint width plus depth |
+| Anchor | The south corner of the footprint, on the bottom edge of the image |
+| Person sprite | 16 by 30 pixels, feet on the bottom row |
+| Background | Transparent |
+| Light | From the top left |
+| Filtering | Nearest neighbour |
+
+`bun tools/sprites/placeholders.mjs` regenerates the placeholder sprites. Final art replaces the files in `art-src/` one for one.
+
+## Change the balance
+
+| File | Holds |
+| --- | --- |
+| `items.json` | Items, floor styles, and wall styles |
+| `perks.json` | Staff and upgrades |
+| `tuning.json` | Cash, land prices, customers, experience, offline earnings |
+| `atlas.json` | Sprite rectangles. `pack.mjs` writes this file. |
+
+The web dev loop applies a table edit to the running game without a rebuild.
+
+## Move the Exact pin
+
+```sh
+git -C ../expo/exact-arcade-empire fetch origin main
+git -C ../expo/exact-arcade-empire checkout origin/main
+bun run exact:pin
+```
+
+`bun run exact:pin` writes the new commit to `EXACT2_COMMIT`, updates the generated files, and runs `bun run check`. Commit the result.
+
+## Repository layout
+
+| Path | Holds |
+| --- | --- |
+| `logic/src/grid.rs`, `plot.rs`, `objects.rs` | Tiles, rotations, floor, walls, doors, placed items |
+| `logic/src/build.rs`, `manage.rs` | Construction commands with undo, and management orders |
+| `logic/src/crowd.rs`, `sim.rs`, `path.rs` | Customers, the simulation tick, A* paths |
+| `logic/src/save.rs` | The versioned save and offline earnings |
+| `logic/src/iso.rs`, `view.rs`, `gesture.rs` | Projection, camera, taps, drags, and pinches |
+| `logic/src/scene.rs`, `hud.rs`, `lib.rs` | Sprites, the HUD record, and the game tick |
+| `logic/tests/` | Hostless tests for each module and for the whole world |
+| `app.contract`, `app.test.contract` | The HUD and its tests |
+| `tools/sprites/` | The placeholder generator, the atlas packer, and their tests |
+| `decisions.tsv` | The decisions made while the game was built, with evidence |
+
+The rules modules do not use the engine's world. `lib.rs` and `scene.rs` connect them to it, so most tests run without a host.
+
+## Saves
+
+The world sends a save to the HUD after each construction change and every 10 seconds while money changes. The HUD keeps the save text in one persisted string. A save holds the layout, the items, the money, the progress, the staff, and the upgrades. It does not hold the customers or the undo history.
+
+The save format has a version number. `logic/src/save.rs` reads version 1 and version 2 and upgrades version 1 on load. To change the format, add a new record type and a conversion from the previous one.
+
+## Known limits
+
+- The art is generated placeholder art.
+- Staff change the numbers but are not drawn in the arcade.
+- The plot is 24 by 24 tiles. A larger plot needs file storage for the save, because a persisted string holds 16 KB.
+- No sound.
