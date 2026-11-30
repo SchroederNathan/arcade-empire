@@ -11,6 +11,7 @@ pub mod grid;
 pub mod iso;
 pub mod objects;
 pub mod path;
+pub mod play;
 pub mod plot;
 pub mod scene;
 pub mod tuning;
