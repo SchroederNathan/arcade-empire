@@ -42,6 +42,45 @@ bun run check
 
 To run the HUD tests on another host, use `bun exact.mjs test ios --sim <udid>`, `bun exact.mjs test macos`, or `bun exact.mjs test android`.
 
+## Send a build to TestFlight
+
+```sh
+bun run testflight
+```
+
+`bun run testflight` runs `eas build --platform ios --profile production --auto-submit` in `release/`. An EAS macOS worker clones Exact at `EXACT2_COMMIT`, builds the game, and signs the `.ipa` with the credentials that EAS holds. EAS Submit then uploads the `.ipa` to App Store Connect. EAS increments the build number. The version comes from `release/app.json`.
+
+`bash tools/testflight.sh --check` tells you what is missing, and starts no build.
+
+| File | Purpose |
+| --- | --- |
+| `release/app.json` | The Expo config that EAS reads: name, bundle id, version, EAS project id |
+| `release/eas.json` | The build profiles and the App Store Connect app id |
+| `release/.eas/build/*.yml` | The steps that an EAS worker runs |
+| `.ci/prepare-ios.sh` | Installs Exact, Rust, and the Hermes bundles on the worker |
+| `.ci/sign-ios.sh` | Imports the EAS certificate and profile into a temporary keychain |
+| `.ci/build-ios.sh` | Runs `bun exact.mjs ios --device --archive` |
+| `.easignore` | The files that an EAS upload leaves out |
+
+Exact's `app.json` and `release/app.json` must name the same bundle id and app name. `tools/release.test.mjs` fails when they do not agree.
+
+### One-time setup
+
+Do these steps once for each Apple team. They need an Apple account, so EAS asks questions in the terminal.
+
+1. Run `bun install` in `release/`.
+2. Run `eas credentials:configure-build -p ios -e production` in `release/`. EAS registers the bundle id and makes the App Store provisioning profile.
+3. Run `eas submit -p ios --latest` in `release/` after the first build. EAS creates the app in App Store Connect and connects an App Store Connect API key.
+4. Write the app's Apple ID to `submit.production.ios.ascAppId` in `release/eas.json`. Later runs then need no questions.
+
+### Check the packaging without Apple credentials
+
+```sh
+cd release && eas build --platform ios --profile unsigned
+```
+
+This build has an ad hoc signature. It shows that the worker can build the game, and it cannot go to TestFlight. On this Mac, `bun exact.mjs ios --device --archive out.ipa --unsigned` does the same.
+
 ## Add an item
 
 A new machine needs sprites and one table row. It needs no Rust and no Contract change.
