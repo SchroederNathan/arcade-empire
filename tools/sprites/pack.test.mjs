@@ -55,6 +55,8 @@ test('sprites with the same pixels share one rectangle', () => {
 
 test('a sprite that breaks the art standard is refused with the reason', () => {
   expect(refusal('floors/a', solid('floors/a', 64, 33, 1))).toContain('64 by 32');
+  expect(refusal('fx/a', solid('fx/a', 20, 20, 1))).toContain('16 by 16');
+  expect(refusal('fx/a', solid('fx/a', 16, 16, 1))).toBe('');
   expect(refusal('people/a/idle.0.0', solid('people/a/idle.0.0', 18, 30, 1))).toContain('16 by 30');
   expect(refusal('machines/a/idle.0.0', solid('machines/a/idle.0.0', 70, 64, 1))).toContain('multiple of 32');
   expect(refusal('Machines/A', solid('Machines/A', 64, 64, 1))).toContain('lowercase');

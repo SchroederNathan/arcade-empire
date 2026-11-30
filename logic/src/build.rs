@@ -14,7 +14,16 @@ pub enum Command {
     BuyLand {
         tile: Tile,
     },
+    BuyLandRect {
+        from: Tile,
+        to: Tile,
+    },
     BuildFloor {
+        from: Tile,
+        to: Tile,
+        style: String,
+    },
+    ExpandFloor {
         from: Tile,
         to: Tile,
         style: String,
@@ -77,6 +86,8 @@ pub enum Refusal {
     MaxLevel,
     NoneHired,
     PriceLimit,
+    GoalNotReady,
+    AllGoalsDone,
 }
 
 impl Refusal {
@@ -107,6 +118,8 @@ impl Refusal {
             Self::MaxLevel => "That is at its top level.".into(),
             Self::NoneHired => "Nobody to dismiss.".into(),
             Self::PriceLimit => "The price cannot go further.".into(),
+            Self::GoalNotReady => "Finish the current goal first.".into(),
+            Self::AllGoalsDone => "All goals are complete.".into(),
         }
     }
 }
@@ -120,6 +133,20 @@ pub struct UndoEntry {
     pub refund: i64,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ExpandQuote {
+    pub land_tiles: Vec<Tile>,
+    pub floor_tiles: Vec<Tile>,
+    pub land_cost: i64,
+    pub floor_cost: i64,
+}
+
+impl ExpandQuote {
+    pub fn total_cost(&self) -> i64 {
+        self.land_cost + self.floor_cost
+    }
+}
+
 impl Arcade {
     /// The price of the next land tile.
     pub fn land_price(&self, tuning: &Tuning) -> i64 {
@@ -127,6 +154,95 @@ impl Arcade {
         let start = ((b.x - a.x + 1) * (b.y - a.y + 1)) as i64;
         let bought = (self.plot.owned_count() as i64 - start).max(0);
         tuning.land_base_price + tuning.land_price_step * bought
+    }
+
+    pub fn land_batch_price(&self, tuning: &Tuning, count: usize) -> i64 {
+        let n = count as i64;
+        if n <= 0 {
+            return 0;
+        }
+        let first = self.land_price(tuning);
+        n * first + tuning.land_price_step * (n * (n - 1) / 2)
+    }
+
+    pub fn land_rect_quote(
+        &self,
+        tuning: &Tuning,
+        from: Tile,
+        to: Tile,
+    ) -> Result<(Vec<Tile>, i64), Refusal> {
+        let mut unowned = Vec::new();
+        let mut touches_owned = false;
+        for tile in Tile::rectangle(from, to) {
+            if !self.plot.contains(tile) {
+                return Err(Refusal::OutsidePlot);
+            }
+            if self.plot.is_owned(tile) {
+                touches_owned = true;
+            } else {
+                if tile.neighbours().iter().any(|n| self.plot.is_owned(*n)) {
+                    touches_owned = true;
+                }
+                unowned.push(tile);
+            }
+        }
+        if unowned.is_empty() {
+            return Err(Refusal::LandAlreadyOwned);
+        }
+        if !touches_owned {
+            return Err(Refusal::LandNotAdjacent);
+        }
+        let price = self.land_batch_price(tuning, unowned.len());
+        Ok((unowned, price))
+    }
+
+    pub fn expand_floor_quote(
+        &self,
+        catalog: &Catalog,
+        tuning: &Tuning,
+        from: Tile,
+        to: Tile,
+        style: &str,
+    ) -> Result<ExpandQuote, Refusal> {
+        let floor = catalog.floor(style).ok_or(Refusal::UnknownStyle)?;
+        if floor.unlock_level > self.level {
+            return Err(Refusal::Locked {
+                level: floor.unlock_level,
+            });
+        }
+        let mut land_tiles = Vec::new();
+        let mut floor_tiles = Vec::new();
+        let mut touches_owned = false;
+        for tile in Tile::rectangle(from, to) {
+            if !self.plot.contains(tile) {
+                return Err(Refusal::OutsidePlot);
+            }
+            if self.plot.is_owned(tile) {
+                touches_owned = true;
+            } else {
+                if tile.neighbours().iter().any(|n| self.plot.is_owned(*n)) {
+                    touches_owned = true;
+                }
+                land_tiles.push(tile);
+            }
+            if self.plot.floor(tile) != Some(style) {
+                floor_tiles.push(tile);
+            }
+        }
+        if !land_tiles.is_empty() && !touches_owned {
+            return Err(Refusal::LandNotAdjacent);
+        }
+        if land_tiles.is_empty() && floor_tiles.is_empty() {
+            return Err(Refusal::NothingToChange);
+        }
+        let land_cost = self.land_batch_price(tuning, land_tiles.len());
+        let floor_cost = i64::from(floor.price) * floor_tiles.len() as i64;
+        Ok(ExpandQuote {
+            land_tiles,
+            floor_tiles,
+            land_cost,
+            floor_cost,
+        })
     }
 
     /// The tiles of a rectangle that would get new floor of `style`, and what they cost.
@@ -306,6 +422,14 @@ impl Arcade {
                 self.plot.own(tile);
                 Ok(price)
             }
+            Command::BuyLandRect { from, to } => {
+                let (tiles, price) = self.land_rect_quote(tuning, from, to)?;
+                let price = self.afford(price)?;
+                for tile in tiles {
+                    self.plot.own(tile);
+                }
+                Ok(price)
+            }
             Command::BuildFloor { from, to, style } => {
                 let (tiles, price) = self.floor_quote(catalog, from, to, &style)?;
                 if tiles.is_empty() {
@@ -313,6 +437,18 @@ impl Arcade {
                 }
                 let price = self.afford(price)?;
                 for tile in tiles {
+                    self.plot.set_floor(tile, Some(&style));
+                }
+                ensure_entrance(&mut self.plot);
+                Ok(price)
+            }
+            Command::ExpandFloor { from, to, style } => {
+                let quote = self.expand_floor_quote(catalog, tuning, from, to, &style)?;
+                let price = self.afford(quote.total_cost())?;
+                for tile in quote.land_tiles {
+                    self.plot.own(tile);
+                }
+                for tile in quote.floor_tiles {
                     self.plot.set_floor(tile, Some(&style));
                 }
                 ensure_entrance(&mut self.plot);

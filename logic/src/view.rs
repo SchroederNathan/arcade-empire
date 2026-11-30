@@ -1,7 +1,7 @@
 //! The camera over the floor: where it looks and how far it is zoomed.
 use crate::grid::Tile;
 use crate::iso;
-use exact_game::{Data, Vec2};
+use exact_game::{math, Data, Vec2};
 
 /// The camera state. `zoom` is screen points per art pixel.
 #[derive(Clone, Copy, Debug, PartialEq, Data)]
@@ -61,5 +61,135 @@ impl View {
     /// The height of the visible world in art pixels.
     pub fn visible_height(&self, viewport: Vec2) -> f32 {
         viewport.y / self.zoom
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Data)]
+pub struct PanMotion {
+    pub velocity: Vec2,
+    pub recent: Vec2,
+    pub target_zoom: Option<f32>,
+    pub zoom_anchor: Vec2,
+    pub target_centre: Option<Vec2>,
+}
+
+impl PanMotion {
+    const FLICK_MIN_SPEED: f32 = 160.0;
+    const FLICK_MAX_SPEED: f32 = 2800.0;
+    const DECEL_RATE: f32 = 5.4;
+    const HOLD_DECAY: f32 = 22.0;
+    const STOP_SPEED: f32 = 14.0;
+    const EASE_RATE: f32 = 14.0;
+
+    pub fn feed(&mut self, delta: Vec2, dt: f32) {
+        self.velocity = Vec2::ZERO;
+        self.target_centre = None;
+        if dt > 0.0 {
+            let instant = delta / dt;
+            self.recent = if self.recent == Vec2::ZERO {
+                instant
+            } else {
+                self.recent * 0.4 + instant * 0.6
+            };
+        }
+    }
+
+    pub fn hold(&mut self, dt: f32) {
+        if self.recent != Vec2::ZERO && dt > 0.0 {
+            self.recent *= math::exp(-Self::HOLD_DECAY * dt);
+            if self.recent.length() < 8.0 {
+                self.recent = Vec2::ZERO;
+            }
+        }
+    }
+
+    pub fn release(&mut self) {
+        let speed = self.recent.length();
+        if speed >= Self::FLICK_MIN_SPEED {
+            let clamped = speed.min(Self::FLICK_MAX_SPEED);
+            self.velocity = self.recent * (clamped / speed);
+        } else {
+            self.velocity = Vec2::ZERO;
+        }
+        self.recent = Vec2::ZERO;
+    }
+
+    pub fn stop(&mut self) {
+        self.velocity = Vec2::ZERO;
+        self.recent = Vec2::ZERO;
+        self.target_centre = None;
+        self.target_zoom = None;
+    }
+
+    pub fn zoom_by(&mut self, current: f32, anchor: Vec2, factor: f32) {
+        let base = self.target_zoom.unwrap_or(current);
+        self.target_zoom = Some((base * factor).clamp(View::MIN_ZOOM, View::MAX_ZOOM));
+        self.zoom_anchor = anchor;
+    }
+
+    pub fn focus(&mut self, centre: Vec2, zoom: f32, anchor: Vec2) {
+        self.velocity = Vec2::ZERO;
+        self.recent = Vec2::ZERO;
+        self.target_centre = Some(centre);
+        self.target_zoom = Some(zoom.clamp(View::MIN_ZOOM, View::MAX_ZOOM));
+        self.zoom_anchor = anchor;
+    }
+
+    pub fn step(
+        &mut self,
+        view: &mut View,
+        viewport: Vec2,
+        min: Vec2,
+        max: Vec2,
+        dt: f32,
+    ) -> bool {
+        let mut active = false;
+        if self.velocity != Vec2::ZERO && dt > 0.0 {
+            let before = view.centre;
+            view.pan(self.velocity * dt);
+            view.clamp_centre(min, max);
+            if (view.centre.x - before.x).abs() < 1e-4 {
+                self.velocity.x = 0.0;
+            }
+            if (view.centre.y - before.y).abs() < 1e-4 {
+                self.velocity.y = 0.0;
+            }
+            self.velocity *= math::exp(-Self::DECEL_RATE * dt);
+            if self.velocity.length() < Self::STOP_SPEED {
+                self.velocity = Vec2::ZERO;
+            } else {
+                active = true;
+            }
+        }
+        let blend = 1.0 - math::exp(-Self::EASE_RATE * dt.max(0.0));
+        if let Some(target) = self.target_zoom {
+            if (target - view.zoom).abs() < 0.005 {
+                if viewport != Vec2::ZERO {
+                    view.zoom_about(viewport, self.zoom_anchor, target / view.zoom);
+                } else {
+                    view.zoom = target;
+                }
+                self.target_zoom = None;
+            } else {
+                let next = view.zoom + (target - view.zoom) * blend;
+                if viewport != Vec2::ZERO {
+                    view.zoom_about(viewport, self.zoom_anchor, next / view.zoom);
+                } else {
+                    view.zoom = next;
+                }
+                active = true;
+            }
+        }
+        if let Some(target) = self.target_centre {
+            let diff = target - view.centre;
+            if diff.length() < 0.5 {
+                view.centre = target;
+                self.target_centre = None;
+            } else {
+                view.centre += diff * blend;
+                active = true;
+            }
+        }
+        active
     }
 }

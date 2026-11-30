@@ -4,7 +4,7 @@ use arcade_empire_logic::build::Command;
 use arcade_empire_logic::grid::{Edge, Rotation, Side, Tile};
 use arcade_empire_logic::manage::Order;
 use arcade_empire_logic::perks::Owned;
-use arcade_empire_logic::save::{away, decode, encode, restore, Save, SaveV1, VERSION};
+use arcade_empire_logic::save::{away, decode, encode, restore, Save, SaveV1, SaveV2, VERSION};
 use arcade_empire_logic::Arcade;
 
 /// An arcade with two floor styles, an interior wall with a door, items and takings.
@@ -56,6 +56,7 @@ fn busy_arcade() -> Arcade {
     arcade.crowd.served = 40;
     arcade.last_income = 90;
     arcade.last_expense = 6;
+    arcade.goal_step = 3;
     arcade
 }
 
@@ -81,6 +82,7 @@ fn a_saved_arcade_comes_back_with_its_layout_items_money_and_progress() {
     assert_eq!((back.cash, back.level, back.xp), (arcade.cash, 5, 12.5));
     assert_eq!((back.crowd.satisfaction, back.crowd.served), (71.0, 40));
     assert_eq!(back.plot.wall_style, "wood");
+    assert_eq!(back.goal_step, 3);
 }
 
 #[test]
@@ -407,5 +409,43 @@ fn a_version_1_save_loads_with_list_prices_and_no_perks() {
     assert_eq!(back.objects.len(), arcade.objects.len());
     assert!(back.objects.iter().all(|placed| placed.price_step == 0));
     assert!(back.perks.is_empty());
+    assert_eq!(back.goal_step, 0);
+    assert_eq!(back.cash, arcade.cash);
+}
+
+#[test]
+fn a_version_2_save_loads_with_goal_step_zero() {
+    let arcade = busy_arcade();
+    let now: Save = decode(&encode(&arcade, 5.0)).unwrap();
+    let old = SaveV2 {
+        version: 2,
+        saved_at_ms: now.saved_at_ms,
+        cash: now.cash,
+        level: now.level,
+        xp: now.xp,
+        satisfaction: now.satisfaction,
+        served: now.served,
+        income_per_minute: now.income_per_minute,
+        plot_size: now.plot_size,
+        wall_style: now.wall_style.clone(),
+        floors: now.floors.clone(),
+        tiles: now.tiles.clone(),
+        walls: now.walls.clone(),
+        doors: now.doors.clone(),
+        items: now.items.clone(),
+        objects: now.objects.clone(),
+        last_object_id: now.last_object_id,
+        perks: now.perks.clone(),
+        perk_levels: now.perk_levels.clone(),
+    };
+    let text = exact_game::json::to_string(&old).unwrap();
+    assert!(text.contains("\"version\":2"));
+    let upgraded = decode(&text).unwrap();
+    assert_eq!(upgraded.version, VERSION);
+    assert_eq!(upgraded.goal_step, 0);
+    let back = restore(&upgraded, &common::catalog(), &common::perks()).unwrap();
+    assert_eq!(back.plot, arcade.plot);
+    assert_eq!(back.objects.len(), arcade.objects.len());
+    assert_eq!(back.goal_step, 0);
     assert_eq!(back.cash, arcade.cash);
 }

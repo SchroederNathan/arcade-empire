@@ -4,7 +4,7 @@
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { encodePng } from './png.mjs';
-import { SHAPES, renderFloor, renderPerson, renderShape, renderTileMark } from './shapes.mjs';
+import { SHAPES, renderFloor, renderFx, renderPerson, renderShape, renderTileMark } from './shapes.mjs';
 
 const ITEMS = {
   'machines/cabinet_retro': ['cabinet', { body: '#7b2ff7', trim: '#2b2140', screen: '#3de0ff', marquee: '#ffd23f' }],
@@ -67,6 +67,72 @@ const MARKS = {
   'ui/tile_use': ['#ffffff', '#ffffff30'],
 };
 
+const FX = {
+  'fx/coin': [
+    [
+      '................',
+      '.....oooooo.....',
+      '...ooYYYYYYoo...',
+      '..oYYLLLLLLYYo..',
+      '..oYLooYYooLYo..',
+      '.oYLoYYWWYYoLYo.',
+      '.oYLoYYWWYYoLYo.',
+      '.oYLoYYYYYYoLYo.',
+      '.oYLoYYDDYYoLYo.',
+      '.oYLoYYDDYYoLYo.',
+      '..oYLooDDooLYo..',
+      '..oYYDDDDDDYYo..',
+      '...ooDDDDDDoo...',
+      '.....oooooo.....',
+      '................',
+      '................',
+    ],
+    { o: '#1a1026', Y: '#ffd23f', L: '#fff2a6', D: '#d99116', W: '#ffffff' },
+  ],
+  'fx/wrench': [
+    [
+      '................',
+      '....oooooooo....',
+      '..ooRRRRRRRRoo..',
+      '.oRRRRWWWWWRRRo.',
+      '.oRRWWWRRRWWWRo.',
+      '.oRRWWWRRRWWWRo.',
+      '.oRRRRRWWWRRRRo.',
+      '.oRRRRWWWRRRRRo.',
+      '.oRRRWWWRRRRRRo.',
+      '.oRRWWWRRRRRRRo.',
+      '.oRRWWWRRRRRRRo.',
+      '.oRRRRRRRRRRRRo.',
+      '..ooRRRRRRRRoo..',
+      '....ooRRRRoo....',
+      '......oooo......',
+      '................',
+    ],
+    { o: '#1a1026', R: '#ff4d6d', W: '#ffffff' },
+  ],
+  'fx/sparkle': [
+    [
+      '.......oo.......',
+      '......oWWo......',
+      '......oYYo......',
+      '.....oYWWYo.....',
+      '....oYYWWYYo....',
+      '..ooYYWWWWYYoo..',
+      '.oWYYWWWWWWYYWo.',
+      '.oWWYWWWWWWYWWo.',
+      '.oWYYWWWWWWYYWo.',
+      '..ooYYWWWWYYoo..',
+      '....oYYWWYYo....',
+      '.....oYWWYo.....',
+      '......oYYo......',
+      '......oWWo......',
+      '.......oo.......',
+      '................',
+    ],
+    { o: '#1a1026', Y: '#ffd23f', W: '#ffffff' },
+  ],
+};
+
 const SKINS = ['#f6d3b3', '#e0a878', '#b9774d', '#7a4a2c'];
 const HAIRS = ['#2b1b12', '#6b3e1e', '#d9a441', '#c9302c', '#ff8ad4', '#3de0ff'];
 const SHIRTS = ['#e63946', '#3a86ff', '#ffd23f', '#7dff8a', '#b28dff', '#ff8a3d', '#ffffff', '#2b2d42'];
@@ -98,6 +164,7 @@ export function placeholders() {
   }
   for (const [name, [pattern, colours]] of Object.entries(FLOORS)) sprites.push([name, renderFloor(pattern, colours)]);
   for (const [name, [ring, fill]] of Object.entries(MARKS)) sprites.push([name, renderTileMark(ring, fill)]);
+  for (const [name, [rows, palette]] of Object.entries(FX)) sprites.push([name, renderFx(rows, palette)]);
   for (const [name, look] of Object.entries(PEOPLE)) {
     for (const facing of [0, 1]) {
       sprites.push([`${name}/idle.${facing}.0`, renderPerson(look, facing, 0)]);

@@ -92,11 +92,44 @@ fn a_press_that_moves_past_the_slop_is_a_drag_and_never_a_tap() {
     assert!(tracking.step(&[at(1, origin, (130., 90.))], &[]).is_empty());
     assert_eq!(
         tracking.step(&[], &[lift(1, origin, (131., 90.))]),
-        [Gesture::DragEnd {
-            from: origin.into(),
-            to: Vec2::new(131., 90.)
-        }]
+        [
+            Gesture::Drag {
+                from: origin.into(),
+                to: Vec2::new(131., 90.),
+                delta: Vec2::new(1., 0.)
+            },
+            Gesture::DragEnd {
+                from: origin.into(),
+                to: Vec2::new(131., 90.)
+            }
+        ]
     );
+}
+
+#[test]
+fn a_fast_swipe_that_lifts_before_entering_dragging_is_a_drag_not_a_tap() {
+    let mut tracking = Tracking::default();
+    let origin = (100., 100.);
+    tracking.step(&[at(1, origin, origin)], &[]);
+    let end = (140., 100.);
+    assert_eq!(
+        tracking.step(&[], &[lift(1, origin, end)]),
+        [
+            Gesture::DragStart {
+                from: origin.into()
+            },
+            Gesture::Drag {
+                from: origin.into(),
+                to: end.into(),
+                delta: Vec2::new(40., 0.)
+            },
+            Gesture::DragEnd {
+                from: origin.into(),
+                to: end.into()
+            }
+        ]
+    );
+    assert_eq!(tracking, Tracking::Idle);
 }
 
 #[test]

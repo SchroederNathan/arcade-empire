@@ -5,6 +5,7 @@ use crate::grid::{Rotation, Side, Tile};
 use crate::iso;
 use crate::play;
 use crate::plot::Plot;
+use crate::tuning::Tuning;
 use crate::ui::Tool;
 use crate::{Arcade, Lens, Player};
 use exact_game::asset::AlphaMode;
@@ -21,9 +22,13 @@ const OBJECT_BIAS: f32 = 0.5;
 const GHOST_BIAS: f32 = 0.55;
 const WALKER_BIAS: f32 = 0.6;
 const CURB_BIAS: f32 = 0.9;
+const FX_BIAS: f32 = 1.4;
 /// Ticks that one animation frame of a person or a machine shows.
 const WALK_FRAME_TICKS: u64 = 9;
 const ACTIVE_FRAME_TICKS: u64 = 15;
+const POPUP_TICKS: u64 = 42;
+const DROP_TICKS: u64 = 15;
+const MAX_POPUPS: usize = 24;
 /// A floor drag marks at most this many tiles.
 const MAX_MARKS: usize = 400;
 
@@ -52,6 +57,72 @@ pub struct Layout {
 #[derive(Default, Component)]
 pub struct Walker {
     pub id: u32,
+}
+
+#[derive(Default, Component)]
+pub struct PopupSprite {
+    pub id: u32,
+}
+
+#[derive(Default, Component)]
+pub struct AlertBadge {
+    pub object: u32,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Data)]
+pub struct Popup {
+    pub id: u32,
+    pub tile: Tile,
+    pub sprite: String,
+    pub born_tick: u64,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Data)]
+pub struct DropAnim {
+    pub object: u32,
+    pub born_tick: u64,
+}
+
+#[derive(Default, Resource)]
+pub struct Effects {
+    pub popups: Vec<Popup>,
+    pub drops: Vec<DropAnim>,
+    pub last_popup_id: u32,
+}
+
+impl Effects {
+    pub fn spawn_popup(&mut self, tile: Tile, sprite: &str, tick: u64) {
+        self.last_popup_id += 1;
+        self.popups.push(Popup {
+            id: self.last_popup_id,
+            tile,
+            sprite: sprite.to_owned(),
+            born_tick: tick,
+        });
+        if self.popups.len() > MAX_POPUPS {
+            let extra = self.popups.len() - MAX_POPUPS;
+            self.popups.drain(..extra);
+        }
+    }
+
+    pub fn trigger_drop(&mut self, object: u32, tick: u64) {
+        if object == 0 {
+            return;
+        }
+        self.drops.retain(|d| d.object != object);
+        self.drops.push(DropAnim {
+            object,
+            born_tick: tick,
+        });
+    }
+
+    pub fn prune(&mut self, tick: u64) -> bool {
+        self.popups
+            .retain(|p| tick < p.born_tick.saturating_add(POPUP_TICKS));
+        self.drops
+            .retain(|d| tick < d.born_tick.saturating_add(DROP_TICKS));
+        !self.popups.is_empty() || !self.drops.is_empty()
+    }
 }
 
 /// What the sprites show now. The scene rebuilds a group of sprites only when its key changes.
@@ -93,7 +164,174 @@ pub fn sync(w: &mut World) {
     }
     animate_objects(w);
     sync_walkers(w);
+    sync_alerts(w);
+    sync_popups(w);
     aim_camera(w);
+}
+
+pub fn present(p: &mut Present<'_>) {
+    let tick = p.tick();
+    let drops: Vec<DropAnim> = p
+        .resource::<Effects>()
+        .map(|fx| fx.drops.clone())
+        .unwrap_or_default();
+    if !drops.is_empty() {
+        let mut animated = Vec::new();
+        p.for_each::<Layout>(|entity, layout| {
+            if layout.object != 0 {
+                if let Some(drop) = drops.iter().find(|d| d.object == layout.object) {
+                    let age = tick.saturating_sub(drop.born_tick);
+                    if age < DROP_TICKS {
+                        animated.push((entity, age));
+                    }
+                }
+            }
+        });
+        for (entity, age) in animated {
+            let t = age as f32 / DROP_TICKS as f32;
+            let inv = 1.0 - t;
+            let lift = 18.0 * inv * inv;
+            let squash = math::sin(t * std::f32::consts::PI) * 0.08 * inv;
+            p.insert(
+                entity,
+                Offset(Transform {
+                    position: Vec3::new(0.0, lift, 0.0),
+                    scale: Vec3::new(1.0 + squash, 1.0 - squash, 1.0),
+                    ..Transform::default()
+                }),
+            );
+        }
+    }
+    let mut alerts = Vec::new();
+    p.for_each::<AlertBadge>(|entity, badge| alerts.push((entity, badge.object)));
+    for (entity, object_id) in alerts {
+        let phase = (tick as f32 * 0.12) + object_id as f32;
+        let bob = math::sin(phase) * 3.0;
+        p.insert(
+            entity,
+            Offset(Transform {
+                position: Vec3::new(0.0, bob, 0.0),
+                ..Transform::default()
+            }),
+        );
+    }
+}
+
+fn sync_alerts(w: &mut World) {
+    let wanted: Vec<(u32, Vec3, [u16; 4])> = {
+        let arcade = w.resource::<Arcade>();
+        let (Ok(atlas), Ok(catalog)) = (
+            w.table::<Atlas>(atlas::TABLE),
+            w.table::<Catalog>(catalog::TABLE),
+        ) else {
+            return;
+        };
+        let Some(frame) = atlas.find("fx/wrench") else {
+            return;
+        };
+        arcade
+            .objects
+            .iter()
+            .filter(|placed| placed.condition <= 0.0)
+            .filter_map(|placed| {
+                let def = catalog.item(&placed.item)?;
+                let turned = def.footprint().rotated(placed.rotation);
+                let cx = placed.at.x as f32 + turned.width as f32 * 0.5;
+                let cy = placed.at.y as f32 + turned.depth as f32 * 0.5;
+                let at = iso::to_world(cx, cy);
+                let z = iso::depth(
+                    (placed.at.x + turned.width - 1) as f32,
+                    (placed.at.y + turned.depth - 1) as f32,
+                ) + FX_BIAS;
+                Some((placed.id, Vec3::new(at.x, at.y + 44.0, z), frame.frame()))
+            })
+            .collect()
+    };
+    let mut shown: Vec<(u32, Entity)> = w
+        .query::<&AlertBadge>()
+        .iter()
+        .map(|(entity, badge)| (badge.object, entity))
+        .collect();
+    for (object, position, frame) in wanted {
+        if let Some(at) = shown.iter().position(|(id, _)| *id == object) {
+            let (_, entity) = shown.swap_remove(at);
+            w.require_mut::<Transform>(entity).position = position;
+        } else {
+            w.spawn((
+                Transform::at(position.x, position.y, position.z),
+                Sprite {
+                    anchor: Vec2::new(0.5, 0.0),
+                    frame,
+                    alpha: AlphaMode::Mask,
+                    ..Sprite::new(atlas::TEXTURE, [f32::from(frame[2]), f32::from(frame[3])])
+                },
+                AlertBadge { object },
+            ));
+        }
+    }
+    for (_, entity) in shown {
+        w.despawn(entity);
+    }
+}
+
+fn sync_popups(w: &mut World) {
+    let tick = w.tick();
+    let active = w.resource_mut::<Effects>().prune(tick);
+    if active {
+        w.busy("animating world feedback");
+    }
+    let wanted: Vec<(u32, Vec3, [u16; 4], Color)> = {
+        let effects = w.resource::<Effects>();
+        let Ok(atlas) = w.table::<Atlas>(atlas::TABLE) else {
+            return;
+        };
+        effects
+            .popups
+            .iter()
+            .filter_map(|popup| {
+                let frame = atlas.find(&popup.sprite)?;
+                let age = tick.saturating_sub(popup.born_tick) as f32 / POPUP_TICKS as f32;
+                let rise = 1.0 - (1.0 - age) * (1.0 - age);
+                let alpha = (1.0 - ((age - 0.55) / 0.45).clamp(0.0, 1.0)).clamp(0.0, 1.0);
+                let at = iso::to_world(popup.tile.x as f32 + 0.5, popup.tile.y as f32 + 0.5);
+                let z = iso::depth(popup.tile.x as f32, popup.tile.y as f32) + FX_BIAS + 0.2;
+                let color = Color([1.0, 1.0, 1.0, alpha]);
+                Some((
+                    popup.id,
+                    Vec3::new(at.x, at.y + 34.0 + rise * 26.0, z),
+                    frame.frame(),
+                    color,
+                ))
+            })
+            .collect()
+    };
+    let mut shown: Vec<(u32, Entity)> = w
+        .query::<&PopupSprite>()
+        .iter()
+        .map(|(entity, sprite)| (sprite.id, entity))
+        .collect();
+    for (id, position, frame, color) in wanted {
+        if let Some(at) = shown.iter().position(|(shown_id, _)| *shown_id == id) {
+            let (_, entity) = shown.swap_remove(at);
+            w.require_mut::<Transform>(entity).position = position;
+            w.require_mut::<Sprite>(entity).color = color;
+        } else {
+            w.spawn((
+                Transform::at(position.x, position.y, position.z),
+                Sprite {
+                    anchor: Vec2::new(0.5, 0.0),
+                    frame,
+                    color,
+                    alpha: AlphaMode::Blend,
+                    ..Sprite::new(atlas::TEXTURE, [f32::from(frame[2]), f32::from(frame[3])])
+                },
+                PopupSprite { id },
+            ));
+        }
+    }
+    for (_, entity) in shown {
+        w.despawn(entity);
+    }
 }
 
 /// Shows the active frames on the items that a customer is using.
@@ -351,9 +589,10 @@ fn cursor_sprites(w: &World) -> (String, Vec<(Transform, Sprite, Cursor)>) {
     let arcade = w.resource::<Arcade>();
     let player = w.resource::<Player>();
     let ui = &player.ui;
-    let (Ok(atlas), Ok(catalog)) = (
+    let (Ok(atlas), Ok(catalog), Ok(tuning)) = (
         w.table::<Atlas>(atlas::TABLE),
         w.table::<Catalog>(catalog::TABLE),
+        w.table::<Tuning>(crate::tuning::TABLE),
     ) else {
         return (String::new(), Vec::new());
     };
@@ -396,22 +635,54 @@ fn cursor_sprites(w: &World) -> (String, Vec<(Transform, Sprite, Cursor)>) {
             }
         }
         Tool::Floor { style } if ui.dragging => {
-            let quote = arcade.floor_quote(catalog, ui.drag_from, ui.drag_to, style);
-            let mark = match &quote {
-                Ok((_, price)) if *price <= arcade.cash => "ui/tile_ok",
-                _ => "ui/tile_bad",
-            };
-            marks.extend(
-                Tile::rectangle(ui.drag_from, ui.drag_to)
-                    .take(MAX_MARKS)
-                    .map(|tile| (mark, tile)),
-            );
+            let quote = arcade.expand_floor_quote(catalog, tuning, ui.drag_from, ui.drag_to, style);
+            match &quote {
+                Ok(q) if q.total_cost() <= arcade.cash => {
+                    for tile in Tile::rectangle(ui.drag_from, ui.drag_to).take(MAX_MARKS) {
+                        let mark = if arcade.plot.is_owned(tile) {
+                            "ui/tile_ok"
+                        } else {
+                            "ui/tile_buy"
+                        };
+                        marks.push((mark, tile));
+                    }
+                }
+                _ => {
+                    marks.extend(
+                        Tile::rectangle(ui.drag_from, ui.drag_to)
+                            .take(MAX_MARKS)
+                            .map(|tile| ("ui/tile_bad", tile)),
+                    );
+                }
+            }
         }
         Tool::Erase if ui.dragging => marks.extend(
             Tile::rectangle(ui.drag_from, ui.drag_to)
                 .take(MAX_MARKS)
                 .map(|tile| ("ui/tile_bad", tile)),
         ),
+        Tool::Land if ui.dragging => {
+            let quote = arcade.land_rect_quote(tuning, ui.drag_from, ui.drag_to);
+            match &quote {
+                Ok((_, price)) if *price <= arcade.cash => {
+                    for tile in Tile::rectangle(ui.drag_from, ui.drag_to).take(MAX_MARKS) {
+                        let mark = if arcade.plot.is_owned(tile) {
+                            "ui/tile_ok"
+                        } else {
+                            "ui/tile_buy"
+                        };
+                        marks.push((mark, tile));
+                    }
+                }
+                _ => {
+                    marks.extend(
+                        Tile::rectangle(ui.drag_from, ui.drag_to)
+                            .take(MAX_MARKS)
+                            .map(|tile| ("ui/tile_bad", tile)),
+                    );
+                }
+            }
+        }
         Tool::Land if ui.hovering => {
             let buyable = arcade.plot.contains(ui.hover)
                 && !arcade.plot.is_owned(ui.hover)

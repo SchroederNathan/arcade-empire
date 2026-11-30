@@ -68,11 +68,40 @@ fn a_phone_starts_at_zoom_1_and_a_desktop_window_starts_closer() {
 }
 
 #[test]
-fn a_drag_moves_the_floor_with_the_pointer() {
+fn a_steady_drag_moves_the_floor_with_the_pointer_and_stops_when_held() {
+    let mut game = start();
+    let before = camera(&game);
+    pointer(&mut game, 1, PointerPhase::Down, (200.0, 400.0));
+    game.run(20.0);
+    for step in 1..=4 {
+        let t = step as f32 / 4.0;
+        let at = (200.0 + 60.0 * t, 400.0 - 50.0 * t);
+        pointer(&mut game, 1, PointerPhase::Move, at);
+        game.run(20.0);
+    }
+    game.run(200.0);
+    pointer(&mut game, 1, PointerPhase::Up, (260.0, 350.0));
+    game.run(20.0);
+    assert_eq!(camera(&game), before + Vec3::new(-60.0, -50.0, 0.0));
+}
+
+#[test]
+fn a_fast_flick_glides_and_a_touch_stops_it() {
     let mut game = start();
     let before = camera(&game);
     drag(&mut game, (200.0, 400.0), (260.0, 350.0));
-    assert_eq!(camera(&game), before + Vec3::new(-60.0, -50.0, 0.0));
+    let at_lift = camera(&game);
+    game.run(120.0);
+    let after_glide = camera(&game);
+    assert!(
+        after_glide.x < at_lift.x - 10.0 && at_lift.x <= before.x - 60.0,
+        "expected glide past lift: before={before:?} at_lift={at_lift:?} after={after_glide:?}"
+    );
+    pointer(&mut game, 2, PointerPhase::Down, (200.0, 400.0));
+    game.run(20.0);
+    let stopped = camera(&game);
+    game.run(80.0);
+    assert_eq!(camera(&game), stopped);
 }
 
 #[test]

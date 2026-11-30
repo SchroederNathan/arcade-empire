@@ -2,7 +2,7 @@
 use exact_game::{Data, Vec2};
 
 /// A contact that moves at most this many points before it lifts is a tap.
-pub const TAP_SLOP: f32 = 8.0;
+pub const TAP_SLOP: f32 = 5.0;
 
 /// A contact that is down, with the position where it went down.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -107,20 +107,53 @@ impl Tracking {
         let Some(contact) = down.first() else {
             match *self {
                 Self::Idle => {
-                    let quick = lifts
-                        .iter()
-                        .find(|lift| !lift.cancelled && lift.origin.distance(lift.at) <= TAP_SLOP);
-                    gestures.extend(quick.map(|lift| Gesture::Tap { at: lift.at }));
+                    if let Some(lift) = lifts.iter().find(|lift| !lift.cancelled) {
+                        if lift.origin.distance(lift.at) <= TAP_SLOP {
+                            gestures.push(Gesture::Tap { at: lift.at });
+                        } else {
+                            gestures.push(Gesture::DragStart { from: lift.origin });
+                            gestures.push(Gesture::Drag {
+                                from: lift.origin,
+                                to: lift.at,
+                                delta: lift.at - lift.origin,
+                            });
+                            gestures.push(Gesture::DragEnd {
+                                from: lift.origin,
+                                to: lift.at,
+                            });
+                        }
+                    }
                 }
-                Self::Pressed { id, .. } => {
-                    let lift = lifts.iter().find(|lift| lift.id == id && !lift.cancelled);
-                    gestures.extend(lift.map(|lift| Gesture::Tap { at: lift.at }));
+                Self::Pressed { id, origin } => {
+                    if let Some(lift) = lifts.iter().find(|lift| lift.id == id && !lift.cancelled) {
+                        if origin.distance(lift.at) <= TAP_SLOP {
+                            gestures.push(Gesture::Tap { at: lift.at });
+                        } else {
+                            gestures.push(Gesture::DragStart { from: origin });
+                            gestures.push(Gesture::Drag {
+                                from: origin,
+                                to: lift.at,
+                                delta: lift.at - origin,
+                            });
+                            gestures.push(Gesture::DragEnd {
+                                from: origin,
+                                to: lift.at,
+                            });
+                        }
+                    }
                 }
                 Self::Dragging { id, origin, last } => {
                     let to = lifts
                         .iter()
                         .find(|lift| lift.id == id)
                         .map_or(last, |lift| lift.at);
+                    if to != last {
+                        gestures.push(Gesture::Drag {
+                            from: origin,
+                            to,
+                            delta: to - last,
+                        });
+                    }
                     gestures.push(Gesture::DragEnd { from: origin, to });
                 }
                 Self::Pinching { .. } => {}

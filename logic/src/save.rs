@@ -13,7 +13,7 @@ use crate::plot::{Plot, Wall};
 use crate::tuning::Tuning;
 use exact_game::{json, Data};
 
-pub const VERSION: u32 = 2;
+pub const VERSION: u32 = 3;
 
 /// The only field that every version of the save shares.
 #[derive(Clone, Debug, Default, PartialEq, Data)]
@@ -84,8 +84,59 @@ pub struct SaveV2 {
     pub perk_levels: Vec<u32>,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Data)]
+pub struct SaveV3 {
+    pub version: u32,
+    pub saved_at_ms: f64,
+    pub cash: i64,
+    pub level: u32,
+    pub xp: f32,
+    pub goal_step: u32,
+    pub satisfaction: f32,
+    pub served: u32,
+    pub income_per_minute: i64,
+    pub plot_size: i32,
+    pub wall_style: String,
+    pub floors: Vec<String>,
+    pub tiles: String,
+    pub walls: Vec<i32>,
+    pub doors: Vec<i32>,
+    pub items: Vec<String>,
+    pub objects: Vec<i64>,
+    pub last_object_id: u32,
+    pub perks: Vec<String>,
+    pub perk_levels: Vec<u32>,
+}
+
 /// The newest save format.
-pub type Save = SaveV2;
+pub type Save = SaveV3;
+
+impl From<SaveV2> for SaveV3 {
+    fn from(old: SaveV2) -> Self {
+        Self {
+            version: 3,
+            saved_at_ms: old.saved_at_ms,
+            cash: old.cash,
+            level: old.level,
+            xp: old.xp,
+            goal_step: 0,
+            satisfaction: old.satisfaction,
+            served: old.served,
+            income_per_minute: old.income_per_minute,
+            plot_size: old.plot_size,
+            wall_style: old.wall_style,
+            floors: old.floors,
+            tiles: old.tiles,
+            walls: old.walls,
+            doors: old.doors,
+            items: old.items,
+            objects: old.objects,
+            last_object_id: old.last_object_id,
+            perks: old.perks,
+            perk_levels: old.perk_levels,
+        }
+    }
+}
 
 impl From<SaveV1> for SaveV2 {
     fn from(old: SaveV1) -> Self {
@@ -188,12 +239,13 @@ pub fn encode(arcade: &Arcade, saved_at_ms: f64) -> String {
             i64::from(placed.price_step),
         ]);
     }
-    let save = SaveV2 {
+    let save = SaveV3 {
         version: VERSION,
         saved_at_ms,
         cash: arcade.cash,
         level: arcade.level,
         xp: arcade.xp,
+        goal_step: arcade.goal_step,
         satisfaction: arcade.crowd.satisfaction,
         served: arcade.crowd.served,
         income_per_minute: arcade.last_income - arcade.last_expense,
@@ -223,9 +275,13 @@ pub fn decode(text: &str) -> Result<Save, String> {
     let damaged = |error| format!("a damaged save: {error}");
     match header.version {
         1 => json::from_str::<SaveV1>(text)
-            .map(Save::from)
+            .map(SaveV2::from)
+            .map(SaveV3::from)
             .map_err(damaged),
-        2 => json::from_str(text).map_err(damaged),
+        2 => json::from_str::<SaveV2>(text)
+            .map(SaveV3::from)
+            .map_err(damaged),
+        3 => json::from_str(text).map_err(damaged),
         0 => Err("not a save: it has no version".into()),
         newer => Err(format!(
             "this save is version {newer}, and this game reads up to version {VERSION}"
@@ -291,6 +347,7 @@ pub fn restore(save: &Save, catalog: &Catalog, perks: &Perks) -> Result<Arcade, 
         cash: save.cash,
         level: save.level.max(1),
         xp: save.xp,
+        goal_step: save.goal_step.min(crate::goals::GOALS.len() as u32),
         revision: 1,
         paths_revision: 1,
         ..Arcade::default()

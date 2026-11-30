@@ -19,6 +19,7 @@ pub struct Arcade {
     pub level: u32,
     /// Experience toward the next level.
     pub xp: f32,
+    pub goal_step: u32,
     /// Money in and out during the minute in progress, and during the last whole minute.
     pub minute_income: i64,
     pub minute_expense: i64,

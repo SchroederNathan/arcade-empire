@@ -322,6 +322,49 @@ fn land_is_bought_next_to_owned_land_and_each_tile_costs_more() {
 }
 
 #[test]
+fn a_land_rectangle_buys_connected_unowned_tiles_with_progressive_pricing() {
+    let mut game = Game::new();
+    game.arcade.cash = 5_000;
+    let before = game.arcade.plot.owned_count();
+    let expected = 60 + 63 + 66 + 69;
+    game.apply(Command::BuyLandRect {
+        from: Tile::new(16, 9),
+        to: Tile::new(18, 10),
+    })
+    .unwrap();
+    assert_eq!(game.arcade.plot.owned_count(), before + 4);
+    assert_eq!(game.arcade.cash, 5_000 - expected);
+    assert_eq!(
+        game.apply(Command::BuyLandRect {
+            from: Tile::new(0, 0),
+            to: Tile::new(1, 1),
+        }),
+        Err(Refusal::LandNotAdjacent)
+    );
+}
+
+#[test]
+fn expand_floor_buys_adjacent_land_and_lays_floor_in_one_undoable_step() {
+    let mut game = Game::new();
+    game.arcade.cash = 5_000;
+    let owned_before = game.arcade.plot.owned_count();
+    let floor_before = game.arcade.plot.floor_count();
+    game.apply(Command::ExpandFloor {
+        from: Tile::new(15, 9),
+        to: Tile::new(17, 10),
+        style: "checker_purple".into(),
+    })
+    .unwrap();
+    assert_eq!(game.arcade.plot.owned_count(), owned_before + 2);
+    assert_eq!(game.arcade.plot.floor_count(), floor_before + 6);
+    assert_eq!(game.arcade.cash, 5_000 - (60 + 63) - 6 * 10);
+    game.apply(Command::Undo).unwrap();
+    assert_eq!(game.arcade.plot.owned_count(), owned_before);
+    assert_eq!(game.arcade.plot.floor_count(), floor_before);
+    assert_eq!(game.arcade.cash, 5_000);
+}
+
+#[test]
 fn a_dragged_rectangle_builds_floor_and_charges_only_for_tiles_that_change() {
     let mut game = Game::new();
     let cash = game.arcade.cash;

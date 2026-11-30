@@ -39,6 +39,7 @@ impl Clock {
 pub enum Event {
     LevelUp { level: u32 },
     Broke { name: String },
+    Paid { object: u32, tile: Tile, amount: i64 },
 }
 
 /// The penalty for a path through a tile where a customer stands.
@@ -593,6 +594,7 @@ impl Arcade {
                 name: def.name.clone(),
             });
         }
+        let object_at = placed.at;
         let toward = (
             placed.at.x as f32 + 0.5 - (here.x as f32 + 0.5),
             placed.at.y as f32 + 0.5 - (here.y as f32 + 0.5),
@@ -600,6 +602,13 @@ impl Arcade {
         self.cash += price;
         self.minute_income += price;
         self.xp += price as f32;
+        if price > 0 {
+            events.push(Event::Paid {
+                object,
+                tile: object_at,
+                amount: price,
+            });
+        }
         let customer = &mut self.crowd.customers[index];
         customer.spent += price;
         customer.facing = facing_of(toward.0, toward.1);

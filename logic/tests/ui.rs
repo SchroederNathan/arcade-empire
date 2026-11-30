@@ -64,12 +64,12 @@ fn a_message_the_world_does_not_know_is_ignored() {
 }
 
 #[test]
-fn only_the_floor_tools_take_a_one_finger_drag_from_the_camera() {
+fn floor_erase_and_land_tools_take_a_one_finger_drag_from_the_camera() {
     let floor = Tool::Floor {
         style: "marble".into(),
     };
-    assert!(floor.drags() && Tool::Erase.drags());
-    for tool in [Tool::Inspect, Tool::Land, Tool::Wall, Tool::Door] {
+    assert!(floor.drags() && Tool::Erase.drags() && Tool::Land.drags());
+    for tool in [Tool::Inspect, Tool::Wall, Tool::Door] {
         assert!(!tool.drags(), "{}", tool.name());
     }
     assert_eq!(floor.name(), "floor");

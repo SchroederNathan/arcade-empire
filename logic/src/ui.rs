@@ -12,11 +12,9 @@ pub enum Tool {
     Place { item: String, rotation: Rotation },
     /// A tap moves the selected item.
     Move { id: u32, rotation: Rotation },
-    /// A drag builds a rectangle of floor.
     Floor { style: String },
     /// A drag removes a rectangle of floor.
     Erase,
-    /// A tap buys a land tile.
     Land,
     /// A tap builds or removes the interior wall on the nearest tile edge.
     Wall,
@@ -41,7 +39,7 @@ impl Tool {
 
     /// Whether a one-finger drag belongs to the tool. Otherwise it pans the camera.
     pub fn drags(&self) -> bool {
-        matches!(self, Self::Floor { .. } | Self::Erase)
+        matches!(self, Self::Floor { .. } | Self::Erase | Self::Land)
     }
 }
 
@@ -63,6 +61,7 @@ pub enum HudMessage {
         style: String,
     },
     Rotate,
+    ConfirmPlace,
     MoveSelected,
     SellSelected,
     Deselect,
@@ -77,6 +76,10 @@ pub enum HudMessage {
     Dismiss {
         perk: String,
     },
+    ClaimGoal,
+    ZoomIn,
+    ZoomOut,
+    Recenter,
     /// The host has no save. `now_ms` is its clock in milliseconds since 1970.
     Start {
         now_ms: f64,
@@ -115,6 +118,7 @@ impl HudMessage {
                 style: (*style).to_owned(),
             },
             ["rotate"] => Self::Rotate,
+            ["confirm"] => Self::ConfirmPlace,
             ["move"] => Self::MoveSelected,
             ["sell"] => Self::SellSelected,
             ["deselect"] => Self::Deselect,
@@ -129,6 +133,10 @@ impl HudMessage {
             ["dismiss", perk] => Self::Dismiss {
                 perk: (*perk).to_owned(),
             },
+            ["claim", "goal"] => Self::ClaimGoal,
+            ["zoom", "in"] => Self::ZoomIn,
+            ["zoom", "out"] => Self::ZoomOut,
+            ["recenter"] => Self::Recenter,
             ["start", now] => Self::Start {
                 now_ms: now.parse().ok()?,
             },
@@ -146,12 +154,12 @@ pub struct Ui {
     /// The tile under the pointer or the last tap, when there is one.
     pub hover: Tile,
     pub hovering: bool,
-    /// The corners of the rectangle a floor drag covers so far.
+    /// The corners of the rectangle a drag tool covers so far.
     pub drag_from: Tile,
     pub drag_to: Tile,
     pub dragging: bool,
+    pub ghost_dragging: bool,
     pub toast: String,
-    /// The tick that set the toast. The HUD hides it after `TOAST_TICKS`.
     pub toast_tick: u64,
 }
 

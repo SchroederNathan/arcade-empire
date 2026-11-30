@@ -1,7 +1,10 @@
 //! The record that the world publishes to the Contract HUD.
 use crate::arcade::Arcade;
-use crate::catalog::Catalog;
+use crate::catalog::{Behavior, Catalog, ItemDef};
+use crate::goals::{self, GoalHud};
+use crate::grid::Tile;
 use crate::perks::{level_of, wages, Perks};
+use crate::play;
 use crate::tuning::Tuning;
 use crate::ui::{Tool, Ui, TOAST_SECONDS};
 use exact_game::Data;
@@ -13,6 +16,7 @@ pub struct ShopRow {
     pub name: String,
     /// `arcade`, `food`, `service`, `decor`, `floor` or `wall`.
     pub category: String,
+    pub detail: String,
     pub price: u32,
     pub level: u32,
     pub locked: bool,
@@ -25,6 +29,7 @@ pub struct ShopRow {
 #[derive(Clone, Debug, Default, PartialEq, Data)]
 pub struct Selected {
     pub id: u32,
+    pub item_id: String,
     pub name: String,
     /// Percent, 0 to 100.
     pub condition: u32,
@@ -69,18 +74,90 @@ pub struct Hud {
     pub xp: u32,
     pub xp_next: u32,
     pub tool: String,
+    pub active_name: String,
+    pub active_price: i64,
+    pub ghost_ok: bool,
+    pub drag_label: String,
+    pub drag_ok: bool,
     pub can_undo: bool,
     pub land_price: i64,
     pub toast: String,
     pub selected: Selected,
+    pub goal: GoalHud,
     pub shop: Vec<ShopRow>,
     pub perks: Vec<PerkRow>,
     /// Numbers for the Manage panel.
     pub items: u32,
+    pub floor_tiles: u32,
+    pub owned_tiles: u32,
     pub served: u32,
     pub upkeep: i64,
     pub wages: i64,
     pub repair_all: i64,
+}
+
+fn item_detail(def: &ItemDef) -> String {
+    match def.behavior() {
+        Some(Behavior::TimedAttraction | Behavior::PrizeRedemption) => {
+            if def.capacity > 1 {
+                format!("${}/play · {}P", def.revenue_per_use, def.capacity)
+            } else {
+                format!("${}/play", def.revenue_per_use)
+            }
+        }
+        Some(Behavior::FoodService) => {
+            format!("${} · +{} food", def.revenue_per_use, def.gives_food as u32)
+        }
+        Some(Behavior::Seating | Behavior::Restroom) => {
+            format!("+{} rest", def.gives_rest as u32)
+        }
+        Some(Behavior::Decoration) => format!("+{} decor", def.decoration),
+        None => String::new(),
+    }
+}
+
+fn drag_summary(arcade: &Arcade, ui: &Ui, catalog: &Catalog, tuning: &Tuning) -> (String, bool) {
+    if !ui.dragging {
+        return (String::new(), true);
+    }
+    match &ui.tool {
+        Tool::Land => match arcade.land_rect_quote(tuning, ui.drag_from, ui.drag_to) {
+            Ok((tiles, price)) => {
+                let n = tiles.len();
+                let word = if n == 1 { "tile" } else { "tiles" };
+                (format!("+{n} land {word} · ${price}"), price <= arcade.cash)
+            }
+            Err(refusal) => (refusal.message(), false),
+        },
+        Tool::Floor { style } => {
+            match arcade.expand_floor_quote(catalog, tuning, ui.drag_from, ui.drag_to, style) {
+                Ok(q) => {
+                    let cost = q.total_cost();
+                    let label = if q.land_tiles.is_empty() {
+                        let f = q.floor_tiles.len();
+                        let word = if f == 1 { "tile" } else { "tiles" };
+                        format!("+{f} floor {word} · ${cost}")
+                    } else {
+                        format!(
+                            "+{} floor, +{} land · ${cost}",
+                            q.floor_tiles.len(),
+                            q.land_tiles.len()
+                        )
+                    };
+                    (label, cost <= arcade.cash)
+                }
+                Err(refusal) => (refusal.message(), false),
+            }
+        }
+        Tool::Erase => {
+            let count = Tile::rectangle(ui.drag_from, ui.drag_to)
+                .filter(|tile| arcade.plot.has_floor(*tile))
+                .count();
+            let word = if count == 1 { "tile" } else { "tiles" };
+            (format!("Remove {count} floor {word}"), count > 0)
+        }
+        _ => (String::new(), true),
+    }
 }
 
 pub fn snapshot(
@@ -92,17 +169,23 @@ pub fn snapshot(
     tick: u64,
     hz: u32,
 ) -> Hud {
-    let row =
-        |id: &str, name: &str, category: &str, price: u32, level: u32, active: bool| ShopRow {
-            id: id.to_owned(),
-            name: name.to_owned(),
-            category: category.to_owned(),
-            price,
-            level,
-            locked: level > arcade.level,
-            affordable: i64::from(price) <= arcade.cash,
-            active,
-        };
+    let row = |id: &str,
+               name: &str,
+               category: &str,
+               detail: String,
+               price: u32,
+               level: u32,
+               active: bool| ShopRow {
+        id: id.to_owned(),
+        name: name.to_owned(),
+        category: category.to_owned(),
+        detail,
+        price,
+        level,
+        locked: level > arcade.level,
+        affordable: i64::from(price) <= arcade.cash,
+        active,
+    };
     let placing = |id: &str| matches!(&ui.tool, Tool::Place { item, .. } if item == id);
     let flooring = |id: &str| matches!(&ui.tool, Tool::Floor { style } if style == id);
     let mut shop: Vec<ShopRow> = catalog
@@ -113,6 +196,7 @@ pub fn snapshot(
                 &item.id,
                 &item.name,
                 &item.category,
+                item_detail(item),
                 item.price,
                 item.unlock_level,
                 placing(&item.id),
@@ -124,6 +208,11 @@ pub fn snapshot(
             &floor.id,
             &floor.name,
             "floor",
+            if floor.decoration > 0 {
+                format!("+{} decor", floor.decoration)
+            } else {
+                "Base floor".to_owned()
+            },
             floor.price,
             floor.unlock_level,
             flooring(&floor.id),
@@ -134,6 +223,11 @@ pub fn snapshot(
             &wall.id,
             &wall.name,
             "wall",
+            if wall.decoration > 0 {
+                format!("+{} decor", wall.decoration)
+            } else {
+                "Classic".to_owned()
+            },
             wall.price,
             wall.unlock_level,
             arcade.plot.wall_style == wall.id,
@@ -145,6 +239,7 @@ pub fn snapshot(
         .and_then(|placed| Some((placed, catalog.item(&placed.item)?)))
         .map(|(placed, def)| Selected {
             id: placed.id,
+            item_id: def.id.clone(),
             name: def.name.clone(),
             condition: (placed.condition * 100.0).round() as u32,
             uses: placed.uses,
@@ -156,6 +251,29 @@ pub fn snapshot(
             broken: placed.condition <= 0.0,
         })
         .unwrap_or_default();
+    let (active_name, active_price) = match &ui.tool {
+        Tool::Place { item, .. } => catalog
+            .item(item)
+            .map(|def| (def.name.clone(), i64::from(def.price)))
+            .unwrap_or_default(),
+        Tool::Move { id, .. } => arcade
+            .objects
+            .get(*id)
+            .and_then(|p| catalog.item(&p.item))
+            .map(|def| (def.name.clone(), 0))
+            .unwrap_or_default(),
+        Tool::Floor { style } => catalog
+            .floor(style)
+            .map(|floor| (floor.name.clone(), i64::from(floor.price)))
+            .unwrap_or_default(),
+        Tool::Land => ("Expand Land".to_owned(), arcade.land_price(tuning)),
+        Tool::Erase => ("Remove Floor".to_owned(), 0),
+        Tool::Wall => ("Interior Wall".to_owned(), 0),
+        Tool::Door => ("Doorway".to_owned(), 0),
+        Tool::Inspect => (String::new(), 0),
+    };
+    let ghost_ok = play::ghost(arcade, ui, catalog).is_some_and(|g| g.allowed);
+    let (drag_label, drag_ok) = drag_summary(arcade, ui, catalog, tuning);
     let toast_shown = !ui.toast.is_empty() && tick < ui.toast_tick + TOAST_SECONDS * u64::from(hz);
     Hud {
         cash: arcade.cash,
@@ -166,6 +284,11 @@ pub fn snapshot(
         xp: arcade.xp.floor() as u32,
         xp_next: arcade.xp_needed(tuning).ceil() as u32,
         tool: ui.tool.name().to_owned(),
+        active_name,
+        active_price,
+        ghost_ok,
+        drag_label,
+        drag_ok,
         can_undo: !arcade.undo.is_empty(),
         land_price: arcade.land_price(tuning),
         toast: if toast_shown {
@@ -174,6 +297,7 @@ pub fn snapshot(
             String::new()
         },
         selected,
+        goal: goals::current(arcade, catalog, perks),
         shop,
         perks: perks
             .perks
@@ -196,6 +320,8 @@ pub fn snapshot(
             })
             .collect(),
         items: arcade.objects.len() as u32,
+        floor_tiles: arcade.plot.floor_count() as u32,
+        owned_tiles: arcade.plot.owned_count() as u32,
         served: arcade.crowd.served,
         upkeep: arcade
             .objects

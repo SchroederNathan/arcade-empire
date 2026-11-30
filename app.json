@@ -4,7 +4,8 @@
     "name": "Arcade Empire"
   },
   "game": {
-    "assets": true
+    "assets": true,
+    "audio": true
   },
   "icons": [
     {
@@ -12,5 +13,10 @@
       "sizes": "1024x1024",
       "type": "image/png"
     }
-  ]
+  ],
+  "hatches": {
+    "world-touch": [
+      "ios"
+    ]
+  }
 }
