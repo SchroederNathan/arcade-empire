@@ -1,0 +1,13 @@
+{
+ "perks": [
+  {"id": "technician", "name": "Technician", "kind": "staff", "description": "Repairs the most worn machine.", "price": 400, "price_growth": 1.6, "wage_per_minute": 6, "max_level": 5, "unlock_level": 2, "effect": "repair", "amount": 0.004},
+  {"id": "host", "name": "Host", "kind": "staff", "description": "Greets guests. Each play ends happier.", "price": 350, "price_growth": 1.6, "wage_per_minute": 5, "max_level": 3, "unlock_level": 3, "effect": "mood", "amount": 2},
+  {"id": "cashier", "name": "Cashier", "kind": "staff", "description": "Serves food and prizes faster.", "price": 500, "price_growth": 1.6, "wage_per_minute": 7, "max_level": 3, "unlock_level": 4, "effect": "service_speed", "amount": 0.12},
+  {"id": "manager", "name": "Manager", "kind": "staff", "description": "Earns more while you are away.", "price": 1500, "price_growth": 2.0, "wage_per_minute": 12, "max_level": 2, "unlock_level": 6, "effect": "offline_rate", "amount": 0.2},
+  {"id": "posters", "name": "Street Posters", "kind": "upgrade", "description": "More guests arrive.", "price": 300, "price_growth": 1.8, "wage_per_minute": 0, "max_level": 10, "unlock_level": 2, "effect": "arrivals", "amount": 0.1},
+  {"id": "tokens", "name": "Token Bonus", "kind": "upgrade", "description": "Every play earns more.", "price": 600, "price_growth": 1.9, "wage_per_minute": 0, "max_level": 10, "unlock_level": 3, "effect": "revenue", "amount": 0.08},
+  {"id": "parts", "name": "Reinforced Parts", "kind": "upgrade", "description": "Machines wear out slower.", "price": 450, "price_growth": 1.8, "wage_per_minute": 0, "max_level": 5, "unlock_level": 4, "effect": "wear", "amount": 0.12},
+  {"id": "loyalty", "name": "Loyalty Cards", "kind": "upgrade", "description": "Guests bring more money.", "price": 700, "price_growth": 1.9, "wage_per_minute": 0, "max_level": 8, "unlock_level": 5, "effect": "budget", "amount": 0.15},
+  {"id": "safe", "name": "Night Safe", "kind": "upgrade", "description": "Earn for longer while you are away.", "price": 900, "price_growth": 2.0, "wage_per_minute": 0, "max_level": 4, "unlock_level": 6, "effect": "offline_hours", "amount": 2}
+ ]
+}
