@@ -8,6 +8,9 @@ test "The arcade opens on its world and the loading cover goes away"
   expect tree missing "loading"
   expect text "hud-cash" == "$1,000"
   expect text "hud-level" == "LV 1"
+  expect text "hud-income" == "+$0/hr"
+  expect text "hud-customers" == "0 guests"
+  expect text "hud-satisfaction" == "50% happy"
 
 test "An item from the shop is placed with a tap, and selling it returns half"
   clock +500
@@ -69,3 +72,16 @@ test "Undo is disabled until a construction change, and takes the change back"
   expect text "hud-cash" == "$1,000"
   expect text "toast" == "Undone."
   expect disabled "nav-undo"
+
+test "Customers come to a placed machine and the takings show on the HUD"
+  clock +500
+  tap "nav-shop"
+  tap "shop-cabinet_retro"
+  clock +100
+  tap "world"
+  clock +100
+  tap "tool-done"
+  clock +70000
+  expect state hud.customers >= 1
+  expect state hud.cash >= 851
+  expect state hud.income >= 60
