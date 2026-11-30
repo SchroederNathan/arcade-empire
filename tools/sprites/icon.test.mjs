@@ -23,7 +23,7 @@ test('the app icon shows the cabinet, not only the background', () => {
 });
 
 test('the committed icon matches the sprites, and app.json names it', () => {
-  expect(Buffer.from(renderIcon()).equals(readFileSync(resolve(root, 'icon/icon-1024.png')))).toBe(true);
+  expect(Buffer.from(renderIcon()).equals(readFileSync(resolve(root, 'assets/icon-1024.png')))).toBe(true);
   const manifest = JSON.parse(readFileSync(resolve(root, 'app.json'), 'utf8'));
-  expect(manifest.icons).toEqual([{ src: 'icon/icon-1024.png', sizes: '1024x1024', type: 'image/png' }]);
+  expect(manifest.icons).toEqual([{ src: 'assets/icon-1024.png', sizes: '1024x1024', type: 'image/png' }]);
 });

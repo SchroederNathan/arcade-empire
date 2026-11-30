@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-// Writes icon/icon-1024.png, the placeholder app icon: one floor tile and one cabinet from art-src/,
+// Writes assets/icon-1024.png, the placeholder app icon: one floor tile and one cabinet from art-src/,
 // scaled 10 times with no smoothing, on an opaque background. The App Store refuses an icon with alpha.
 // Usage: bun tools/sprites/icon.mjs [--check]
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -11,7 +11,7 @@ export const ICON_SIZE = 1024;
 const SCALE = 10;
 const BACKGROUND = '#241538';
 const root = resolve(import.meta.dir, '../..');
-const out = resolve(root, 'icon/icon-1024.png');
+const out = resolve(root, 'assets/icon-1024.png');
 
 function draw(pixels, sprite, left, bottom) {
   const top = bottom - sprite.height * SCALE;
@@ -47,13 +47,13 @@ if (import.meta.main) {
   if (process.argv.includes('--check')) {
     const current = (() => { try { return readFileSync(out); } catch { return null; } })();
     if (!current || !Buffer.from(bytes).equals(current)) {
-      console.error('icon: icon/icon-1024.png does not match art-src/. Run bun tools/sprites/icon.mjs.');
+      console.error('icon: assets/icon-1024.png does not match art-src/. Run bun tools/sprites/icon.mjs.');
       process.exit(1);
     }
-    console.log('icon: icon/icon-1024.png matches art-src/');
+    console.log('icon: assets/icon-1024.png matches art-src/');
   } else {
-    mkdirSync(resolve(root, 'icon'), { recursive: true });
+    mkdirSync(resolve(root, 'assets'), { recursive: true });
     writeFileSync(out, bytes);
-    console.log(`icon: wrote icon/icon-1024.png (${ICON_SIZE} by ${ICON_SIZE})`);
+    console.log(`icon: wrote assets/icon-1024.png (${ICON_SIZE} by ${ICON_SIZE})`);
   }
 }

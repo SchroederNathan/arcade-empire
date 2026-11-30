@@ -6,5 +6,6 @@
 /.exact/
 /.shells/
 /app.contract.d.ts
-/assets/
+/assets/*
+!/assets/icon-1024.png
 /.baked-assets.json
