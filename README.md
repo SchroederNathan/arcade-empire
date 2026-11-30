@@ -66,12 +66,23 @@ Exact's `app.json` and `release/app.json` must name the same bundle id and app n
 
 ### One-time setup
 
-Do these steps once for each Apple team. They need an Apple account, so EAS asks questions in the terminal.
+This setup is done for bundle id `com.schroedernathan.arcadeempire` on Apple team `PH3XBLZS8A`. EAS holds the distribution certificate, the App Store provisioning profile, and the App Store Connect API key. `release/eas.json` holds the App Store Connect app id.
+
+Do these steps again only for a new bundle id or a new Apple team. They need an Apple account, so EAS asks questions in the terminal.
 
 1. Run `bun install` in `release/`.
 2. Run `eas credentials:configure-build -p ios -e production` in `release/`. EAS registers the bundle id and makes the App Store provisioning profile.
-3. Run `eas submit -p ios --latest` in `release/` after the first build. EAS creates the app in App Store Connect and connects an App Store Connect API key.
-4. Write the app's Apple ID to `submit.production.ios.ascAppId` in `release/eas.json`. Later runs then need no questions.
+3. Run `eas build -p ios --profile production` in `release/`.
+4. Run `eas submit -p ios --latest` in `release/`. EAS creates the app in App Store Connect and connects an App Store Connect API key.
+5. Write the "ASC App ID" that EAS prints to `submit.production.ios.ascAppId` in `release/eas.json`.
+
+### See the builds in TestFlight
+
+```sh
+cd release && eas submit:status -p ios
+```
+
+Apple processes each upload before testers can install it. Add testers in App Store Connect.
 
 ### Check the packaging without Apple credentials
 
