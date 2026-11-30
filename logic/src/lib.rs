@@ -8,6 +8,7 @@ pub mod build;
 pub mod catalog;
 pub mod gesture;
 pub mod grid;
+pub mod hud;
 pub mod iso;
 pub mod objects;
 pub mod path;
