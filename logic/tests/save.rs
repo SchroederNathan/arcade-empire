@@ -166,11 +166,20 @@ fn a_damaged_save_loses_only_the_items_that_no_longer_fit() {
     save.objects[second + 2] = save.objects[2 * 8 + 2];
     save.objects[second + 3] = save.objects[2 * 8 + 3];
     let back = restore(&save, &common::catalog()).unwrap();
-    assert_eq!(back.objects.len(), arcade.objects.len() - 1);
+    assert_eq!(
+        back.objects.len(),
+        arcade.objects.len() - 2,
+        "the item off the floor and one of the two that overlap are left out"
+    );
     assert!(back
         .objects
         .iter()
         .all(|placed| back.plot.has_floor(placed.at)));
+    let covered = back.objects.covered(&common::catalog(), None);
+    assert!(
+        covered.windows(2).all(|pair| pair[0] != pair[1]),
+        "two items share a tile"
+    );
 
     save.objects.pop();
     assert!(restore(&save, &common::catalog()).is_err());
