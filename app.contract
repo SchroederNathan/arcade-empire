@@ -15,6 +15,23 @@ shape Selected
   uses: number
   earned: number
   sell_price: number
+  price: number
+  price_step: number
+  repair_cost: number
+  broken: bool
+
+shape PerkRow
+  id: string
+  name: string
+  kind: string
+  description: string
+  level: number
+  max_level: number
+  price: number
+  wage: number
+  unlock_level: number
+  locked: bool
+  affordable: bool
 
 shape Hud
   presented: bool
@@ -31,6 +48,12 @@ shape Hud
   toast: string
   selected: Selected
   shop: ShopRow[]
+  perks: PerkRow[]
+  items: number
+  served: number
+  upkeep: number
+  wages: number
+  repair_all: number
 
 shape Time
   epochAtZero: number
@@ -101,16 +124,25 @@ component ArcadeEmpire
               text toolLabel(hud.tool) testId="tool-hint" flex=1 font-size=14
               if hud.tool == "place" or hud.tool == "move"
                 ToolButton(label="Rotate", id="rotate", on=false, pick=run("rotate"))
+              if hud.can_undo
+                ToolButton(label="Undo", id="tool-undo", on=false, pick=run("undo"))
               ToolButton(label="Done", id="tool-done", on=false, pick=run("tool inspect"))
           if hud.tool == "inspect" and hud.selected.id != 0
             column testId="selected" pointer-events="auto" margin=8 padding=10 gap=8 border-radius=12 background-color="#1b1035f2" border="2px solid #ffd23f"
               row justify-content="space-between" align-items="center"
                 text hud.selected.name testId="selected-name" font-size=16 font-weight=700
                 ToolButton(label="Close", id="selected-close", on=false, pick=run("deselect"))
-              text `Condition ${hud.selected.condition}% · ${plays(hud.selected.uses)} · ${money(hud.selected.earned)} earned` testId="selected-stats" font-size=13 color="#cfc6e6" font-variant-numeric="tabular-nums"
+              text (hud.selected.broken ? "Broken. Repair it to open it again." : `Condition ${hud.selected.condition}% · ${plays(hud.selected.uses)} · ${money(hud.selected.earned)} earned`) testId="selected-stats" font-size=13 color=(hud.selected.broken ? "#ff8a8a" : "#cfc6e6") font-variant-numeric="tabular-nums"
+              if hud.selected.price > 0
+                row gap=8 align-items="center"
+                  ToolButton(label="−", id="price-down", on=false, pick=run("price down"))
+                  text `${money(hud.selected.price)} a play` testId="selected-price" font-size=14 font-variant-numeric="tabular-nums" min-width=92 text-align="center"
+                  ToolButton(label="+", id="price-up", on=false, pick=run("price up"))
               row gap=8 flex-wrap="wrap"
                 ToolButton(label="Move", id="selected-move", on=false, pick=run("move"))
                 ToolButton(label="Rotate", id="selected-rotate", on=false, pick=run("rotate"))
+                if hud.selected.repair_cost > 0
+                  ToolButton(label=`Repair ${money(hud.selected.repair_cost)}`, id="selected-repair", on=false, pick=run("repair"))
                 ToolButton(label=`Sell ${money(hud.selected.sell_price)}`, id="selected-sell", on=false, pick=run("sell"))
           if panel == "shop"
             column testId="shop" pointer-events="auto" margin=8 padding=10 gap=8 max-height=320 border-radius=12 background-color="#1b1035f2" border="2px solid #3a2b5c"
@@ -128,6 +160,8 @@ component ArcadeEmpire
                 ToolButton(label="Remove floor", id="build-erase", on=(hud.tool == "erase"), pick=choose("tool erase"))
                 ToolButton(label="Wall", id="build-wall", on=(hud.tool == "wall"), pick=choose("tool wall"))
                 ToolButton(label="Door", id="build-door", on=(hud.tool == "door"), pick=choose("tool door"))
+                if hud.can_undo
+                  ToolButton(label="Undo", id="build-undo", on=false, pick=run("undo"))
               text "Floors" font-size=13 color="#cfc6e6"
               row gap=8 flex-wrap="wrap"
                 for r in hud.shop.filter(r => r.category == "floor") key=r.id
@@ -136,13 +170,28 @@ component ArcadeEmpire
               row gap=8 flex-wrap="wrap"
                 for r in hud.shop.filter(r => r.category == "wall") key=r.id
                   ShopItem(r=r, pick=run(`wallstyle ${r.id}`))
-          row testId="nav" pointer-events="auto" padding-top=8 padding-left=8 padding-right=8 padding-bottom="calc(var(--exact-safe-area-inset-bottom) + 8px)" gap=8 justify-content="center" background-color="#1b1035f2"
-            button press=show("build") testId="nav-build" aria-label="Build" aria-expanded=(panel == "build") flex=1 max-width=140 padding=12 border-radius=12 background-color=(panel == "build" ? "#ffb703" : "#f77f00")
-              text "Build" font-size=16 font-weight=700 color="#1b1035" text-align="center"
-            button press=show("shop") testId="nav-shop" aria-label="Shop" aria-expanded=(panel == "shop") flex=1 max-width=140 padding=12 border-radius=12 background-color=(panel == "shop" ? "#b28dff" : "#7b2ff7")
-              text "Shop" font-size=16 font-weight=700 color="#ffffff" text-align="center"
-            button press=run("undo") testId="nav-undo" aria-label="Undo" disabled=(not hud.can_undo) flex=1 max-width=140 padding=12 border-radius=12 background-color=(hud.can_undo ? "#3de0ff" : "#33245a")
-              text "Undo" font-size=16 font-weight=700 color=(hud.can_undo ? "#1b1035" : "#8d82a8") text-align="center"
+          if panel == "upgrades" or panel == "staff"
+            column testId=panel pointer-events="auto" margin=8 padding=10 gap=8 max-height=320 overflow-y="scroll" border-radius=12 background-color="#1b1035f2" border="2px solid #3a2b5c"
+              if panel == "staff"
+                text `Wages ${money(hud.wages)} a minute` testId="staff-wages" font-size=13 color="#cfc6e6" font-variant-numeric="tabular-nums"
+              for p in hud.perks.filter(p => p.kind == (panel == "staff" ? "staff" : "upgrade")) key=p.id
+                PerkItem(p=p, hire=run(`hire ${p.id}`), dismiss=run(`dismiss ${p.id}`))
+          if panel == "manage"
+            column testId="manage" pointer-events="auto" margin=8 padding=10 gap=6 border-radius=12 background-color="#1b1035f2" border="2px solid #3a2b5c"
+              text "Your arcade" font-size=16 font-weight=700
+              text `${hud.items} ${hud.items == 1 ? "item" : "items"} · ${hud.served} ${hud.served == 1 ? "guest" : "guests"} served` testId="manage-totals" font-size=13 color="#cfc6e6" font-variant-numeric="tabular-nums"
+              text `Upkeep ${money(hud.upkeep)} and wages ${money(hud.wages)} a minute` testId="manage-costs" font-size=13 color="#cfc6e6" font-variant-numeric="tabular-nums"
+              row gap=8 flex-wrap="wrap"
+                button press=run("repair all") testId="manage-repair-all" disabled=(hud.repair_all == 0) padding=10 border-radius=10 border="2px solid #3a2b5c" background-color="#33245a"
+                  text (hud.repair_all == 0 ? "Nothing to repair" : `Repair all ${money(hud.repair_all)}`) font-size=14 color=(hud.repair_all == 0 ? "#8d82a8" : "#ffffff")
+                button press=run("undo") testId="manage-undo" disabled=(not hud.can_undo) padding=10 border-radius=10 border="2px solid #3a2b5c" background-color="#33245a"
+                  text "Undo last build" font-size=14 color=(hud.can_undo ? "#ffffff" : "#8d82a8")
+          row testId="nav" pointer-events="auto" padding-top=8 padding-left=6 padding-right=6 padding-bottom="calc(var(--exact-safe-area-inset-bottom) + 8px)" gap=6 justify-content="center" background-color="#1b1035f2"
+            NavButton(label="Build", id="nav-build", on=(panel == "build"), colour="#f77f00", ink="#1b1035", pick=show("build"))
+            NavButton(label="Shop", id="nav-shop", on=(panel == "shop"), colour="#7b2ff7", ink="#ffffff", pick=show("shop"))
+            NavButton(label="Upgrades", id="nav-upgrades", on=(panel == "upgrades"), colour="#3a86ff", ink="#ffffff", pick=show("upgrades"))
+            NavButton(label="Staff", id="nav-staff", on=(panel == "staff"), colour="#ff5fa2", ink="#1b1035", pick=show("staff"))
+            NavButton(label="Manage", id="nav-manage", on=(panel == "manage"), colour="#2a9d8f", ink="#ffffff", pick=show("manage"))
         if not hud.presented
           column testId="loading" position="absolute" top=0 right=0 bottom=0 left=0 align-items="center" justify-content="center" gap=12 background-color="#1b2a22"
             text "Arcade Empire" font-size=32
@@ -167,3 +216,31 @@ component ToolButton
   view
     button press=pick testId=id aria-label=label aria-pressed=on padding=10 border-radius=10 border=(on ? "2px solid #ffd23f" : "2px solid #3a2b5c") background-color="#33245a"
       text label font-size=14 color="#ffffff"
+
+component NavButton
+  props
+    label: string
+    id: string
+    on: bool
+    colour: string
+    ink: string
+    pick: action
+  view
+    button press=pick testId=id aria-label=label aria-expanded=on flex=1 min-width=0 padding-top=12 padding-bottom=12 padding-left=2 padding-right=2 border-radius=12 border=(on ? "2px solid #ffffff" : "2px solid #1b1035") background-color=colour
+      text label font-size=13 font-weight=700 color=ink text-align="center"
+
+component PerkItem
+  props
+    p: PerkRow
+    hire: action
+    dismiss: action
+  view
+    row testId=`perk-${p.id}` gap=8 align-items="center" padding=8 border-radius=10 background-color=(p.locked ? "#241a3a" : "#33245a")
+      column flex=1 min-width=0 gap=2
+        text `${p.name} · ${p.level}/${p.max_level}` testId=`perk-level-${p.id}` font-size=14 font-weight=700 color=(p.locked ? "#8d82a8" : "#ffffff") font-variant-numeric="tabular-nums"
+        text (p.wage > 0 ? `${p.description} ${money(p.wage)} a minute each.` : p.description) font-size=12 color="#cfc6e6"
+      if p.kind == "staff" and p.level > 0
+        button press=dismiss testId=`dismiss-${p.id}` aria-label=`Dismiss one ${p.name}` padding=8 border-radius=8 background-color="#5a2a3f"
+          text "−" font-size=14 color="#ffffff"
+      button press=hire testId=`hire-${p.id}` disabled=(p.locked or p.level == p.max_level) aria-label=(p.locked ? `${p.name}, unlocks at level ${p.unlock_level}` : (p.level == p.max_level ? `${p.name}, at the top level` : `${p.name}, ${money(p.price)}`)) padding=8 min-width=76 border-radius=8 background-color=(p.locked or p.level == p.max_level ? "#241a3a" : (p.affordable ? "#2a9d8f" : "#5a2a3f"))
+        text (p.locked ? `Level ${p.unlock_level}` : (p.level == p.max_level ? "Max" : money(p.price))) font-size=13 color="#ffffff" text-align="center" font-variant-numeric="tabular-nums"
