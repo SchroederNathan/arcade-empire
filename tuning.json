@@ -3,5 +3,18 @@
  "land_base_price": 60,
  "land_price_step": 3,
  "sell_refund": 0.5,
- "undo_limit": 20
+ "undo_limit": 20,
+ "customer_speed": 2.4,
+ "arrivals_per_appeal": 0.5,
+ "max_arrivals_per_minute": 40,
+ "customers_per_slot": 2.0,
+ "base_budget": 14,
+ "budget_per_level": 5,
+ "hunger_per_minute": 12,
+ "energy_per_minute": 8,
+ "patience_per_minute": 70,
+ "max_queue": 2,
+ "xp_base": 30,
+ "xp_growth": 1.55,
+ "max_level": 30
 }
