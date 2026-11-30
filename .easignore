@@ -1,0 +1,16 @@
+/.git/
+/target/
+/dist/
+/dist.*
+/artifacts/
+/.exact/
+/.shells/
+/app.contract.d.ts
+/assets/*
+!/assets/icon-1024.png
+/.baked-assets.json
+**/node_modules/
+**/.expo/
+**/.env*
+/release/credentials/
+/release/credentials.json
