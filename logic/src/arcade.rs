@@ -1,5 +1,6 @@
 //! The arcade as the simulation knows it.
 use crate::build::UndoEntry;
+use crate::crowd::Crowd;
 use crate::grid::{Edge, Side, Tile};
 use crate::objects::Objects;
 use crate::plot::Plot;
@@ -10,8 +11,18 @@ use exact_game::Resource;
 pub struct Arcade {
     pub plot: Plot,
     pub objects: Objects,
+    pub crowd: Crowd,
     pub cash: i64,
     pub level: u32,
+    /// Experience toward the next level.
+    pub xp: f32,
+    /// Money in and out during the minute in progress, and during the last whole minute.
+    pub minute_income: i64,
+    pub minute_expense: i64,
+    pub last_income: i64,
+    pub last_expense: i64,
+    /// The layout revision that the customers' paths were planned on.
+    pub paths_revision: u32,
     /// The construction changes that the player can undo, oldest first.
     pub undo: Vec<UndoEntry>,
     /// Counts layout changes. The scene redraws the plot and the items after one.
@@ -38,10 +49,12 @@ impl Arcade {
         Self {
             plot,
             objects: Objects::default(),
+            crowd: Crowd::new(),
             cash: tuning.starting_cash,
             level: 1,
-            undo: Vec::new(),
             revision: 1,
+            paths_revision: 1,
+            ..Self::default()
         }
     }
 }

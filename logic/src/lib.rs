@@ -16,6 +16,7 @@ pub mod path;
 pub mod play;
 pub mod plot;
 pub mod scene;
+pub mod sim;
 pub mod tuning;
 pub mod ui;
 pub mod view;
