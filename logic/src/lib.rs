@@ -1,6 +1,9 @@
+pub mod atlas;
+pub mod gesture;
 pub mod grid;
 pub mod iso;
 pub mod plot;
+pub mod view;
 
 use exact_game::character::Character;
 use exact_game::collect::{drift, Collectable};
