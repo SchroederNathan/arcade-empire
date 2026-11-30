@@ -2,7 +2,7 @@
 
 Arcade Empire is an isometric pixel-art tycoon game built on [Exact](https://github.com/expo/exact). You start with an empty 6 by 6 room, buy arcade machines, and guests arrive to play them. Their money pays for more machines, more land, staff, and upgrades.
 
-The world is Rust in `logic/`. The HUD is Contract in `app.contract`. One build runs on iOS, Android, the web, and the desktop.
+The world is Rust in `logic/`. The HUD is Contract in `app.contract`. The same source builds for the web, iOS, Android, and macOS. The HUD tests pass on those four hosts. Windows and Linux are not tested.
 
 ## Run the game
 
@@ -23,6 +23,8 @@ bun ../expo/exact-arcade-empire/scripts/exact.mjs setup
 | Windows | `bun exact.mjs windows --run` |
 
 Boot an iOS simulator with SimSlim before you run the game on it: `simslim-agent-boot <udid>`.
+
+Start an Android emulator with `-gpu swiftshader_indirect`. With `-gpu host` on an Apple silicon Mac, the renderer got no GPU device and the game stayed on its loading cover.
 
 ## Check your change
 
@@ -116,3 +118,5 @@ The save format has a version number. `logic/src/save.rs` reads version 1 and ve
 - Staff change the numbers but are not drawn in the arcade.
 - The plot is 24 by 24 tiles. A larger plot needs file storage for the save, because a persisted string holds 16 KB.
 - No sound.
+- `pins.json` has no baseline. `bun proof.mjs web` passes its checks, and `bun exact.mjs prove` fails in the proof tooling before the game runs.
+- No physical phone has run the game.
