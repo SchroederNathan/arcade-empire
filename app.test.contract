@@ -1,6 +1,71 @@
-// The menus and HUD on a host: `bun exact.mjs test web` (also macos, ios).
-// Gameplay is tested hostless in logic/tests: `bun exact.mjs test-rust`.
+// The HUD on a host: `bun exact.mjs test web` (also macos, ios).
+// The rules of the game are tested hostless in logic/tests: `bun exact.mjs test-rust`.
+size 390x844
+
 test "The arcade opens on its world and the loading cover goes away"
   expect tree has "world"
   clock +500
   expect tree missing "loading"
+  expect text "hud-cash" == "$1,000"
+  expect text "hud-level" == "LV 1"
+
+test "An item from the shop is placed with a tap, and selling it returns half"
+  clock +500
+  tap "nav-shop"
+  expect tree has "shop"
+  tap "shop-cabinet_retro"
+  expect tree missing "shop"
+  clock +100
+  expect text "tool-hint" == "Tap a tile to place"
+  tap "world"
+  clock +200
+  expect text "hud-cash" == "$850"
+  tap "tool-done"
+  clock +100
+  expect tree missing "toolbar"
+  tap "world"
+  clock +200
+  expect text "selected-name" == "Retro Cabinet"
+  expect text "selected-stats" == "Condition 100% · 0 plays · $0 earned"
+  tap "selected-sell"
+  clock +200
+  expect text "hud-cash" == "$925"
+  expect text "toast" == "Sold for $75."
+  expect tree missing "selected"
+
+test "The shop shows one category at a time and locks items above the player's level"
+  clock +500
+  tap "nav-shop"
+  expect tree has "shop-cabinet_retro"
+  expect tree missing "shop-plant_palm"
+  expect disabled "shop-cabinet_fighter"
+  expect enabled "shop-cabinet_retro"
+  tap "tab-decor"
+  expect tree has "shop-plant_palm"
+  expect tree missing "shop-cabinet_retro"
+  tap "nav-shop"
+  expect tree missing "shop"
+
+test "Undo is disabled until a construction change, and takes the change back"
+  clock +500
+  expect disabled "nav-undo"
+  tap "nav-build"
+  expect text "build-land" == "Land $60"
+  expect disabled "shop-wood_warm"
+  tap "shop-checker_purple"
+  clock +100
+  expect tree missing "build"
+  expect text "tool-hint" == "Drag to build floor"
+  tap "nav-shop"
+  tap "tab-decor"
+  tap "shop-plant_palm"
+  clock +100
+  tap "world"
+  clock +200
+  expect text "hud-cash" == "$940"
+  expect enabled "nav-undo"
+  tap "nav-undo"
+  clock +200
+  expect text "hud-cash" == "$1,000"
+  expect text "toast" == "Undone."
+  expect disabled "nav-undo"
