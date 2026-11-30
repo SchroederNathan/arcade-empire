@@ -1,7 +1,7 @@
 mod common;
 
 use arcade_empire_logic::iso;
-use arcade_empire_logic::scene::Walker;
+use arcade_empire_logic::scene::{AlertBadge, PopupSprite, Walker};
 use arcade_empire_logic::{Arcade, ArcadeEmpire};
 use common::{atlas, post, published_number, published_text, start, tap_tile};
 use exact_game::{Sim, Sprite, Transform};
@@ -141,4 +141,34 @@ fn an_open_arcade_saves_and_a_fresh_process_restores_it() {
     game.run(5_000.0);
     fresh.run(5_000.0);
     assert_eq!(fresh.world().hash(), game.world().hash());
+}
+
+#[test]
+fn broken_machines_show_a_wrench_badge_until_repaired() {
+    let mut game = open_with_cabinets(1);
+    assert_eq!(game.world().query::<&AlertBadge>().iter().count(), 0);
+    game.world_mut()
+        .resource_mut::<Arcade>()
+        .objects
+        .get_mut(1)
+        .unwrap()
+        .condition = 0.0;
+    game.run(100.0);
+    assert_eq!(game.world().query::<&AlertBadge>().iter().count(), 1);
+    post(&mut game, "repair all");
+    assert_eq!(game.world().query::<&AlertBadge>().iter().count(), 0);
+}
+
+#[test]
+fn paying_guests_spawn_floating_coin_popups() {
+    let mut game = open_with_cabinets(2);
+    let mut saw_popup = false;
+    for _ in 0..300 {
+        game.run(200.0);
+        if game.world().query::<&PopupSprite>().iter().count() > 0 {
+            saw_popup = true;
+            break;
+        }
+    }
+    assert!(saw_popup, "expected coin popup when a customer plays");
 }

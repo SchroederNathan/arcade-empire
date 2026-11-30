@@ -10,6 +10,7 @@ const GUTTER = 2;
 
 const SIZE_RULES = [
   [/^(floors|ground|ui)\//, (w, h) => (w === 64 && h === 32 ? '' : 'a tile sprite is 64 by 32')],
+  [/^fx\//, (w, h) => (w === 16 && h === 16 ? '' : 'an fx sprite is 16 by 16')],
   [/^people\//, (w, h) => (w === 16 && h === 30 ? '' : 'a person sprite is 16 by 30')],
   [/./, (w, h) => (w >= 64 && w % 32 === 0 && h >= 32 ? '' : 'an object sprite is at least 64 wide, a multiple of 32, and at least 32 tall')],
 ];

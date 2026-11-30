@@ -305,3 +305,15 @@ export function renderPerson({ skin, hair, shirt, pants, shoes = '#2b2140', hat 
   canvas.outline(OUTLINE);
   return canvas.image();
 }
+
+/** Renders a 16 by 16 pixel-art world FX icon from an ASCII pixel grid. */
+export function renderFx(rows, palette) {
+  const canvas = new Canvas(16, 16);
+  for (let y = 0; y < rows.length; y++) {
+    for (let x = 0; x < rows[y].length; x++) {
+      const ch = rows[y][x];
+      if (palette[ch]) canvas.set(x, y, palette[ch]);
+    }
+  }
+  return canvas.image();
+}

@@ -9,6 +9,15 @@ use crate::plot::Wall;
 use crate::tuning::Tuning;
 use crate::ui::{HudMessage, Tool, Ui};
 
+#[derive(Clone, Debug, PartialEq)]
+pub enum Feedback {
+    Placed { id: u32, tile: Tile },
+    Built { tile: Tile },
+    Sold,
+    Claimed { cash: i64 },
+    Refused,
+}
+
 /// Everything a player action may read or change.
 pub struct Table<'a> {
     pub arcade: &'a mut Arcade,
@@ -17,9 +26,10 @@ pub struct Table<'a> {
     pub tuning: &'a Tuning,
     pub perks: &'a Perks,
     pub tick: u64,
+    pub focus: Tile,
+    pub feedback: Vec<Feedback>,
 }
 
-/// A floor drag's progress.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DragPhase {
     Start,
@@ -54,9 +64,41 @@ pub fn nearest_edge(point: (f32, f32)) -> Edge {
 impl Table<'_> {
     /// Applies a command and tells the player when the arcade refuses it.
     fn order(&mut self, command: Command) -> Result<(), Refusal> {
+        let feedback_hint = match &command {
+            Command::Place { at, .. } => Some((true, *at)),
+            Command::Move { at, .. } => Some((true, *at)),
+            Command::BuildFloor { to, .. }
+            | Command::ExpandFloor { to, .. }
+            | Command::BuyLandRect { to, .. } => Some((false, *to)),
+            Command::BuyLand { tile } => Some((false, *tile)),
+            Command::SetInteriorWall { edge, .. } | Command::SetDoor { edge, .. } => {
+                Some((false, edge.near()))
+            }
+            _ => None,
+        };
+        let is_sell = matches!(command, Command::Sell { .. });
         let result = self.arcade.apply(self.catalog, self.tuning, command);
-        if let Err(refusal) = &result {
-            self.ui.say(refusal.message(), self.tick);
+        match &result {
+            Ok(()) => {
+                if is_sell {
+                    self.feedback.push(Feedback::Sold);
+                } else if let Some((placed, tile)) = feedback_hint {
+                    if placed {
+                        let id = self
+                            .arcade
+                            .objects
+                            .covering(self.catalog, tile)
+                            .map_or(0, |o| o.id);
+                        self.feedback.push(Feedback::Placed { id, tile });
+                    } else {
+                        self.feedback.push(Feedback::Built { tile });
+                    }
+                }
+            }
+            Err(refusal) => {
+                self.ui.say(refusal.message(), self.tick);
+                self.feedback.push(Feedback::Refused);
+            }
         }
         if self.arcade.objects.get(self.ui.selected).is_none() {
             self.ui.selected = 0;
@@ -69,6 +111,7 @@ impl Table<'_> {
         let result = self.arcade.manage(self.catalog, self.perks, order);
         if let Err(refusal) = &result {
             self.ui.say(refusal.message(), self.tick);
+            self.feedback.push(Feedback::Refused);
         }
         result.is_ok()
     }
@@ -77,6 +120,28 @@ impl Table<'_> {
         self.ui.tool = tool;
         self.ui.selected = 0;
         self.ui.dragging = false;
+        self.ui.ghost_dragging = false;
+    }
+
+    fn open_tile(&self, item: &str, rotation: Rotation, near: Tile, moving: Option<u32>) -> Tile {
+        let mut best: Option<(i32, Tile)> = None;
+        for tile in self.arcade.plot.tiles() {
+            if !self.arcade.plot.has_floor(tile) {
+                continue;
+            }
+            if self
+                .arcade
+                .can_place(self.catalog, item, tile, rotation, moving)
+                .is_err()
+            {
+                continue;
+            }
+            let dist = (tile.x - near.x).abs() + (tile.y - near.y).abs();
+            if best.is_none_or(|(d, _)| dist < d) {
+                best = Some((dist, tile));
+            }
+        }
+        best.map_or(near, |(_, tile)| tile)
     }
 
     pub fn message(&mut self, message: HudMessage) {
@@ -90,10 +155,13 @@ impl Table<'_> {
                     };
                     self.ui.say(locked.message(), self.tick);
                 }
-                Some(_) => self.pick(Tool::Place {
-                    item,
-                    rotation: Rotation::default(),
-                }),
+                Some(_) => {
+                    let rotation = Rotation::default();
+                    let spot = self.open_tile(&item, rotation, self.focus, None);
+                    self.pick(Tool::Place { item, rotation });
+                    self.ui.hover = spot;
+                    self.ui.hovering = true;
+                }
             },
             HudMessage::Floor { style } => match self.catalog.floor(&style) {
                 None => self.ui.say(Refusal::UnknownStyle.message(), self.tick),
@@ -113,12 +181,14 @@ impl Table<'_> {
                 let _ = self.order(Command::SetWallStyle { style });
             }
             HudMessage::Rotate => self.rotate(),
+            HudMessage::ConfirmPlace => self.confirm_ghost(),
             HudMessage::MoveSelected => {
                 if let Some(placed) = self.arcade.objects.get(self.ui.selected) {
-                    self.ui.tool = Tool::Move {
-                        id: placed.id,
-                        rotation: placed.rotation,
-                    };
+                    let (id, at, rotation) = (placed.id, placed.at, placed.rotation);
+                    self.ui.tool = Tool::Move { id, rotation };
+                    self.ui.hover = at;
+                    self.ui.hovering = true;
+                    self.ui.ghost_dragging = false;
                 }
             }
             HudMessage::SellSelected => {
@@ -158,7 +228,19 @@ impl Table<'_> {
             HudMessage::Dismiss { perk } => {
                 self.manage(Order::Dismiss { perk });
             }
-            HudMessage::Start { .. } | HudMessage::Load { .. } => {}
+            HudMessage::ClaimGoal => {
+                let before = self.arcade.cash;
+                if self.manage(Order::ClaimGoal) {
+                    let reward = self.arcade.cash - before;
+                    self.ui.say(format!("Goal complete! +${reward}."), self.tick);
+                    self.feedback.push(Feedback::Claimed { cash: reward });
+                }
+            }
+            HudMessage::Start { .. }
+            | HudMessage::Load { .. }
+            | HudMessage::ZoomIn
+            | HudMessage::ZoomOut
+            | HudMessage::Recenter => {}
         }
     }
 
@@ -180,6 +262,60 @@ impl Table<'_> {
         }
     }
 
+    fn finish_move(&mut self, id: u32, tile: Tile, rotation: Rotation) {
+        let unchanged = self
+            .arcade
+            .objects
+            .get(id)
+            .is_some_and(|placed| placed.at == tile && placed.rotation == rotation);
+        if unchanged
+            || self
+                .order(Command::Move {
+                    id,
+                    at: tile,
+                    rotation,
+                })
+                .is_ok()
+        {
+            self.ui.tool = Tool::Inspect;
+            self.ui.selected = id;
+        }
+    }
+
+    fn confirm_ghost(&mut self) {
+        if !self.ui.hovering {
+            return;
+        }
+        let tile = self.ui.hover;
+        match self.ui.tool.clone() {
+            Tool::Place { item, rotation } => {
+                if self
+                    .order(Command::Place {
+                        item: item.clone(),
+                        at: tile,
+                        rotation,
+                    })
+                    .is_ok()
+                {
+                    let next = self.open_tile(&item, rotation, tile, None);
+                    self.ui.hover = next;
+                }
+            }
+            Tool::Move { id, rotation } => self.finish_move(id, tile, rotation),
+            _ => {}
+        }
+    }
+
+    pub fn drop_ghost(&mut self, point: (f32, f32)) {
+        let tile = tile_of(point);
+        self.ui.hover = tile;
+        self.ui.hovering = true;
+        self.ui.ghost_dragging = false;
+        if let Tool::Move { id, rotation } = self.ui.tool.clone() {
+            self.finish_move(id, tile, rotation);
+        }
+    }
+
     /// A tap on the floor at `point`, in tile units.
     pub fn tap(&mut self, point: (f32, f32)) {
         let tile = tile_of(point);
@@ -197,20 +333,9 @@ impl Table<'_> {
                     rotation,
                 });
             }
-            Tool::Move { id, rotation } => {
-                let moved = self.order(Command::Move {
-                    id,
-                    at: tile,
-                    rotation,
-                });
-                if matches!(moved, Ok(()) | Err(Refusal::NothingToChange)) {
-                    self.ui.tool = Tool::Inspect;
-                    self.ui.selected = id;
-                    self.ui.toast.clear();
-                }
-            }
+            Tool::Move { id, rotation } => self.finish_move(id, tile, rotation),
             Tool::Floor { style } => {
-                let _ = self.order(Command::BuildFloor {
+                let _ = self.order(Command::ExpandFloor {
                     from: tile,
                     to: tile,
                     style,
@@ -223,7 +348,10 @@ impl Table<'_> {
                 });
             }
             Tool::Land => {
-                let _ = self.order(Command::BuyLand { tile });
+                let _ = self.order(Command::BuyLandRect {
+                    from: tile,
+                    to: tile,
+                });
             }
             Tool::Wall => {
                 let edge = nearest_edge(point);
@@ -238,7 +366,7 @@ impl Table<'_> {
         }
     }
 
-    /// A one-finger drag on the floor while a floor tool is active.
+    /// A one-finger drag on the floor while a drag tool is active.
     pub fn drag(&mut self, phase: DragPhase, from: (f32, f32), to: (f32, f32)) {
         if !self.ui.tool.drags() {
             return;
@@ -251,11 +379,28 @@ impl Table<'_> {
         }
         let (from, to) = (self.ui.drag_from, self.ui.drag_to);
         let command = match self.ui.tool.clone() {
-            Tool::Floor { style } => Command::BuildFloor { from, to, style },
+            Tool::Floor { style } => Command::ExpandFloor { from, to, style },
+            Tool::Land => Command::BuyLandRect { from, to },
             _ => Command::RemoveFloor { from, to },
         };
         let _ = self.order(command);
     }
+}
+
+pub fn point_on_ghost(arcade: &Arcade, ui: &Ui, catalog: &Catalog, point: (f32, f32)) -> bool {
+    let Some(ghost) = ghost(arcade, ui, catalog) else {
+        return false;
+    };
+    let Some(def) = catalog.item(&ghost.item) else {
+        return false;
+    };
+    let turned = def.footprint().rotated(ghost.rotation);
+    let pad = 0.65;
+    let x0 = ghost.at.x as f32 - pad;
+    let y0 = ghost.at.y as f32 - pad;
+    let x1 = (ghost.at.x + turned.width) as f32 + pad;
+    let y1 = (ghost.at.y + turned.depth) as f32 + pad;
+    point.0 >= x0 && point.0 <= x1 && point.1 >= y0 && point.1 <= y1
 }
 
 /// What the pointer would place, and whether the arcade would accept it.

@@ -18,7 +18,7 @@ test "An item from the shop is placed with a tap, and selling it returns half"
   tap "shop-cabinet_retro"
   expect tree missing "shop"
   clock +100
-  expect text "tool-hint" == "Tap a tile to place"
+  expect text "tool-hint" == "Drag ghost or tap a tile to place"
   tap "world"
   clock +200
   expect text "hud-cash" == "$850"
@@ -59,7 +59,7 @@ test "Undo appears after a construction change and takes the change back"
   tap "shop-checker_purple"
   clock +100
   expect tree missing "build"
-  expect text "tool-hint" == "Drag to build floor"
+  expect text "tool-hint" == "Drag to expand floor & land"
   tap "nav-shop"
   tap "tab-decor"
   tap "shop-plant_palm"
@@ -150,3 +150,31 @@ test "A placed machine and the cash are kept across a relaunch"
   tap "world"
   clock +200
   expect text "selected-name" == "Retro Cabinet"
+
+test "Placing a machine with Confirm completes the first goal and claims its reward"
+  clock +500
+  expect text "goal-title" == "First cabinet: Place 1 arcade machine"
+  expect tree missing "goal-claim"
+  tap "nav-shop"
+  tap "shop-cabinet_retro"
+  clock +100
+  expect enabled "tool-confirm"
+  tap "tool-confirm"
+  clock +200
+  expect text "hud-cash" == "$850"
+  expect tree has "goal-claim"
+  tap "goal-claim"
+  clock +200
+  expect text "hud-cash" == "$970"
+  expect text "goal-title" == "First regulars: Serve 3 guests"
+  expect tree missing "goal-claim"
+
+test "Mute and camera controls are accessible on the HUD"
+  clock +500
+  expect tree has "cam-zoom-in"
+  expect tree has "cam-zoom-out"
+  expect tree has "cam-recenter"
+  tap "btn-mute"
+  expect state muted == true
+  tap "btn-mute"
+  expect state muted == false

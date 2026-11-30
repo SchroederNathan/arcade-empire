@@ -1,6 +1,6 @@
 use arcade_empire_logic::grid::Tile;
 use arcade_empire_logic::iso;
-use arcade_empire_logic::view::View;
+use arcade_empire_logic::view::{PanMotion, View};
 use exact_game::Vec2;
 
 const PHONE: Vec2 = Vec2::new(390.0, 844.0);
@@ -86,4 +86,35 @@ fn the_tile_under_a_screen_point_is_the_tile_drawn_there() {
     let east_neighbour = view.to_screen(PHONE, iso::to_world(7.5, 3.5));
     assert_eq!(view.tile_at(PHONE, east_neighbour), Tile::new(7, 3));
     assert!(near(east_neighbour - PHONE / 2.0, Vec2::new(96., 48.)));
+}
+
+#[test]
+fn a_fast_flick_glides_and_decelerates_to_rest_while_holding_cancels_inertia() {
+    let mut view = View::default();
+    let mut motion = PanMotion::default();
+    for _ in 0..4 {
+        motion.feed(Vec2::new(18., 0.), 1.0 / 60.0);
+    }
+    motion.release();
+    assert!(motion.velocity.x > 500.0);
+    let mut moving = true;
+    for _ in 0..120 {
+        moving = motion.step(
+            &mut view,
+            PHONE,
+            Vec2::new(-1000., -1000.),
+            Vec2::new(1000., 1000.),
+            1.0 / 60.0,
+        );
+    }
+    assert!(!moving);
+    assert!(view.centre.x < -80.0);
+
+    let mut held = PanMotion::default();
+    held.feed(Vec2::new(18., 0.), 1.0 / 60.0);
+    for _ in 0..15 {
+        held.hold(1.0 / 60.0);
+    }
+    held.release();
+    assert_eq!(held.velocity, Vec2::ZERO);
 }

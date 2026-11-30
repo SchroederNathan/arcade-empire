@@ -2,6 +2,7 @@ shape ShopRow
   id: string
   name: string
   category: string
+  detail: string
   price: number
   level: number
   locked: bool
@@ -10,6 +11,7 @@ shape ShopRow
 
 shape Selected
   id: number
+  item_id: string
   name: string
   condition: number
   uses: number
@@ -19,6 +21,17 @@ shape Selected
   price_step: number
   repair_cost: number
   broken: bool
+
+shape GoalHud
+  step: number
+  total: number
+  title: string
+  hint: string
+  progress: number
+  target: number
+  reward_cash: number
+  ready: bool
+  done: bool
 
 shape PerkRow
   id: string
@@ -43,13 +56,21 @@ shape Hud
   xp: number
   xp_next: number
   tool: string
+  active_name: string
+  active_price: number
+  ghost_ok: bool
+  drag_label: string
+  drag_ok: bool
   can_undo: bool
   land_price: number
   toast: string
   selected: Selected
+  goal: GoalHud
   shop: ShopRow[]
   perks: PerkRow[]
   items: number
+  floor_tiles: number
+  owned_tiles: number
   served: number
   upkeep: number
   wages: number
@@ -59,15 +80,81 @@ shape Time
   epochAtZero: number
   utcOffset: number
 
+shape Viewport
+  width: number
+  height: number
+  prefersReducedMotion: bool
+  devicePosture: string
+  horizontalViewportSegments: number
+  verticalViewportSegments: number
+
+keyframes drawerIn
+  from opacity=0 translate="0px 14px" scale=0.98
+  to opacity=1 translate="0px 0px" scale=1
+
+keyframes drawerOut
+  from opacity=1 translate="0px 0px" scale=1
+  to opacity=0 translate="0px 10px" scale=0.98
+
+keyframes toastIn
+  from opacity=0 translate="0px 8px" scale=0.96
+  to opacity=1 translate="0px 0px" scale=1
+
+keyframes fadeIn
+  from opacity=0
+  to opacity=1
+
+keyframes fadeOut
+  from opacity=1
+  to opacity=0
+
+keyframes goalPulse
+  0% scale=1
+  50% scale=1.04
+  100% scale=1
+
+style PixelPanel
+  background-color="#140d24f2"
+  border="2px solid #7c65b8"
+  border-radius=6
+  box-shadow="0 4px 0 #090512, inset 0 1px 0 #ffffff24"
+  box-sizing="border-box"
+
+style PixelCard
+  background-color="#23183d"
+  border="2px solid #7c65b8"
+  border-radius=6
+  box-shadow="0 3px 0 #090512, inset 0 1px 0 #ffffff20"
+  box-sizing="border-box"
+
+style PixelBtn
+  display="flex"
+  align-items="center"
+  justify-content="center"
+  border-radius=6
+  box-shadow="0 3px 0 #090512, inset 0 1px 0 #ffffff26"
+  box-sizing="border-box"
+  -exact-press-scale=0.96
+  -exact-press-haptic="impact-light"
+  :active
+    translate="0px 2px"
+
+style Tabular
+  font-variant-numeric="tabular-nums"
+
 fn money(n: number): string = `$${formatNumber(n, "decimal", 0)}`
-fn toolLabel(tool: string): string = tool == "place" ? "Tap a tile to place" : tool == "move" ? "Tap a tile to move" : tool == "floor" ? "Drag to build floor" : tool == "erase" ? "Drag to remove floor" : tool == "land" ? "Tap grass to buy land" : tool == "wall" ? "Tap a tile edge for a wall" : tool == "door" ? "Tap a wall for a door" : ""
+fn toolLabel(tool: string): string = tool == "place" ? "Drag ghost or tap a tile to place" : tool == "move" ? "Drag ghost or tap a tile to move" : tool == "floor" ? "Drag to expand floor & land" : tool == "erase" ? "Drag to remove floor" : tool == "land" ? "Drag grass to buy land" : tool == "wall" ? "Tap a tile edge for a wall" : tool == "door" ? "Tap a wall for a door" : ""
 fn guests(n: number): string = n == 1 ? "1 guest" : `${n} guests`
 fn plays(n: number): string = n == 1 ? "1 play" : `${n} plays`
 fn categoryLabel(c: string): string = c == "arcade" ? "Arcade" : c == "food" ? "Food" : c == "service" ? "Services" : "Decor"
+fn thumbPath(r: ShopRow): string = r.category == "floor" ? `assets/thumbs/floor_${r.id}.png` : r.category == "wall" ? `assets/thumbs/wall_${r.id}.png` : `assets/thumbs/${r.id}.png`
+fn toolIcon(tool: string): string = tool == "land" ? "assets/ui/tool_land.png" : tool == "floor" ? "assets/ui/tool_floor.png" : tool == "erase" ? "assets/ui/tool_erase.png" : tool == "wall" ? "assets/ui/tool_wall.png" : tool == "door" ? "assets/ui/tool_door.png" : tool == "move" ? "assets/ui/act_move.png" : "assets/ui/nav_shop.png"
+fn pct(value: number, max: number): string = `${max <= 0 ? 0 : min(100, max(0, round((value * 100) / max)))}%`
 
 component ArcadeEmpire
   state paused = false
   state again = false
+  state muted = false persist
   state panel = ""
   state tab = "arcade"
   // The world's save text. The host keeps it between launches.
@@ -76,6 +163,17 @@ component ArcadeEmpire
   state unread = "" persist
   resource hud = exactSurface("world") as shape Hud
   resource time = exactTime() as shape Time
+  resource vp = exactViewport() as shape Viewport
+  derive still = vp.prefersReducedMotion
+  derive twoAcross = vp.horizontalViewportSegments == 2
+  derive twoDown = vp.verticalViewportSegments == 2
+  derive wide = vp.width >= 720 and not twoAcross
+  derive drawerLeft = wide or twoAcross ? "8px" : "calc(var(--exact-safe-area-inset-left) + 8px)"
+  derive drawerRight = wide ? "8px" : "calc(var(--exact-safe-area-inset-right) + 8px)"
+  derive topSideWide = "calc(max(env(-exact-safe-area-corners-inset-left), env(-exact-safe-area-corners-inset-right), var(--exact-safe-area-inset-left), var(--exact-safe-area-inset-right)) + 8px)"
+  derive drawerAnim = still ? "fadeIn 140ms ease both" : "drawerIn 220ms cubic-bezier(0.22, 1, 0.36, 1) both"
+  derive toastAnim = still ? "fadeIn 140ms ease both" : "toastIn 200ms cubic-bezier(0.22, 1, 0.36, 1) both"
+  derive compactCam = panel != "" and not twoAcross and not wide
 
   // The world says `hello` until it gets the host's clock, and the save when one exists.
   action heard(m: string)
@@ -92,6 +190,14 @@ component ArcadeEmpire
   action run(c: string)
     postMessage(c, "world")
 
+  action confirmPlace
+    haptic("success")
+    postMessage("confirm", "world")
+
+  action claimGoal
+    haptic("success")
+    postMessage("claim goal", "world")
+
   action choose(c: string)
     postMessage(c, "world")
     panel = ""
@@ -99,135 +205,269 @@ component ArcadeEmpire
   action show(p: string)
     panel = panel == p ? "" : p
 
+  action closePanel
+    panel = ""
+
   action setTab(t: string)
     tab = t
 
+  action toggleMute
+    muted = not muted
+
   view
-    main width="100%" height="100%" background-color="#1b2a22" color="#ffffff"
-      canvas surface=world(seed=7, paused=paused, restart=again) testId="world" width="100%" height="100%" position="relative" overflow="hidden" message=heard
-        row testId="hud-top" position="absolute" top=0 left=0 right=0 padding-top="calc(var(--exact-safe-area-inset-top) + 8px)" padding-left=8 padding-right=8 gap=6 justify-content="space-between" align-items="stretch" pointer-events="none"
-          column padding=8 gap=4 min-width=84 border-radius=12 background-color="#1b1035e6" border="2px solid #3a2b5c"
-            text `LV ${hud.level}` testId="hud-level" font-size=16 font-weight=700 color="#b28dff"
-            progress value=hud.xp max=hud.xp_next testId="hud-xp" aria-label=`Experience ${hud.xp} of ${hud.xp_next}` width="100%" height=6
-          column padding=8 gap=2 align-items="center" border-radius=12 background-color="#1b1035e6" border="2px solid #3a2b5c"
-            text money(hud.cash) testId="hud-cash" aria-live="polite" font-size=16 font-weight=700 font-variant-numeric="tabular-nums" color="#7dff8a"
-            text `${hud.income < 0 ? "-" : "+"}${money(hud.income < 0 ? 0 - hud.income : hud.income)}/hr` testId="hud-income" font-size=12 font-variant-numeric="tabular-nums" color=(hud.income < 0 ? "#ff8a8a" : "#7dff8a")
-          column padding=8 gap=2 align-items="flex-end" min-width=84 border-radius=12 background-color="#1b1035e6" border="2px solid #3a2b5c"
-            text guests(hud.customers) testId="hud-customers" font-size=14 font-weight=700 font-variant-numeric="tabular-nums" color="#3de0ff"
-            text `${hud.satisfaction}% happy` testId="hud-satisfaction" font-size=12 font-variant-numeric="tabular-nums" color="#ffd23f"
-        if hud.toast != ""
-          row position="absolute" top="calc(var(--exact-safe-area-inset-top) + 64px)" left=0 right=0 justify-content="center" pointer-events="none"
-            text hud.toast testId="toast" role="status" aria-live="polite" padding=10 border-radius=12 background-color="#1b1035f2" border="2px solid #ff5fa2" font-size=14
-        column position="absolute" bottom=0 left=0 right=0 pointer-events="none"
+    main viewport-fit="cover" color-scheme="dark" width="100%" height="100%" overflow="hidden" background-color="#1b2a22" color="#f8f5ff"
+      canvas surface=world(seed=7, paused=paused, muted=muted, restart=again) hatch="world-touch" touch-action="none" testId="world" width="100%" height="100%" position="relative" overflow="hidden" message=heard
+        column position="absolute" top=0 left=(twoAcross ? "env(viewport-segment-left 0 0)" : "0px") width=(twoAcross ? "env(viewport-segment-width 0 0)" : "100%") box-sizing="border-box" padding-top="calc(max(env(-exact-safe-area-corners-inset-top), var(--exact-safe-area-inset-top)) + 8px)" padding-left=(wide ? topSideWide : "calc(max(env(-exact-safe-area-corners-inset-left), var(--exact-safe-area-inset-left)) + 8px)") padding-right=(twoAcross ? "10px" : (wide ? topSideWide : "calc(max(env(-exact-safe-area-corners-inset-right), var(--exact-safe-area-inset-right)) + 8px)")) gap=6 pointer-events="none"
+          row testId="hud-top" gap=6 justify-content="space-between" align-items="stretch" max-width=(wide ? "680px" : "100%") width="100%" margin-left="auto" margin-right="auto"
+            column class=PixelPanel padding-top=6 padding-bottom=6 padding-left=7 padding-right=7 gap=4 width=82 justify-content="center"
+              row gap=4 align-items="center"
+                image "assets/ui/star.png" alt="" width=17 height=17 image-rendering="pixelated"
+                text `LV ${hud.level}` testId="hud-level" class=Tabular font-size=14 font-weight=800 color="#ffd23f" white-space="nowrap"
+              column width="100%" height=6 box-sizing="border-box" border-radius=3 background-color="#0e081a" border="1px solid #4d3d7a" overflow="hidden"
+                progress value=hud.xp max=hud.xp_next testId="hud-xp" aria-label=`Experience ${hud.xp} of ${hud.xp_next}` width="100%" min-width=0 height="100%"
+            column class=PixelPanel padding-top=6 padding-bottom=6 padding-left=8 padding-right=8 gap=2 align-items="center" justify-content="center" flex=1 min-width=104
+              row gap=5 align-items="center"
+                image "assets/ui/coin.png" alt="" width=18 height=18 image-rendering="pixelated"
+                text money(hud.cash) testId="hud-cash" aria-live="polite" class=Tabular font-size=16 font-weight=800 color="#6bff95" white-space="nowrap"
+              text `${hud.income < 0 ? "-" : "+"}${money(hud.income < 0 ? 0 - hud.income : hud.income)}/hr` testId="hud-income" class=Tabular font-size=12 font-weight=600 color=(hud.income < 0 ? "#ff8aa0" : "#cfc4ea") white-space="nowrap"
+            column class=PixelPanel padding-top=6 padding-bottom=6 padding-left=7 padding-right=7 gap=2 align-items="flex-end" justify-content="center"
+              row gap=4 align-items="center"
+                image "assets/ui/guest.png" alt="" width=15 height=15 image-rendering="pixelated"
+                text guests(hud.customers) testId="hud-customers" class=Tabular font-size=13 font-weight=700 color="#52e5ff" white-space="nowrap"
+              row gap=4 align-items="center"
+                image "assets/ui/heart.png" alt="" width=15 height=15 image-rendering="pixelated"
+                text `${hud.satisfaction}% happy` testId="hud-satisfaction" class=Tabular font-size=12 font-weight=600 color="#ffd23f" white-space="nowrap"
+            if not twoAcross
+              button press=toggleMute testId="btn-mute" aria-label=(muted ? "Unmute sound" : "Mute sound") aria-pressed=muted class=PixelPanel display="flex" padding=0 width=44 min-height=44 align-items="center" justify-content="center" pointer-events="auto" -exact-press-scale=0.95 -exact-press-haptic="selection"
+                image (muted ? "assets/ui/act_sound_off.png" : "assets/ui/act_sound_on.png") alt="" width=22 height=22 image-rendering="pixelated"
+          if not twoAcross and not hud.goal.done
+            row max-width=(wide ? "680px" : "100%") width="100%" margin-left="auto" margin-right="auto"
+              GoalBanner(g=hud.goal, still=still, claim=claimGoal)
+
+        if twoAcross
+          row position="absolute" top=0 left="env(viewport-segment-left 1 0)" width="env(viewport-segment-width 1 0)" box-sizing="border-box" padding-top="calc(max(env(-exact-safe-area-corners-inset-top), var(--exact-safe-area-inset-top)) + 8px)" padding-left=10 padding-right="calc(max(env(-exact-safe-area-corners-inset-right), var(--exact-safe-area-inset-right)) + 8px)" gap=6 align-items="center" justify-content="flex-end" pointer-events="none"
+            if not hud.goal.done
+              GoalBanner(g=hud.goal, still=still, claim=claimGoal)
+            button press=toggleMute testId="btn-mute" aria-label=(muted ? "Unmute sound" : "Mute sound") aria-pressed=muted class=PixelPanel display="flex" padding=0 width=44 min-height=44 align-items="center" justify-content="center" pointer-events="auto" -exact-press-scale=0.95 -exact-press-haptic="selection"
+              image (muted ? "assets/ui/act_sound_off.png" : "assets/ui/act_sound_on.png") alt="" width=22 height=22 image-rendering="pixelated"
+
+        if not compactCam
+          column testId="cam-controls" position="absolute" top=(twoAcross ? "calc(max(env(-exact-safe-area-corners-inset-top), var(--exact-safe-area-inset-top)) + 84px)" : "calc(max(env(-exact-safe-area-corners-inset-top), var(--exact-safe-area-inset-top)) + 150px)") left=(twoAcross ? "calc(max(env(-exact-safe-area-corners-inset-left), var(--exact-safe-area-inset-left)) + 8px)" : "auto") right=(twoAcross ? "auto" : "calc(max(env(-exact-safe-area-corners-inset-right), var(--exact-safe-area-inset-right)) + 8px)") gap=6 pointer-events="none"
+            button press=run("zoom in") testId="cam-zoom-in" aria-label="Zoom in" class=PixelPanel display="flex" padding=0 width=44 height=44 align-items="center" justify-content="center" pointer-events="auto" -exact-press-scale=0.94 -exact-press-haptic="impact-light"
+              image "assets/ui/act_zoom_in.png" alt="" width=22 height=22 image-rendering="pixelated"
+            button press=run("zoom out") testId="cam-zoom-out" aria-label="Zoom out" class=PixelPanel display="flex" padding=0 width=44 height=44 align-items="center" justify-content="center" pointer-events="auto" -exact-press-scale=0.94 -exact-press-haptic="impact-light"
+              image "assets/ui/act_zoom_out.png" alt="" width=22 height=22 image-rendering="pixelated"
+            button press=run("recenter") testId="cam-recenter" aria-label="Center camera on arcade" class=PixelPanel display="flex" padding=0 width=44 height=44 align-items="center" justify-content="center" pointer-events="auto" -exact-press-scale=0.94 -exact-press-haptic="impact-light"
+              image "assets/ui/act_center.png" alt="" width=22 height=22 image-rendering="pixelated"
+
+        // Bottom HUD stack: full-height pointer-through column anchored to flex-end so opening drawers never shifts nav off-screen while Duo fold changes animate smoothly across segments.
+        column position="absolute" top=0 bottom=0 justify-content="flex-end" left=(twoAcross ? "env(viewport-segment-left 1 0)" : (wide ? "max(0px, calc((100% - 560px) / 2))" : "0px")) width=(twoAcross ? "env(viewport-segment-width 1 0)" : (wide ? "min(100%, 560px)" : "100%")) box-sizing="border-box" pointer-events="none" -exact-layout-transition="-exact-spring(439, 41.9, 1)"
+          if hud.toast != ""
+            row padding-left=drawerLeft padding-right=drawerRight padding-bottom=6 justify-content="center" animation=toastAnim -exact-exit-animation="fadeOut 140ms ease-in both"
+              row class=PixelPanel border="2px solid #ffd23f" padding-top=8 padding-bottom=8 padding-left=14 padding-right=14
+                text hud.toast testId="toast" role="status" aria-live="polite" font-size=14 font-weight=700 color="#f8f5ff" text-align="center"
+
           if hud.tool != "inspect"
-            row testId="toolbar" pointer-events="auto" margin=8 padding=8 gap=8 align-items="center" border-radius=12 background-color="#1b1035f2" border="2px solid #3a2b5c"
-              text toolLabel(hud.tool) testId="tool-hint" flex=1 font-size=14
-              if hud.tool == "place" or hud.tool == "move"
-                ToolButton(label="Rotate", id="rotate", on=false, pick=run("rotate"))
-              if hud.can_undo
-                ToolButton(label="Undo", id="tool-undo", on=false, pick=run("undo"))
-              ToolButton(label="Done", id="tool-done", on=false, pick=run("tool inspect"))
+            column testId="toolbar" class=PixelPanel pointer-events="auto" margin-left=drawerLeft margin-right=drawerRight margin-bottom=8 padding=10 gap=8 animation=drawerAnim -exact-exit-animation="drawerOut 160ms ease-in both"
+              row gap=8 align-items="center"
+                image toolIcon(hud.tool) alt="" width=22 height=22 image-rendering="pixelated"
+                column flex=1 min-width=0 gap=2
+                  if hud.active_name != ""
+                    text hud.active_name font-size=14 font-weight=800 color="#ffd23f"
+                  text toolLabel(hud.tool) testId="tool-hint" font-size=13 color="#cfc4ea"
+                if hud.drag_label != ""
+                  row padding-top=4 padding-bottom=4 padding-left=8 padding-right=8 border-radius=4 background-color="#0e081a" border=(hud.drag_ok ? "1px solid #6bff95" : "1px solid #ff8aa0")
+                    text hud.drag_label testId="drag-quote" class=Tabular font-size=12 font-weight=700 color=(hud.drag_ok ? "#6bff95" : "#ff8aa0")
+              row gap=6 flex-wrap="wrap" align-items="center" justify-content="flex-end"
+                if hud.tool == "place"
+                  button press=confirmPlace disabled=(not hud.ghost_ok) testId="tool-confirm" aria-label=`Place ${hud.active_name} for ${money(hud.active_price)}` class=PixelBtn padding-top=8 padding-bottom=8 padding-left=12 padding-right=12 min-height=44 border=(hud.ghost_ok ? "2px solid #9cffb8" : "2px solid #4d3d7a") background-color=(hud.ghost_ok ? "#5ee886" : "#19112b")
+                    row gap=6 align-items="center"
+                      image "assets/ui/act_check.png" alt="" width=18 height=18 image-rendering="pixelated"
+                      text `Place ${money(hud.active_price)}` class=Tabular font-size=13 font-weight=800 color=(hud.ghost_ok ? "#140d24" : "#a89bc9")
+                if hud.tool == "move"
+                  button press=confirmPlace disabled=(not hud.ghost_ok) testId="tool-confirm" aria-label="Confirm move here" class=PixelBtn padding-top=8 padding-bottom=8 padding-left=12 padding-right=12 min-height=44 border=(hud.ghost_ok ? "2px solid #9cffb8" : "2px solid #4d3d7a") background-color=(hud.ghost_ok ? "#5ee886" : "#19112b")
+                    row gap=6 align-items="center"
+                      image "assets/ui/act_check.png" alt="" width=18 height=18 image-rendering="pixelated"
+                      text "Place Here" font-size=13 font-weight=800 color=(hud.ghost_ok ? "#140d24" : "#a89bc9")
+                if hud.tool == "place" or hud.tool == "move"
+                  IconToolButton(label="Rotate", icon="assets/ui/act_rotate.png", id="rotate", on=false, pick=run("rotate"))
+                if hud.can_undo
+                  IconToolButton(label="Undo", icon="assets/ui/act_undo.png", id="tool-undo", on=false, pick=run("undo"))
+                IconToolButton(label="Done", icon="assets/ui/act_close.png", id="tool-done", on=false, pick=run("tool inspect"))
+
           if hud.tool == "inspect" and hud.selected.id != 0
-            column testId="selected" pointer-events="auto" margin=8 padding=10 gap=8 border-radius=12 background-color="#1b1035f2" border="2px solid #ffd23f"
-              row justify-content="space-between" align-items="center"
-                text hud.selected.name testId="selected-name" font-size=16 font-weight=700
-                ToolButton(label="Close", id="selected-close", on=false, pick=run("deselect"))
-              text (hud.selected.broken ? "Broken. Repair it to open it again." : `Condition ${hud.selected.condition}% · ${plays(hud.selected.uses)} · ${money(hud.selected.earned)} earned`) testId="selected-stats" font-size=13 color=(hud.selected.broken ? "#ff8a8a" : "#cfc6e6") font-variant-numeric="tabular-nums"
+            column testId="selected" class=PixelPanel border="2px solid #ffd23f" pointer-events="auto" margin-left=drawerLeft margin-right=drawerRight margin-bottom=8 padding=10 gap=8 animation=drawerAnim -exact-exit-animation="drawerOut 160ms ease-in both"
+              row gap=10 align-items="center"
+                column width=56 height=56 border-radius=6 background-color="#0e081a" border="2px solid #7c65b8" align-items="center" justify-content="center"
+                  image `assets/thumbs/${hud.selected.item_id}.png` alt="" width=48 height=48 image-rendering="pixelated"
+                column flex=1 min-width=0 gap=4
+                  text hud.selected.name testId="selected-name" font-size=16 font-weight=800 color="#f8f5ff"
+                  text (hud.selected.broken ? "Broken. Repair it to open it again." : `Condition ${hud.selected.condition}% · ${plays(hud.selected.uses)} · ${money(hud.selected.earned)} earned`) testId="selected-stats" class=Tabular font-size=12 font-weight=600 color=(hud.selected.broken ? "#ff8aa0" : "#cfc4ea")
+                  column width="100%" height=6 box-sizing="border-box" border-radius=3 background-color="#0e081a" border="1px solid #4d3d7a" overflow="hidden"
+                    column height="100%" width=pct(hud.selected.condition, 100) background-color=(hud.selected.condition <= 25 ? "#ff5c7c" : (hud.selected.condition <= 60 ? "#ffd23f" : "#6bff95")) -exact-layout-transition="200ms ease" transition=(still ? "none" : "background-color 200ms ease")
+                button press=run("deselect") testId="selected-close" aria-label="Close" class=PixelBtn padding=0 width=44 height=44 border="2px solid #7c65b8" background-color="#23183d"
+                  image "assets/ui/act_close.png" alt="" width=18 height=18 image-rendering="pixelated"
               if hud.selected.price > 0
-                row gap=8 align-items="center"
-                  ToolButton(label="−", id="price-down", on=false, pick=run("price down"))
-                  text `${money(hud.selected.price)} a play` testId="selected-price" font-size=14 font-variant-numeric="tabular-nums" min-width=92 text-align="center"
-                  ToolButton(label="+", id="price-up", on=false, pick=run("price up"))
-              row gap=8 flex-wrap="wrap"
-                ToolButton(label="Move", id="selected-move", on=false, pick=run("move"))
-                ToolButton(label="Rotate", id="selected-rotate", on=false, pick=run("rotate"))
+                row gap=8 align-items="center" padding-top=4 padding-bottom=4 padding-left=8 padding-right=8 border-radius=6 background-color="#0e081a" border="1px solid #4d3d7a"
+                  text "Play price" font-size=13 font-weight=600 color="#cfc4ea" flex=1
+                  button press=run("price down") testId="price-down" aria-label="Lower price" class=PixelBtn padding=0 width=44 height=44 border="2px solid #7c65b8" background-color="#23183d"
+                    text "−" font-size=18 font-weight=800 color="#f8f5ff"
+                  text `${money(hud.selected.price)} a play` testId="selected-price" class=Tabular font-size=14 font-weight=800 color="#ffd23f" min-width=86 text-align="center" white-space="nowrap"
+                  button press=run("price up") testId="price-up" aria-label="Raise price" class=PixelBtn padding=0 width=44 height=44 border="2px solid #7c65b8" background-color="#23183d"
+                    text "+" font-size=18 font-weight=800 color="#f8f5ff"
+              row gap=6 flex-wrap="wrap"
+                IconToolButton(label="Move", icon="assets/ui/act_move.png", id="selected-move", on=false, pick=run("move"))
+                IconToolButton(label="Rotate", icon="assets/ui/act_rotate.png", id="selected-rotate", on=false, pick=run("rotate"))
                 if hud.selected.repair_cost > 0
-                  ToolButton(label=`Repair ${money(hud.selected.repair_cost)}`, id="selected-repair", on=false, pick=run("repair"))
-                ToolButton(label=`Sell ${money(hud.selected.sell_price)}`, id="selected-sell", on=false, pick=run("sell"))
+                  button press=run("repair") testId="selected-repair" aria-label=`Repair for ${money(hud.selected.repair_cost)}` class=PixelBtn padding-top=8 padding-bottom=8 padding-left=10 padding-right=10 min-height=44 border=(hud.selected.broken ? "2px solid #ffd23f" : "2px solid #7c65b8") background-color=(hud.selected.broken ? "#ffd23f" : "#6d2ee6")
+                    row gap=6 align-items="center"
+                      image "assets/ui/act_repair.png" alt="" width=18 height=18 image-rendering="pixelated"
+                      text `Repair ${money(hud.selected.repair_cost)}` class=Tabular font-size=13 font-weight=800 color=(hud.selected.broken ? "#140d24" : "#ffffff")
+                button press=run("sell") testId="selected-sell" aria-label=`Sell for ${money(hud.selected.sell_price)}` class=PixelBtn padding-top=8 padding-bottom=8 padding-left=10 padding-right=10 min-height=44 border="2px solid #ff8aa0" background-color="#c92a49"
+                  row gap=6 align-items="center"
+                    image "assets/ui/act_sell.png" alt="" width=18 height=18 image-rendering="pixelated"
+                    text `Sell ${money(hud.selected.sell_price)}` class=Tabular font-size=13 font-weight=800 color="#ffffff"
+
           if panel == "shop"
-            column testId="shop" pointer-events="auto" margin=8 padding=10 gap=8 max-height=320 border-radius=12 background-color="#1b1035f2" border="2px solid #3a2b5c"
-              row gap=6 role="tablist"
-                for c in ["arcade", "food", "service", "decor"] key=c
-                  button press=setTab(c) role="tab" aria-selected=(tab == c) testId=`tab-${c}` padding=8 border-radius=10 background-color=(tab == c ? "#7b2ff7" : "#33245a")
-                    text categoryLabel(c) font-size=14 color="#ffffff"
-              row testId="shop-items" gap=8 flex-wrap="wrap" overflow-y="scroll" max-height=250
+            column testId="shop" class=PixelPanel pointer-events="auto" margin-left=drawerLeft margin-right=drawerRight margin-bottom=8 padding=10 gap=8 max-height=(twoDown ? "210px" : "356px") animation=drawerAnim -exact-exit-animation="drawerOut 160ms ease-in both"
+              row gap=6 align-items="center"
+                row gap=6 role="group" aria-label="Shop categories" flex=1
+                  for c in ["arcade", "food", "service", "decor"] key=c
+                    button press=setTab(c) aria-pressed=(tab == c) testId=`tab-${c}` class=PixelBtn flex=1 min-height=40 padding-top=8 padding-bottom=8 padding-left=4 padding-right=4 border=(tab == c ? "2px solid #ffd23f" : "2px solid #7c65b8") background-color=(tab == c ? "#ffd23f" : "#23183d")
+                      text categoryLabel(c) font-size=13 font-weight=800 color=(tab == c ? "#140d24" : "#f8f5ff") text-align="center"
+                button press=closePanel testId="shop-close" aria-label="Close shop" class=PixelBtn padding=0 width=40 height=40 border="2px solid #7c65b8" background-color="#23183d"
+                  image "assets/ui/act_close.png" alt="" width=16 height=16 image-rendering="pixelated"
+              column testId="shop-items" display="grid" grid-template-columns="repeat(auto-fill, minmax(108px, 1fr))" gap=8 overflow-y="scroll" max-height=(twoDown ? "144px" : "280px")
                 for r in hud.shop.filter(r => r.category == tab) key=r.id
                   ShopItem(r=r, pick=choose(`tool place ${r.id}`))
+
           if panel == "build"
-            column testId="build" pointer-events="auto" margin=8 padding=10 gap=8 max-height=320 overflow-y="scroll" border-radius=12 background-color="#1b1035f2" border="2px solid #3a2b5c"
-              row gap=8 flex-wrap="wrap"
-                ToolButton(label=`Land ${money(hud.land_price)}`, id="build-land", on=(hud.tool == "land"), pick=choose("tool land"))
-                ToolButton(label="Remove floor", id="build-erase", on=(hud.tool == "erase"), pick=choose("tool erase"))
-                ToolButton(label="Wall", id="build-wall", on=(hud.tool == "wall"), pick=choose("tool wall"))
-                ToolButton(label="Door", id="build-door", on=(hud.tool == "door"), pick=choose("tool door"))
+            column testId="build" class=PixelPanel pointer-events="auto" margin-left=drawerLeft margin-right=drawerRight margin-bottom=8 padding=10 gap=8 max-height=(twoDown ? "210px" : "370px") overflow-y="scroll" animation=drawerAnim -exact-exit-animation="drawerOut 160ms ease-in both"
+              row gap=8 align-items="center" justify-content="space-between"
+                column gap=2 flex=1 min-width=0
+                  text "Build & Expand" font-size=15 font-weight=800 color="#ffd23f"
+                  text "Drag any floor style over grass to auto-buy land & grow your room." font-size=12 color="#cfc4ea"
+                row padding-top=4 padding-bottom=4 padding-left=8 padding-right=8 border-radius=4 background-color="#0e081a" border="1px solid #4d3d7a"
+                  text `${hud.floor_tiles} floor · ${hud.owned_tiles} land` class=Tabular font-size=11 font-weight=700 color="#52e5ff"
+              row gap=6 flex-wrap="wrap"
+                IconToolButton(label=`Land ${money(hud.land_price)}`, icon="assets/ui/tool_land.png", id="build-land", on=(hud.tool == "land"), pick=choose("tool land"))
+                IconToolButton(label="Remove floor", icon="assets/ui/tool_erase.png", id="build-erase", on=(hud.tool == "erase"), pick=choose("tool erase"))
+                IconToolButton(label="Wall", icon="assets/ui/tool_wall.png", id="build-wall", on=(hud.tool == "wall"), pick=choose("tool wall"))
+                IconToolButton(label="Door", icon="assets/ui/tool_door.png", id="build-door", on=(hud.tool == "door"), pick=choose("tool door"))
                 if hud.can_undo
-                  ToolButton(label="Undo", id="build-undo", on=false, pick=run("undo"))
-              text "Floors" font-size=13 color="#cfc6e6"
-              row gap=8 flex-wrap="wrap"
+                  IconToolButton(label="Undo", icon="assets/ui/act_undo.png", id="build-undo", on=false, pick=run("undo"))
+              text "Floors (drag to paint or expand)" font-size=12 font-weight=700 color="#cfc4ea"
+              column display="grid" grid-template-columns="repeat(auto-fill, minmax(108px, 1fr))" gap=8
                 for r in hud.shop.filter(r => r.category == "floor") key=r.id
                   ShopItem(r=r, pick=choose(`tool floor ${r.id}`))
-              text "Walls" font-size=13 color="#cfc6e6"
-              row gap=8 flex-wrap="wrap"
+              text "Walls" font-size=12 font-weight=700 color="#cfc4ea"
+              column display="grid" grid-template-columns="repeat(auto-fill, minmax(108px, 1fr))" gap=8
                 for r in hud.shop.filter(r => r.category == "wall") key=r.id
                   ShopItem(r=r, pick=run(`wallstyle ${r.id}`))
+
           if panel == "upgrades" or panel == "staff"
-            column testId=panel pointer-events="auto" margin=8 padding=10 gap=8 max-height=320 overflow-y="scroll" border-radius=12 background-color="#1b1035f2" border="2px solid #3a2b5c"
-              if panel == "staff"
-                text `Wages ${money(hud.wages)} a minute` testId="staff-wages" font-size=13 color="#cfc6e6" font-variant-numeric="tabular-nums"
+            column testId=panel class=PixelPanel pointer-events="auto" margin-left=drawerLeft margin-right=drawerRight margin-bottom=8 padding=10 gap=8 max-height=(twoDown ? "210px" : "356px") overflow-y="scroll" animation=drawerAnim -exact-exit-animation="drawerOut 160ms ease-in both"
+              row gap=8 align-items="center" justify-content="space-between"
+                row gap=6 align-items="center"
+                  image (panel == "staff" ? "assets/ui/nav_staff.png" : "assets/ui/nav_upgrades.png") alt="" width=20 height=20 image-rendering="pixelated"
+                  text (panel == "staff" ? "Staff" : "Upgrades") font-size=15 font-weight=800 color="#ffd23f"
+                if panel == "staff"
+                  text `Wages ${money(hud.wages)} a minute` testId="staff-wages" class=Tabular font-size=12 font-weight=700 color="#cfc4ea"
               for p in hud.perks.filter(p => p.kind == (panel == "staff" ? "staff" : "upgrade")) key=p.id
                 PerkItem(p=p, hire=run(`hire ${p.id}`), dismiss=run(`dismiss ${p.id}`))
+
           if panel == "manage"
-            column testId="manage" pointer-events="auto" margin=8 padding=10 gap=6 border-radius=12 background-color="#1b1035f2" border="2px solid #3a2b5c"
-              text "Your arcade" font-size=16 font-weight=700
-              text `${hud.items} ${hud.items == 1 ? "item" : "items"} · ${hud.served} ${hud.served == 1 ? "guest" : "guests"} served` testId="manage-totals" font-size=13 color="#cfc6e6" font-variant-numeric="tabular-nums"
-              text `Upkeep ${money(hud.upkeep)} and wages ${money(hud.wages)} a minute` testId="manage-costs" font-size=13 color="#cfc6e6" font-variant-numeric="tabular-nums"
+            column testId="manage" class=PixelPanel pointer-events="auto" margin-left=drawerLeft margin-right=drawerRight margin-bottom=8 padding=12 gap=10 animation=drawerAnim -exact-exit-animation="drawerOut 160ms ease-in both"
+              row gap=6 align-items="center" justify-content="space-between"
+                row gap=6 align-items="center"
+                  image "assets/ui/nav_manage.png" alt="" width=20 height=20 image-rendering="pixelated"
+                  text "Your arcade" font-size=16 font-weight=800 color="#ffd23f"
+                text `${hud.floor_tiles} floor · ${hud.owned_tiles} land` class=Tabular font-size=12 font-weight=700 color="#52e5ff"
+              column padding=10 gap=4 border-radius=6 background-color="#0e081a" border="1px solid #4d3d7a"
+                text `${hud.items} ${hud.items == 1 ? "item" : "items"} · ${hud.served} ${hud.served == 1 ? "guest" : "guests"} served` testId="manage-totals" class=Tabular font-size=13 font-weight=700 color="#f8f5ff"
+                text `Upkeep ${money(hud.upkeep)} and wages ${money(hud.wages)} a minute` testId="manage-costs" class=Tabular font-size=13 color="#cfc4ea"
               row gap=8 flex-wrap="wrap"
-                button press=run("repair all") testId="manage-repair-all" disabled=(hud.repair_all == 0) padding=10 border-radius=10 border="2px solid #3a2b5c" background-color="#33245a"
-                  text (hud.repair_all == 0 ? "Nothing to repair" : `Repair all ${money(hud.repair_all)}`) font-size=14 color=(hud.repair_all == 0 ? "#8d82a8" : "#ffffff")
-                button press=run("undo") testId="manage-undo" disabled=(not hud.can_undo) padding=10 border-radius=10 border="2px solid #3a2b5c" background-color="#33245a"
-                  text "Undo last build" font-size=14 color=(hud.can_undo ? "#ffffff" : "#8d82a8")
-          row testId="nav" pointer-events="auto" padding-top=8 padding-left=6 padding-right=6 padding-bottom="calc(var(--exact-safe-area-inset-bottom) + 8px)" gap=6 justify-content="center" background-color="#1b1035f2"
-            NavButton(label="Build", id="nav-build", on=(panel == "build"), colour="#f77f00", ink="#1b1035", pick=show("build"))
-            NavButton(label="Shop", id="nav-shop", on=(panel == "shop"), colour="#7b2ff7", ink="#ffffff", pick=show("shop"))
-            NavButton(label="Upgrades", id="nav-upgrades", on=(panel == "upgrades"), colour="#3a86ff", ink="#ffffff", pick=show("upgrades"))
-            NavButton(label="Staff", id="nav-staff", on=(panel == "staff"), colour="#ff5fa2", ink="#1b1035", pick=show("staff"))
-            NavButton(label="Manage", id="nav-manage", on=(panel == "manage"), colour="#2a9d8f", ink="#ffffff", pick=show("manage"))
+                button press=run("repair all") testId="manage-repair-all" disabled=(hud.repair_all == 0) class=PixelBtn flex=1 min-height=44 padding=10 border=(hud.repair_all == 0 ? "2px solid #4d3d7a" : "2px solid #ffd23f") background-color=(hud.repair_all == 0 ? "#19112b" : "#6d2ee6")
+                  row gap=6 align-items="center" justify-content="center"
+                    image "assets/ui/act_repair.png" alt="" width=18 height=18 image-rendering="pixelated"
+                    text (hud.repair_all == 0 ? "Nothing to repair" : `Repair all ${money(hud.repair_all)}`) class=Tabular font-size=13 font-weight=700 color=(hud.repair_all == 0 ? "#a89bc9" : "#ffffff")
+                button press=run("undo") testId="manage-undo" disabled=(not hud.can_undo) class=PixelBtn flex=1 min-height=44 padding=10 border=(hud.can_undo ? "2px solid #7c65b8" : "2px solid #4d3d7a") background-color=(hud.can_undo ? "#23183d" : "#19112b")
+                  row gap=6 align-items="center" justify-content="center"
+                    image "assets/ui/act_undo.png" alt="" width=18 height=18 image-rendering="pixelated"
+                    text "Undo last build" font-size=13 font-weight=700 color=(hud.can_undo ? "#f8f5ff" : "#a89bc9")
+
+          row testId="nav" pointer-events="none" padding-top=2 padding-left=drawerLeft padding-right=drawerRight padding-bottom="calc(var(--exact-safe-area-inset-bottom) + 8px)" gap=6 justify-content="center"
+            NavButton(label="Build", icon="assets/ui/nav_build.png", id="nav-build", on=(panel == "build"), pick=show("build"))
+            NavButton(label="Shop", icon="assets/ui/nav_shop.png", id="nav-shop", on=(panel == "shop"), pick=show("shop"))
+            NavButton(label="Upgrades", icon="assets/ui/nav_upgrades.png", id="nav-upgrades", on=(panel == "upgrades"), pick=show("upgrades"))
+            NavButton(label="Staff", icon="assets/ui/nav_staff.png", id="nav-staff", on=(panel == "staff"), pick=show("staff"))
+            NavButton(label="Manage", icon="assets/ui/nav_manage.png", id="nav-manage", on=(panel == "manage"), pick=show("manage"))
+
         if not hud.presented
-          column testId="loading" position="absolute" top=0 right=0 bottom=0 left=0 align-items="center" justify-content="center" gap=12 background-color="#1b2a22"
-            text "Arcade Empire" font-size=32
-            text "Loading…"
+          column testId="loading" position="absolute" top=0 right=0 bottom=0 left=0 align-items="center" justify-content="center" gap=14 background-color="#140d24" -exact-exit-animation="fadeOut 220ms ease-out both"
+            image "assets/thumbs/cabinet_retro.png" alt="" width=72 height=72 image-rendering="pixelated"
+            text "Arcade Empire" font-size=30 font-weight=800 color="#ffd23f"
+            text "Powering on cabinets…" font-size=14 color="#cfc4ea"
+
+component GoalBanner
+  props
+    g: GoalHud
+    still: bool
+    claim: action
+  view
+    row testId="goal-banner" class=PixelPanel border=(g.ready ? "2px solid #ffd23f" : "2px solid #7c65b8") padding-top=6 padding-bottom=6 padding-left=8 padding-right=8 gap=8 align-items="center" flex=1 pointer-events="auto"
+      image "assets/ui/trophy.png" alt="" width=22 height=22 image-rendering="pixelated"
+      column flex=1 min-width=0 gap=3
+        row gap=6 align-items="center" justify-content="space-between"
+          text `${g.title}: ${g.hint}` testId="goal-title" font-size=12 font-weight=700 color="#f8f5ff"
+          text `${g.progress}/${g.target}` testId="goal-progress" class=Tabular font-size=12 font-weight=800 color=(g.ready ? "#6bff95" : "#ffd23f")
+        column width="100%" height=5 box-sizing="border-box" border-radius=2 background-color="#0e081a" border="1px solid #4d3d7a" overflow="hidden"
+          column height="100%" width=pct(g.progress, g.target) background-color=(g.ready ? "#6bff95" : "#ffd23f") -exact-layout-transition="220ms ease"
+      if g.ready
+        button press=claim testId="goal-claim" aria-label=`Claim ${money(g.reward_cash)} reward for ${g.title}` class=PixelBtn padding-top=6 padding-bottom=6 padding-left=10 padding-right=10 min-height=44 border="2px solid #fff3a8" background-color="#ffd23f" animation=(still ? "none" : "goalPulse 1.6s ease-in-out infinite")
+          text `Claim +${money(g.reward_cash)}` class=Tabular font-size=12 font-weight=800 color="#140d24" white-space="nowrap"
 
 component ShopItem
   props
     r: ShopRow
     pick: action
   view
-    button press=pick disabled=r.locked testId=`shop-${r.id}` aria-label=(r.locked ? `${r.name}, unlocks at level ${r.level}` : `${r.name}, ${money(r.price)}`) width=104 padding=8 border-radius=10 border=(r.active ? "2px solid #ffd23f" : "2px solid #3a2b5c") background-color=(r.locked ? "#241a3a" : "#33245a")
-      column gap=4 align-items="center"
-        text r.name font-size=13 text-align="center" color=(r.locked ? "#8d82a8" : "#ffffff")
-        text (r.locked ? `Level ${r.level}` : money(r.price)) font-size=13 font-variant-numeric="tabular-nums" color=(r.locked ? "#8d82a8" : (r.affordable ? "#7dff8a" : "#ff8a8a"))
+    button press=pick disabled=r.locked testId=`shop-${r.id}` aria-label=(r.locked ? `${r.name}, unlocks at level ${r.level}` : `${r.name}, ${money(r.price)}`) class=PixelBtn padding=8 border=(r.active ? "2px solid #ffd23f" : (r.locked ? "2px solid #4d3d7a" : "2px solid #7c65b8")) background-color=(r.locked ? "#19112b" : (r.active ? "#322059" : "#23183d"))
+      column gap=4 align-items="center" width="100%"
+        column width=54 height=54 border-radius=4 background-color="#0e081a" border="1px solid #4d3d7a" align-items="center" justify-content="center" position="relative"
+          image thumbPath(r) alt="" width=46 height=46 image-rendering="pixelated" opacity=(r.locked ? 0.45 : 1)
+          if r.locked
+            image "assets/ui/lock.png" alt="" width=18 height=18 image-rendering="pixelated" position="absolute" bottom=2 right=2
+        text r.name font-size=12 font-weight=700 text-align="center" color=(r.locked ? "#e5def7" : "#f8f5ff")
+        if r.detail != ""
+          text r.detail class=Tabular font-size=11 text-align="center" color=(r.locked ? "#cbc0e6" : "#cfc4ea")
+        text (r.locked ? `Level ${r.level}` : money(r.price)) class=Tabular font-size=13 font-weight=800 color=(r.locked ? "#e5def7" : (r.affordable ? "#6bff95" : "#ff8aa0"))
 
-component ToolButton
+component IconToolButton
   props
     label: string
+    icon: string
     id: string
     on: bool
     pick: action
   view
-    button press=pick testId=id aria-label=label aria-pressed=on padding=10 border-radius=10 border=(on ? "2px solid #ffd23f" : "2px solid #3a2b5c") background-color="#33245a"
-      text label font-size=14 color="#ffffff"
+    button press=pick testId=id aria-label=label aria-pressed=on class=PixelBtn padding-top=8 padding-bottom=8 padding-left=10 padding-right=10 min-height=44 border=(on ? "2px solid #ffd23f" : "2px solid #7c65b8") background-color=(on ? "#322059" : "#23183d")
+      row gap=6 align-items="center" justify-content="center"
+        image icon alt="" width=18 height=18 image-rendering="pixelated"
+        text label class=Tabular font-size=13 font-weight=700 color=(on ? "#ffd23f" : "#f8f5ff")
 
 component NavButton
   props
     label: string
+    icon: string
     id: string
     on: bool
-    colour: string
-    ink: string
     pick: action
   view
-    button press=pick testId=id aria-label=label aria-expanded=on flex=1 min-width=0 padding-top=12 padding-bottom=12 padding-left=2 padding-right=2 border-radius=12 border=(on ? "2px solid #ffffff" : "2px solid #1b1035") background-color=colour
-      text label font-size=13 font-weight=700 color=ink text-align="center"
+    button press=pick testId=id aria-label=label aria-expanded=on pointer-events="auto" class=PixelBtn flex=1 min-width=0 min-height=52 padding-top=6 padding-bottom=6 padding-left=2 padding-right=2 border=(on ? "2px solid #ffd23f" : "2px solid #7c65b8") background-color=(on ? "#322059f2" : "#140d24f2") box-shadow="0 4px 0 #090512, inset 0 1px 0 #ffffff24"
+      column gap=3 align-items="center" justify-content="center"
+        image icon alt="" width=22 height=22 image-rendering="pixelated"
+        text label font-size=11 font-weight=800 color=(on ? "#ffd23f" : "#cfc4ea") text-align="center"
 
 component PerkItem
   props
@@ -235,12 +475,17 @@ component PerkItem
     hire: action
     dismiss: action
   view
-    row testId=`perk-${p.id}` gap=8 align-items="center" padding=8 border-radius=10 background-color=(p.locked ? "#241a3a" : "#33245a")
-      column flex=1 min-width=0 gap=2
-        text `${p.name} · ${p.level}/${p.max_level}` testId=`perk-level-${p.id}` font-size=14 font-weight=700 color=(p.locked ? "#8d82a8" : "#ffffff") font-variant-numeric="tabular-nums"
-        text (p.wage > 0 ? `${p.description} ${money(p.wage)} a minute each.` : p.description) font-size=12 color="#cfc6e6"
+    row testId=`perk-${p.id}` class=PixelCard gap=8 align-items="center" padding=10 border=(p.locked ? "2px solid #4d3d7a" : "2px solid #7c65b8") background-color=(p.locked ? "#19112b" : "#23183d")
+      column flex=1 min-width=0 gap=4
+        row gap=6 align-items="center"
+          if p.locked
+            image "assets/ui/lock.png" alt="" width=15 height=15 image-rendering="pixelated"
+          text `${p.name} · ${p.level}/${p.max_level}` testId=`perk-level-${p.id}` class=Tabular font-size=14 font-weight=800 color=(p.locked ? "#a89bc9" : "#f8f5ff")
+        text (p.wage > 0 ? `${p.description} ${money(p.wage)} a minute each.` : p.description) font-size=12 color="#cfc4ea"
+        column width="100%" height=5 box-sizing="border-box" border-radius=2 background-color="#0e081a" border="1px solid #4d3d7a" overflow="hidden"
+          column height="100%" width=pct(p.level, p.max_level) background-color="#ffd23f" -exact-layout-transition="220ms ease"
       if p.kind == "staff" and p.level > 0
-        button press=dismiss testId=`dismiss-${p.id}` aria-label=`Dismiss one ${p.name}` padding=8 border-radius=8 background-color="#5a2a3f"
-          text "−" font-size=14 color="#ffffff"
-      button press=hire testId=`hire-${p.id}` disabled=(p.locked or p.level == p.max_level) aria-label=(p.locked ? `${p.name}, unlocks at level ${p.unlock_level}` : (p.level == p.max_level ? `${p.name}, at the top level` : `${p.name}, ${money(p.price)}`)) padding=8 min-width=76 border-radius=8 background-color=(p.locked or p.level == p.max_level ? "#241a3a" : (p.affordable ? "#2a9d8f" : "#5a2a3f"))
-        text (p.locked ? `Level ${p.unlock_level}` : (p.level == p.max_level ? "Max" : money(p.price))) font-size=13 color="#ffffff" text-align="center" font-variant-numeric="tabular-nums"
+        button press=dismiss testId=`dismiss-${p.id}` aria-label=`Dismiss one ${p.name}` class=PixelBtn width=44 height=44 border="2px solid #ff8aa0" background-color="#c92a49" align-items="center" justify-content="center"
+          text "−" font-size=18 font-weight=800 color="#ffffff"
+      button press=hire testId=`hire-${p.id}` disabled=(p.locked or p.level == p.max_level) aria-label=(p.locked ? `${p.name}, unlocks at level ${p.unlock_level}` : (p.level == p.max_level ? `${p.name}, at the top level` : `${p.name}, ${money(p.price)}`)) class=PixelBtn padding-top=8 padding-bottom=8 padding-left=10 padding-right=10 min-width=80 min-height=44 border=(p.locked or p.level == p.max_level ? "2px solid #4d3d7a" : (p.affordable ? "2px solid #9cffb8" : "2px solid #ff8aa0")) background-color=(p.locked or p.level == p.max_level ? "#19112b" : (p.affordable ? "#5ee886" : "#c92a49")) align-items="center" justify-content="center"
+        text (p.locked ? `Level ${p.unlock_level}` : (p.level == p.max_level ? "Max" : money(p.price))) class=Tabular font-size=13 font-weight=800 color=(p.locked or p.level == p.max_level ? "#a89bc9" : (p.affordable ? "#140d24" : "#ffffff")) text-align="center"

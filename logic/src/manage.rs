@@ -2,6 +2,7 @@
 use crate::arcade::Arcade;
 use crate::build::Refusal;
 use crate::catalog::Catalog;
+use crate::goals;
 use crate::objects::PRICE_STEPS;
 use crate::perks::{level_of, total, Effect, Owned, Perks};
 
@@ -24,6 +25,7 @@ pub enum Order {
     Dismiss {
         perk: String,
     },
+    ClaimGoal,
 }
 
 impl Arcade {
@@ -130,6 +132,18 @@ impl Arcade {
                     Some(owned) if def.kind == "staff" => owned.level -= 1,
                     _ => return Err(Refusal::NoneHired),
                 }
+            }
+            Order::ClaimGoal => {
+                let def = goals::GOALS
+                    .get(self.goal_step as usize)
+                    .ok_or(Refusal::AllGoalsDone)?;
+                let progress = goals::progress_of(self, catalog, perks, def.kind);
+                if progress < def.target {
+                    return Err(Refusal::GoalNotReady);
+                }
+                self.cash += def.reward_cash;
+                self.xp += def.reward_xp;
+                self.goal_step += 1;
             }
         }
         Ok(())

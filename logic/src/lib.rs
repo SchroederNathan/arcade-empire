@@ -8,6 +8,7 @@ pub mod build;
 pub mod catalog;
 pub mod crowd;
 pub mod gesture;
+pub mod goals;
 pub mod grid;
 pub mod hud;
 pub mod iso;
@@ -26,20 +27,23 @@ pub mod view;
 
 pub use arcade::Arcade;
 use catalog::Catalog;
+use exact_game::audio::{self, Synth};
 use exact_game::*;
 use gesture::{Contact, Gesture, Lift, Tracking};
 use perks::Perks;
-use play::DragPhase;
+use play::{DragPhase, Feedback};
 use sim::{Clock, Event};
 use tuning::Tuning;
 use ui::{HudMessage, Ui};
-use view::View;
+use view::{PanMotion, View};
 
 #[derive(Default, Args)]
 pub struct Options {
     pub seed: u64,
     #[live]
     pub paused: bool,
+    #[live]
+    pub muted: bool,
     #[restart]
     pub restart: bool,
 }
@@ -49,6 +53,7 @@ pub struct Options {
 pub struct Lens {
     pub view: View,
     pub tracking: Tracking,
+    pub motion: PanMotion,
     /// The canvas size in points, once the host has reported one.
     pub viewport: Vec2,
 }
@@ -69,6 +74,7 @@ pub struct Session {
     pub saved_tick: u64,
     pub saved_cash: i64,
     pub saved_revision: u32,
+    pub saved_goal: u32,
 }
 
 /// Wheel movement that doubles the zoom.
@@ -101,10 +107,75 @@ impl Game for ArcadeEmpire {
         // These first appear after setup. A fresh process restores them only if registered.
         w.register::<scene::Walker>();
         w.register::<scene::Cursor>();
+        w.register::<scene::PopupSprite>();
+        w.register::<scene::AlertBadge>();
     }
 
     fn setup(w: &mut World, args: &Options) {
         w.reseed(args.seed);
+        w.sounds([
+            (
+                "place",
+                Synth::triangle(260.0)
+                    .slide(28.0)
+                    .decay(0.09)
+                    .seconds(0.11)
+                    .gain(0.28),
+            ),
+            (
+                "build",
+                Synth::sine(520.0)
+                    .slide(18.0)
+                    .decay(0.06)
+                    .seconds(0.07)
+                    .gain(0.22),
+            ),
+            (
+                "coin",
+                Synth::sine(988.0)
+                    .decay(0.09)
+                    .seconds(0.11)
+                    .gain(0.16)
+                    .layer(
+                        Synth::sine(1319.0)
+                            .attack(0.05)
+                            .decay(0.14)
+                            .seconds(0.20)
+                            .gain(0.14),
+                    ),
+            ),
+            (
+                "claim",
+                Synth::triangle(523.0)
+                    .slide(24.0)
+                    .decay(0.24)
+                    .seconds(0.30)
+                    .gain(0.26)
+                    .layer(
+                        Synth::sine(1046.0)
+                            .attack(0.06)
+                            .decay(0.24)
+                            .seconds(0.32)
+                            .gain(0.18),
+                    ),
+            ),
+            (
+                "sell",
+                Synth::sine(660.0)
+                    .slide(-12.0)
+                    .decay(0.12)
+                    .seconds(0.14)
+                    .gain(0.20),
+            ),
+            (
+                "error",
+                Synth::triangle(160.0)
+                    .slide(-10.0)
+                    .decay(0.08)
+                    .seconds(0.10)
+                    .gain(0.18),
+            ),
+        ]);
         w.insert_resource(Environment {
             background: Some(Color::hex("#1b2a22")),
             fog: None,
@@ -120,6 +191,7 @@ impl Game for ArcadeEmpire {
         w.insert_resource(arcade);
         w.insert_resource(Player::default());
         w.insert_resource(Session::default());
+        w.insert_resource(scene::Effects::default());
         w.insert_resource(Lens {
             view: View { centre, zoom: 1.0 },
             ..Lens::default()
@@ -143,13 +215,18 @@ impl Game for ArcadeEmpire {
         args.paused
     }
 
-    fn tick(w: &mut World, input: &Input, _: &Options) {
+    fn tick(w: &mut World, input: &Input, args: &Options) {
         let gestures = read_pointers(w, input);
         keep(w, input);
-        play(w, input, &gestures);
-        simulate(w);
+        play(w, input, &gestures, args.muted);
+        simulate(w, args.muted);
         scene::sync(w);
+        audio::step(w);
         publish(w);
+    }
+
+    fn present(p: &mut Present<'_>, _: &Options) {
+        scene::present(p);
     }
 }
 
@@ -181,6 +258,27 @@ fn read_pointers(w: &mut World, input: &Input) -> Vec<Gesture> {
         })
         .collect();
     let tool_drags = w.resource::<Player>().ui.tool.drags();
+    let wants_recenter = input
+        .messages()
+        .iter()
+        .any(|text| matches!(HudMessage::parse(text), Some(HudMessage::Recenter)));
+    let room_centre = wants_recenter.then(|| {
+        let arcade = w.resource::<Arcade>();
+        let mut count = 0.0f32;
+        let mut sum = Vec2::ZERO;
+        for tile in arcade.plot.tiles() {
+            if arcade.plot.has_floor(tile) {
+                sum += iso::to_world(tile.x as f32 + 0.5, tile.y as f32 + 0.5);
+                count += 1.0;
+            }
+        }
+        if count > 0.0 {
+            sum / count
+        } else {
+            let (a, b) = Arcade::START_ROOM;
+            iso::to_world((a.x + b.x + 1) as f32 / 2.0, (a.y + b.y + 1) as f32 / 2.0)
+        }
+    });
     let dt = w.dt();
     let mut lens = w.resource_mut::<Lens>();
     let viewport = input.viewport();
@@ -191,37 +289,113 @@ fn read_pointers(w: &mut World, input: &Input) -> Vec<Gesture> {
         lens.viewport = viewport;
     }
     let viewport = lens.viewport;
+    if input
+        .pointer_events()
+        .iter()
+        .any(|edge| edge.phase == PointerPhase::Down)
+    {
+        lens.motion.stop();
+    }
+    for text in input.messages() {
+        match HudMessage::parse(text) {
+            Some(HudMessage::ZoomIn) => {
+                let zoom = lens.view.zoom;
+                lens.motion.zoom_by(zoom, viewport / 2.0, 1.35);
+            }
+            Some(HudMessage::ZoomOut) => {
+                let zoom = lens.view.zoom;
+                lens.motion.zoom_by(zoom, viewport / 2.0, 1.0 / 1.35);
+            }
+            Some(HudMessage::Recenter) => {
+                if let Some(centre) = room_centre {
+                    let target_zoom = if viewport.min_element() > 0.0 {
+                        fitting_zoom(viewport)
+                    } else {
+                        1.0
+                    };
+                    lens.motion.focus(centre, target_zoom, viewport / 2.0);
+                }
+            }
+            _ => {}
+        }
+    }
     let gestures = lens.tracking.step(&down, &lifts);
+    let view_snapshot = lens.view;
+    drop(lens);
+    let mut ghost_drag = w.resource::<Player>().ui.ghost_dragging;
+    if !tool_drags && viewport != Vec2::ZERO {
+        if let Ok(catalog) = w.table::<Catalog>(catalog::TABLE) {
+            for gesture in &gestures {
+                if let Gesture::DragStart { from } = *gesture {
+                    let floor_pt = iso::to_floor(view_snapshot.to_world(viewport, from));
+                    let on_ghost = {
+                        let arcade = w.resource::<Arcade>();
+                        let player = w.resource::<Player>();
+                        play::point_on_ghost(&arcade, &player.ui, catalog, floor_pt)
+                    };
+                    if on_ghost {
+                        w.resource_mut::<Player>().ui.ghost_dragging = true;
+                        ghost_drag = true;
+                    }
+                }
+            }
+        }
+    }
+    let camera_can_pan = !tool_drags && !ghost_drag;
+    let mut lens = w.resource_mut::<Lens>();
+    let mut panned = false;
     for gesture in &gestures {
         match *gesture {
-            Gesture::Drag { delta, .. } if !tool_drags => lens.view.pan(delta),
+            Gesture::Drag { delta, .. } if camera_can_pan => {
+                lens.view.pan(delta);
+                lens.motion.feed(delta, dt);
+                panned = true;
+            }
+            Gesture::DragEnd { .. } if camera_can_pan => {
+                lens.motion.release();
+            }
             Gesture::Pinch {
                 centre,
                 scale,
                 delta,
             } => {
+                lens.motion.stop();
                 lens.view.pan(delta);
                 lens.view.zoom_about(viewport, centre, scale);
             }
             _ => {}
         }
     }
+    if camera_can_pan && !panned && matches!(lens.tracking, Tracking::Dragging { .. }) {
+        lens.motion.hold(dt);
+    }
     let wheel = input.wheel().y;
     if wheel != 0.0 && viewport != Vec2::ZERO {
+        lens.motion.target_zoom = None;
         let at = input.pointer().map_or(viewport / 2.0, |p| p.position);
         lens.view
             .zoom_about(viewport, at, math::exp2(-wheel / WHEEL_PER_DOUBLING));
     }
     let keys = input.stick("pan");
     if keys != Vec2::ZERO {
+        lens.motion.stop();
         let zoom = lens.view.zoom;
         lens.view.centre += Vec2::new(keys.x, keys.y) * KEY_PAN_SPEED * dt / zoom;
     }
     let size = Arcade::PLOT_SIZE as f32;
     let (west, east) = (iso::to_world(0.0, size).x, iso::to_world(size, 0.0).x);
     let south = iso::to_world(size, size).y;
-    lens.view
-        .clamp_centre(Vec2::new(west, south), Vec2::new(east, 0.0));
+    let (min_bounds, max_bounds) = (Vec2::new(west, south), Vec2::new(east, 0.0));
+    let mut view = lens.view;
+    let camera_moving = lens
+        .motion
+        .step(&mut view, viewport, min_bounds, max_bounds, dt);
+    view.clamp_centre(min_bounds, max_bounds);
+    lens.view = view;
+    drop(lens);
+    if camera_moving {
+        w.busy("camera gliding");
+    }
     gestures
 }
 
@@ -251,6 +425,7 @@ fn keep(w: &mut World, input: &Input) {
         session.saved_tick = tick;
         session.saved_cash = arcade.cash;
         session.saved_revision = arcade.revision;
+        session.saved_goal = arcade.goal_step;
         let Some(text) = loaded else {
             continue;
         };
@@ -276,6 +451,7 @@ fn keep(w: &mut World, input: &Input) {
                 session.saved_tick = tick;
                 session.saved_cash = arcade.cash - away.earned;
                 session.saved_revision = arcade.revision;
+                session.saved_goal = arcade.goal_step;
             }
             Err(_) => {
                 w.emit("loadfailed");
@@ -289,7 +465,7 @@ fn keep(w: &mut World, input: &Input) {
         }
         return;
     }
-    let rebuilt = arcade.revision != session.saved_revision;
+    let rebuilt = arcade.revision != session.saved_revision || arcade.goal_step != session.saved_goal;
     let changed = rebuilt || arcade.cash != session.saved_cash;
     let wait = if rebuilt {
         hz
@@ -302,11 +478,12 @@ fn keep(w: &mut World, input: &Input) {
         session.saved_tick = tick;
         session.saved_cash = arcade.cash;
         session.saved_revision = arcade.revision;
+        session.saved_goal = arcade.goal_step;
     }
 }
 
 /// Applies the HUD's messages, the shortcut keys and the pointer gestures to the arcade.
-fn play(w: &mut World, input: &Input, gestures: &[Gesture]) {
+fn play(w: &mut World, input: &Input, gestures: &[Gesture], muted: bool) {
     let (Ok(catalog), Ok(tuning), Ok(perks)) = (
         w.table::<Catalog>(catalog::TABLE),
         w.table::<Tuning>(tuning::TABLE),
@@ -319,51 +496,109 @@ fn play(w: &mut World, input: &Input, gestures: &[Gesture]) {
         (lens.view, lens.viewport)
     };
     let floor = |screen: Vec2| iso::to_floor(view.to_world(viewport, screen));
-    let mut arcade = w.resource_mut::<Arcade>();
-    let mut player = w.resource_mut::<Player>();
-    let mut table = play::Table {
-        arcade: &mut arcade,
-        ui: &mut player.ui,
-        catalog,
-        tuning,
-        perks,
-        tick: w.tick(),
+    let focus = play::tile_of(iso::to_floor(view.centre));
+    let tick = w.tick();
+    let feedback = {
+        let mut arcade = w.resource_mut::<Arcade>();
+        let mut player = w.resource_mut::<Player>();
+        let mut table = play::Table {
+            arcade: &mut arcade,
+            ui: &mut player.ui,
+            catalog,
+            tuning,
+            perks,
+            tick,
+            focus,
+            feedback: Vec::new(),
+        };
+        for text in input.messages() {
+            if let Some(message) = HudMessage::parse(text) {
+                table.message(message);
+            }
+        }
+        for (action, message) in [
+            ("rotate", HudMessage::Rotate),
+            ("undo", HudMessage::Undo),
+            ("cancel", HudMessage::Deselect),
+        ] {
+            if input.pressed(action) {
+                table.message(message);
+            }
+        }
+        if viewport != Vec2::ZERO {
+            for gesture in gestures {
+                match *gesture {
+                    Gesture::Tap { at } => table.tap(floor(at)),
+                    Gesture::DragStart { from } => {
+                        if table.ui.ghost_dragging {
+                            table.ui.hover = play::tile_of(floor(from));
+                            table.ui.hovering = true;
+                        } else {
+                            table.drag(DragPhase::Start, floor(from), floor(from));
+                        }
+                    }
+                    Gesture::Drag { from, to, .. } => {
+                        if table.ui.ghost_dragging {
+                            table.ui.hover = play::tile_of(floor(to));
+                            table.ui.hovering = true;
+                        } else {
+                            table.drag(DragPhase::Move, floor(from), floor(to));
+                        }
+                    }
+                    Gesture::DragEnd { from, to } => {
+                        if table.ui.ghost_dragging {
+                            table.drop_ghost(floor(to));
+                        } else {
+                            table.drag(DragPhase::End, floor(from), floor(to));
+                        }
+                    }
+                    Gesture::Pinch { .. } => {
+                        table.ui.ghost_dragging = false;
+                    }
+                }
+            }
+            let hovering_mouse = input.pointer().filter(|_| input.pointers().is_empty());
+            if let Some(pointer) = hovering_mouse {
+                table.ui.hover = play::tile_of(floor(pointer.position));
+                table.ui.hovering = true;
+            }
+        }
+        table.feedback
     };
-    for text in input.messages() {
-        if let Some(message) = HudMessage::parse(text) {
-            table.message(message);
+    let mut sfx: Vec<&'static str> = Vec::new();
+    {
+        let mut effects = w.resource_mut::<scene::Effects>();
+        for cue in feedback {
+            match cue {
+                Feedback::Placed { id, tile } => {
+                    effects.trigger_drop(id, tick);
+                    effects.spawn_popup(tile, "fx/sparkle", tick);
+                    sfx.push("place");
+                }
+                Feedback::Built { tile } => {
+                    effects.spawn_popup(tile, "fx/sparkle", tick);
+                    sfx.push("build");
+                }
+                Feedback::Sold => sfx.push("sell"),
+                Feedback::Claimed { .. } => {
+                    effects.spawn_popup(focus, "fx/sparkle", tick);
+                    sfx.push("claim");
+                }
+                Feedback::Refused => sfx.push("error"),
+            }
         }
     }
-    for (action, message) in [
-        ("rotate", HudMessage::Rotate),
-        ("undo", HudMessage::Undo),
-        ("cancel", HudMessage::Deselect),
-    ] {
-        if input.pressed(action) {
-            table.message(message);
+    if !muted {
+        for (i, name) in sfx.into_iter().enumerate() {
+            let step = (tick.wrapping_add(i as u64).wrapping_mul(37) % 11) as f32;
+            let pitch = 0.95 + step * 0.01;
+            w.play(name).ui().pitch(pitch).start();
         }
-    }
-    if viewport == Vec2::ZERO {
-        return;
-    }
-    for gesture in gestures {
-        match *gesture {
-            Gesture::Tap { at } => table.tap(floor(at)),
-            Gesture::DragStart { from } => table.drag(DragPhase::Start, floor(from), floor(from)),
-            Gesture::Drag { from, to, .. } => table.drag(DragPhase::Move, floor(from), floor(to)),
-            Gesture::DragEnd { from, to } => table.drag(DragPhase::End, floor(from), floor(to)),
-            Gesture::Pinch { .. } => {}
-        }
-    }
-    let hovering_mouse = input.pointer().filter(|_| input.pointers().is_empty());
-    if let Some(pointer) = hovering_mouse {
-        table.ui.hover = play::tile_of(floor(pointer.position));
-        table.ui.hovering = true;
     }
 }
 
 /// Runs the arcade for one tick and tells the player what happened.
-fn simulate(w: &mut World) {
+fn simulate(w: &mut World, muted: bool) {
     let (Ok(catalog), Ok(tuning), Ok(perks)) = (
         w.table::<Catalog>(catalog::TABLE),
         w.table::<Tuning>(tuning::TABLE),
@@ -384,13 +619,46 @@ fn simulate(w: &mut World) {
     if open {
         w.busy("the arcade is open: customers come and go");
     }
-    let mut player = w.resource_mut::<Player>();
-    for event in events {
-        let text = match event {
-            Event::LevelUp { level } => format!("Level {level}! New items in the shop."),
-            Event::Broke { name } => format!("The {name} broke down."),
-        };
-        player.ui.say(text, clock.tick);
+    let mut sfx: Vec<&'static str> = Vec::new();
+    let mut coin_tiles = Vec::new();
+    {
+        let mut player = w.resource_mut::<Player>();
+        for event in events {
+            match event {
+                Event::LevelUp { level } => {
+                    player
+                        .ui
+                        .say(format!("Level {level}! New items in the shop."), clock.tick);
+                    sfx.push("claim");
+                }
+                Event::Broke { name } => {
+                    player.ui.say(format!("The {name} broke down."), clock.tick);
+                    sfx.push("error");
+                }
+                Event::Paid { tile, .. } => {
+                    coin_tiles.push(tile);
+                    sfx.push("coin");
+                }
+            }
+        }
+    }
+    if !coin_tiles.is_empty() {
+        let mut effects = w.resource_mut::<scene::Effects>();
+        for tile in coin_tiles {
+            effects.spawn_popup(tile, "fx/coin", clock.tick);
+        }
+    }
+    if !muted {
+        let mut played: Vec<&'static str> = Vec::new();
+        for name in sfx {
+            if played.contains(&name) {
+                continue;
+            }
+            let step = (clock.tick.wrapping_add(played.len() as u64).wrapping_mul(29) % 11) as f32;
+            let pitch = 0.96 + step * 0.01;
+            w.play(name).ui().pitch(pitch).start();
+            played.push(name);
+        }
     }
 }
 
