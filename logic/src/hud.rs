@@ -35,7 +35,14 @@ pub struct Selected {
 #[derive(Clone, Debug, Default, PartialEq, Data)]
 pub struct Hud {
     pub cash: i64,
+    /// Takings less upkeep, per hour, at the last whole minute's rate.
+    pub income: i64,
+    pub customers: u32,
+    /// Percent, 0 to 100.
+    pub satisfaction: u32,
     pub level: u32,
+    pub xp: u32,
+    pub xp_next: u32,
     pub tool: String,
     pub can_undo: bool,
     pub land_price: i64,
@@ -115,7 +122,12 @@ pub fn snapshot(
     let toast_shown = !ui.toast.is_empty() && tick < ui.toast_tick + TOAST_SECONDS * u64::from(hz);
     Hud {
         cash: arcade.cash,
+        income: (arcade.last_income - arcade.last_expense) * 60,
+        customers: arcade.crowd.customers.len() as u32,
+        satisfaction: arcade.crowd.satisfaction.round() as u32,
         level: arcade.level,
+        xp: arcade.xp.floor() as u32,
+        xp_next: arcade.xp_needed(tuning).ceil() as u32,
         tool: ui.tool.name().to_owned(),
         can_undo: !arcade.undo.is_empty(),
         land_price: arcade.land_price(tuning),

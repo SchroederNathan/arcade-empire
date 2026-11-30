@@ -19,7 +19,11 @@ const MARK_Z: f32 = -9.0;
 const BACK_WALL_BIAS: f32 = 0.1;
 const OBJECT_BIAS: f32 = 0.5;
 const GHOST_BIAS: f32 = 0.55;
+const WALKER_BIAS: f32 = 0.6;
 const CURB_BIAS: f32 = 0.9;
+/// Ticks that one animation frame of a person or a machine shows.
+const WALK_FRAME_TICKS: u64 = 9;
+const ACTIVE_FRAME_TICKS: u64 = 15;
 /// A floor drag marks at most this many tiles.
 const MAX_MARKS: usize = 400;
 
@@ -40,6 +44,14 @@ pub struct Cursor;
 pub struct Layout {
     pub kind: LayoutKind,
     pub tile: Tile,
+    /// The placed item's id, or 0 for the ground and the walls.
+    pub object: u32,
+}
+
+/// The sprite of one customer.
+#[derive(Default, Component)]
+pub struct Walker {
+    pub id: u32,
 }
 
 /// What the sprites show now. The scene rebuilds a group of sprites only when its key changes.
@@ -79,7 +91,117 @@ pub fn sync(w: &mut World) {
         }
         w.resource_mut::<Shown>().cursor = key;
     }
+    animate_objects(w);
+    sync_walkers(w);
     aim_camera(w);
+}
+
+/// Shows the active frames on the items that a customer is using.
+fn animate_objects(w: &mut World) {
+    let tick = w.tick();
+    let frames: Vec<(u32, [u16; 4])> = {
+        let arcade = w.resource::<Arcade>();
+        let (Ok(atlas), Ok(catalog)) = (
+            w.table::<Atlas>(atlas::TABLE),
+            w.table::<Catalog>(catalog::TABLE),
+        ) else {
+            return;
+        };
+        arcade
+            .objects
+            .iter()
+            .filter_map(|placed| {
+                let def = catalog.item(&placed.item)?;
+                let rotation = def.drawn_rotation(placed.rotation);
+                let active = if arcade.crowd.in_use(placed.id) {
+                    atlas.frames(&def.sprite, "active", rotation)
+                } else {
+                    Vec::new()
+                };
+                let frame = if active.is_empty() {
+                    atlas.find(&format!("{}/idle.{rotation}.0", def.sprite))?
+                } else {
+                    active[(tick / ACTIVE_FRAME_TICKS) as usize % active.len()]
+                };
+                Some((placed.id, frame.frame()))
+            })
+            .collect()
+    };
+    for (entity, (layout, sprite)) in w.query::<(&Layout, &mut Sprite)>().iter() {
+        let _ = entity;
+        let Some((_, frame)) = frames.iter().find(|(id, _)| *id == layout.object) else {
+            continue;
+        };
+        if sprite.frame != *frame {
+            sprite.frame = *frame;
+        }
+    }
+}
+
+/// Makes one sprite for each customer and moves it to where the customer stands.
+fn sync_walkers(w: &mut World) {
+    let tick = w.tick();
+    let wanted: Vec<(u32, Vec3, [u16; 4], bool)> = {
+        let arcade = w.resource::<Arcade>();
+        let Ok(atlas) = w.table::<Atlas>(atlas::TABLE) else {
+            return;
+        };
+        arcade
+            .crowd
+            .customers
+            .iter()
+            .filter_map(|customer| {
+                let turns = customer.facing.quarter_turns();
+                let back = u8::from(turns == 1 || turns == 2);
+                let mirrored = turns == 3 || turns == 2;
+                let pose = if customer.is_walking() {
+                    format!(
+                        "walk.{back}.{}",
+                        (tick / WALK_FRAME_TICKS + u64::from(customer.id)) % 2
+                    )
+                } else {
+                    format!("idle.{back}.0")
+                };
+                let name = format!("people/customer_{:02}/{pose}", customer.look);
+                let frame = atlas.find(&name)?;
+                let at = iso::to_world(customer.x, customer.y);
+                let z = iso::depth(customer.x - 0.5, customer.y - 0.5) + WALKER_BIAS;
+                Some((customer.id, at.extend(z), frame.frame(), mirrored))
+            })
+            .collect()
+    };
+    let mut shown: Vec<(u32, Entity)> = w
+        .query::<&Walker>()
+        .iter()
+        .map(|(entity, walker)| (walker.id, entity))
+        .collect();
+    for (id, position, frame, mirrored) in wanted {
+        if let Some(at) = shown.iter().position(|(shown_id, _)| *shown_id == id) {
+            let (_, entity) = shown.swap_remove(at);
+            w.require_mut::<Transform>(entity).position = position;
+            let mut sprite = w.require_mut::<Sprite>(entity);
+            sprite.frame = frame;
+            sprite.flip[0] = mirrored;
+        } else {
+            w.spawn_named(
+                format!("customer-{id}"),
+                (
+                    Transform::at(position.x, position.y, position.z),
+                    Sprite {
+                        anchor: Vec2::new(0.5, 0.0),
+                        frame,
+                        flip: [mirrored, false],
+                        alpha: AlphaMode::Mask,
+                        ..Sprite::new(atlas::TEXTURE, [f32::from(frame[2]), f32::from(frame[3])])
+                    },
+                    Walker { id },
+                ),
+            );
+        }
+    }
+    for (_, entity) in shown {
+        w.despawn(entity);
+    }
 }
 
 fn aim_camera(w: &mut World) {
@@ -137,7 +259,15 @@ fn layout_sprites(w: &World) -> Vec<(Transform, Sprite, Layout)> {
     let mut sprites = Vec::new();
     let mut push = |name: &str, tile: Tile, z: f32, kind: LayoutKind| {
         if let Some((transform, sprite)) = tile_sprite(atlas, name, tile, z) {
-            sprites.push((transform, sprite, Layout { kind, tile }));
+            sprites.push((
+                transform,
+                sprite,
+                Layout {
+                    kind,
+                    tile,
+                    object: 0,
+                },
+            ));
         }
     };
     for tile in plot.tiles() {
@@ -209,6 +339,7 @@ fn object_sprites(w: &World) -> Vec<(String, (Transform, Sprite, Layout))> {
             let layout = Layout {
                 kind: LayoutKind::Object,
                 tile: placed.at,
+                object: placed.id,
             };
             Some((format!("object-{}", placed.id), (transform, sprite, layout)))
         })

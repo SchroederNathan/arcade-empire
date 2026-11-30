@@ -26,6 +26,7 @@ use catalog::Catalog;
 use exact_game::*;
 use gesture::{Contact, Gesture, Lift, Tracking};
 use play::DragPhase;
+use sim::{Clock, Event};
 use tuning::Tuning;
 use ui::{HudMessage, Ui};
 use view::View;
@@ -79,6 +80,12 @@ impl Game for ArcadeEmpire {
             .button("cancel", &["Escape"])
     }
 
+    fn register(w: &mut World, _: &std::collections::BTreeMap<&str, Value>) {
+        // These first appear after setup. A fresh process restores them only if registered.
+        w.register::<scene::Walker>();
+        w.register::<scene::Cursor>();
+    }
+
     fn setup(w: &mut World, args: &Options) {
         w.reseed(args.seed);
         w.insert_resource(Environment {
@@ -121,6 +128,7 @@ impl Game for ArcadeEmpire {
     fn tick(w: &mut World, input: &Input, _: &Options) {
         let gestures = read_pointers(w, input);
         play(w, input, &gestures);
+        simulate(w);
         scene::sync(w);
         publish(w);
     }
@@ -250,6 +258,37 @@ fn play(w: &mut World, input: &Input, gestures: &[Gesture]) {
     if let Some(pointer) = hovering_mouse {
         table.ui.hover = play::tile_of(floor(pointer.position));
         table.ui.hovering = true;
+    }
+}
+
+/// Runs the arcade for one tick and tells the player what happened.
+fn simulate(w: &mut World) {
+    let (Ok(catalog), Ok(tuning)) = (
+        w.table::<Catalog>(catalog::TABLE),
+        w.table::<Tuning>(tuning::TABLE),
+    ) else {
+        return;
+    };
+    let clock = Clock {
+        tick: w.tick(),
+        hz: ArcadeEmpire::HZ,
+    };
+    let mut arcade = w.resource_mut::<Arcade>();
+    let mut dice = || w.rand(0.0f32..1.0);
+    let events = arcade.step(catalog, tuning, clock, &mut dice);
+    let open =
+        !arcade.crowd.customers.is_empty() || arcade.arrivals_per_minute(catalog, tuning) > 0.0;
+    drop(arcade);
+    if open {
+        w.busy("the arcade is open: customers come and go");
+    }
+    let mut player = w.resource_mut::<Player>();
+    for event in events {
+        let text = match event {
+            Event::LevelUp { level } => format!("Level {level}! New items in the shop."),
+            Event::Broke { name } => format!("The {name} broke down."),
+        };
+        player.ui.say(text, clock.tick);
     }
 }
 
