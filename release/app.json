@@ -9,6 +9,11 @@
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       }
+    },
+    "extra": {
+      "eas": {
+        "projectId": "ec656e33-3284-4105-9383-d3e1bbc0ae04"
+      }
     }
   }
 }
