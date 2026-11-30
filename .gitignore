@@ -8,8 +8,8 @@
 /app.contract.d.ts
 /assets/*
 !/assets/icon-1024.png
-!/assets/ui/
+!/assets/ui
 !/assets/ui/**
-!/assets/thumbs/
+!/assets/thumbs
 !/assets/thumbs/**
 /.baked-assets.json

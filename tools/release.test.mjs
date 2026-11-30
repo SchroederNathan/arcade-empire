@@ -61,9 +61,16 @@ test('the worker clones Exact where exact.mjs looks for it, at the pinned commit
   expect(prepare).toContain('"$ROOT/EXACT2_COMMIT"');
 });
 
-test('an EAS upload carries the icon and no credentials', () => {
+test('an EAS upload carries the icon, pixel UI assets, and no credentials', () => {
   const ignored = text('.easignore').split('\n');
   expect(ignored).toContain('!/assets/icon-1024.png');
+  // eas-cli checks directory paths without a trailing slash in fs.cp before descending.
+  expect(ignored).toContain('!/assets/ui');
+  expect(ignored).toContain('!/assets/ui/**');
+  expect(ignored).toContain('!/assets/thumbs');
+  expect(ignored).toContain('!/assets/thumbs/**');
+  expect(ignored).not.toContain('!/assets/ui/');
+  expect(ignored).not.toContain('!/assets/thumbs/');
   expect(ignored).toContain('/release/credentials/');
   expect(ignored).toContain('/release/credentials.json');
 });
