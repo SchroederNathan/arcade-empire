@@ -6,6 +6,7 @@ pub mod arcade;
 pub mod atlas;
 pub mod build;
 pub mod catalog;
+pub mod crowd;
 pub mod gesture;
 pub mod grid;
 pub mod hud;
