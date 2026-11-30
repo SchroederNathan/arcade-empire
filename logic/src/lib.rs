@@ -1,5 +1,6 @@
 pub mod grid;
 pub mod iso;
+pub mod plot;
 
 use exact_game::character::Character;
 use exact_game::collect::{drift, Collectable};
