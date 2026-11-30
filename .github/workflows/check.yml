@@ -1,0 +1,64 @@
+name: Check
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: arcade-empire
+
+      - id: exact
+        run: echo "sha=$(tr -d '[:space:]' < arcade-empire/EXACT2_COMMIT)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        with:
+          repository: expo/exact
+          ref: ${{ steps.exact.outputs.sha }}
+          path: expo/exact-arcade-empire
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            arcade-empire/target
+          key: cargo-${{ runner.os }}-${{ steps.exact.outputs.sha }}-${{ hashFiles('arcade-empire/logic/**', 'arcade-empire/*.json') }}
+          restore-keys: cargo-${{ runner.os }}-${{ steps.exact.outputs.sha }}-
+
+      - name: Install Exact dependencies
+        working-directory: expo/exact-arcade-empire
+        run: |
+          bun install --frozen-lockfile
+          bun scripts/exact.mjs setup
+          bun x playwright-core install --with-deps chromium-headless-shell
+
+      - name: bun run check
+        working-directory: arcade-empire
+        run: bun run check
+
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: check-report
+          path: |
+            arcade-empire/.exact/*.log
+            arcade-empire/artifacts/
+          if-no-files-found: ignore
