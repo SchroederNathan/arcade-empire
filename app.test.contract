@@ -1,7 +1,6 @@
 // The HUD on a host: `bun exact.mjs test web` (also macos, ios).
 // The rules of the game are tested hostless in logic/tests: `bun exact.mjs test-rust`.
-size 390x844
-
+// The file names no size, because an Android APK runs only at its device's size.
 test "The arcade opens on its world and the loading cover goes away"
   expect tree has "world"
   clock +500
