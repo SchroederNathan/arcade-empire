@@ -60,3 +60,16 @@ command confused you, record it: `bun exact.mjs feedback note "<what happened>"`
 exact2's commit and the last exit code, never output or code. `bun exact.mjs feedback status` says
 whether notes are sent and whether to keep a diary; under `never`, skip all of this.
 <!-- exact:end -->
+
+## This game
+
+Read `README.md` first. It lists the commands, the layout, and how to add an item.
+
+- Run `bun run check` before each commit, and commit each small change by itself.
+- Put a rule in the pure module that owns it (`build.rs`, `sim.rs`, `save.rs`, …) and test it in `logic/tests/` without a host. `lib.rs` and `scene.rs` only connect the rules to the engine.
+- Change the layout only through `Arcade::apply`, and money or staff only through `Arcade::manage`. Both refuse an invalid request and change nothing.
+- A new item is sprites in `art-src/` and a row in `items.json`. Run `bun tools/sprites/pack.mjs` and commit `art/atlas.png` and `atlas.json` with the sprites.
+- A change to what a save holds needs a new save version in `save.rs`, a conversion from the previous version, and a test that loads the previous version.
+- Do not edit game files while `bun exact.mjs test web` or a native build runs. The run stops with `web build is stale`.
+- Boot an iOS simulator with `simslim-agent-boot <udid>`, and pass that UDID to `--sim`.
+- `EXACT2_COMMIT` pins Exact. Move it only with `bun run exact:pin`.
