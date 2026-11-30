@@ -1,3 +1,5 @@
+pub mod iso;
+
 use exact_game::character::Character;
 use exact_game::collect::{drift, Collectable};
 use exact_game::spawn::Spawner;
