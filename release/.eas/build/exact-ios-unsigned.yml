@@ -1,0 +1,19 @@
+# Packaging check with no Apple credentials (eas.json `unsigned`).
+# The .ipa has an ad hoc signature. It cannot go to TestFlight.
+build:
+  name: Exact iOS unsigned archive
+  steps:
+    - eas/checkout
+    - eas/install_node_modules
+    - eas/resolve_build_config
+    - run:
+        name: Prepare Exact
+        command: bash ../.ci/prepare-ios.sh
+    - run:
+        name: Archive
+        command: bash ../.ci/build-ios.sh unsigned
+    - eas/upload_artifact:
+        name: Upload .ipa
+        inputs:
+          type: application-archive
+          path: .exact/eas/app.ipa # relative to the checkout root, not release/
