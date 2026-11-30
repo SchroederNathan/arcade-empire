@@ -2,8 +2,8 @@
 # Prepares an EAS macOS worker to build the game for an iPhone:
 #   bash .ci/prepare-ios.sh
 # It clones Exact at EXACT2_COMMIT to ../expo/exact-arcade-empire, the path exact.mjs expects,
-# installs the pinned Rust toolchain and the Hermes bundles, and fetches every locked crate,
-# because Exact's tools build offline.
+# installs the pinned Rust toolchain and the Hermes bundles, and fetches every locked crate
+# of Exact and of the game, because Exact builds offline.
 # Adapted from "Native CI preparation" in Exact's docs/reference.md.
 set -euo pipefail
 
@@ -38,6 +38,9 @@ until cargo +"$pin" run --locked --manifest-path "$EXACT/vendor/ibex/crates/herm
   delay=$((delay * 2))
 done
 cargo +"$pin" fetch --locked --manifest-path "$EXACT/Cargo.toml"
+# The game's own graph has crates that Exact's root lock does not name, such as glam.
+# `lock` fetches them against Exact's game lock. It writes no lock file for this game.
+(cd "$ROOT" && EXACT="$EXACT" RUSTUP_TOOLCHAIN="$pin" bun exact.mjs lock)
 
 bun "$EXACT/scripts/exact.mjs" setup --check --platform ios --device
 
