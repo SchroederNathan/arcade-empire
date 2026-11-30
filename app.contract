@@ -19,7 +19,12 @@ shape Selected
 shape Hud
   presented: bool
   cash: number
+  income: number
+  customers: number
+  satisfaction: number
   level: number
+  xp: number
+  xp_next: number
   tool: string
   can_undo: bool
   land_price: number
@@ -29,6 +34,7 @@ shape Hud
 
 fn money(n: number): string = `$${formatNumber(n, "decimal", 0)}`
 fn toolLabel(tool: string): string = tool == "place" ? "Tap a tile to place" : tool == "move" ? "Tap a tile to move" : tool == "floor" ? "Drag to build floor" : tool == "erase" ? "Drag to remove floor" : tool == "land" ? "Tap grass to buy land" : tool == "wall" ? "Tap a tile edge for a wall" : tool == "door" ? "Tap a wall for a door" : ""
+fn guests(n: number): string = n == 1 ? "1 guest" : `${n} guests`
 fn plays(n: number): string = n == 1 ? "1 play" : `${n} plays`
 fn categoryLabel(c: string): string = c == "arcade" ? "Arcade" : c == "food" ? "Food" : c == "service" ? "Services" : "Decor"
 
@@ -55,11 +61,16 @@ component ArcadeEmpire
   view
     main width="100%" height="100%" background-color="#1b2a22" color="#ffffff"
       canvas surface=world(seed=7, paused=paused, restart=again) testId="world" width="100%" height="100%" position="relative" overflow="hidden"
-        row testId="hud-top" position="absolute" top=0 left=0 right=0 padding-top="calc(var(--exact-safe-area-inset-top) + 8px)" padding-left=8 padding-right=8 gap=8 justify-content="space-between" pointer-events="none"
-          row padding=10 border-radius=12 background-color="#1b1035e6" border="2px solid #3a2b5c"
+        row testId="hud-top" position="absolute" top=0 left=0 right=0 padding-top="calc(var(--exact-safe-area-inset-top) + 8px)" padding-left=8 padding-right=8 gap=6 justify-content="space-between" align-items="stretch" pointer-events="none"
+          column padding=8 gap=4 min-width=84 border-radius=12 background-color="#1b1035e6" border="2px solid #3a2b5c"
             text `LV ${hud.level}` testId="hud-level" font-size=16 font-weight=700 color="#b28dff"
-          row padding=10 border-radius=12 background-color="#1b1035e6" border="2px solid #3a2b5c"
+            progress value=hud.xp max=hud.xp_next testId="hud-xp" aria-label=`Experience ${hud.xp} of ${hud.xp_next}` width="100%" height=6
+          column padding=8 gap=2 align-items="center" border-radius=12 background-color="#1b1035e6" border="2px solid #3a2b5c"
             text money(hud.cash) testId="hud-cash" aria-live="polite" font-size=16 font-weight=700 font-variant-numeric="tabular-nums" color="#7dff8a"
+            text `${hud.income < 0 ? "-" : "+"}${money(hud.income < 0 ? 0 - hud.income : hud.income)}/hr` testId="hud-income" font-size=12 font-variant-numeric="tabular-nums" color=(hud.income < 0 ? "#ff8a8a" : "#7dff8a")
+          column padding=8 gap=2 align-items="flex-end" min-width=84 border-radius=12 background-color="#1b1035e6" border="2px solid #3a2b5c"
+            text guests(hud.customers) testId="hud-customers" font-size=14 font-weight=700 font-variant-numeric="tabular-nums" color="#3de0ff"
+            text `${hud.satisfaction}% happy` testId="hud-satisfaction" font-size=12 font-variant-numeric="tabular-nums" color="#ffd23f"
         if hud.toast != ""
           row position="absolute" top="calc(var(--exact-safe-area-inset-top) + 64px)" left=0 right=0 justify-content="center" pointer-events="none"
             text hud.toast testId="toast" role="status" aria-live="polite" padding=10 border-radius=12 background-color="#1b1035f2" border="2px solid #ff5fa2" font-size=14
