@@ -41,6 +41,10 @@ test('the production profile signs for the store and lets EAS count the builds',
   expect(eas.cli.appVersionSource).toBe('remote');
 });
 
+test('the submit profile names the App Store Connect app, so a submit asks no questions', () => {
+  expect(eas.submit.production.ios.ascAppId).toMatch(/^\d+$/);
+});
+
 test('the build steps call scripts that exist', () => {
   for (const steps of ['exact-ios-store.yml', 'exact-ios-unsigned.yml']) {
     const scripts = [...text(`release/.eas/build/${steps}`).matchAll(/bash \.\.\/(\.ci\/[\w.-]+)/g)].map((match) => match[1]);
