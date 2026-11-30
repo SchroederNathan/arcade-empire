@@ -3,6 +3,7 @@
 //! The pure modules (`grid`, `plot`, `view`, …) hold the rules and know nothing of the engine's
 //! world. This file and `scene` connect them to it: input goes in, sprites and the HUD come out.
 pub mod atlas;
+pub mod catalog;
 pub mod gesture;
 pub mod grid;
 pub mod iso;
