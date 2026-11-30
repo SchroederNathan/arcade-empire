@@ -124,6 +124,7 @@ impl Table<'_> {
                     self.ui.say("Undone.", self.tick);
                 }
             }
+            HudMessage::Start { .. } | HudMessage::Load { .. } => {}
         }
     }
 

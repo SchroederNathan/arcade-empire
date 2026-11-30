@@ -49,23 +49,45 @@ impl Tool {
 #[derive(Clone, Debug, PartialEq)]
 pub enum HudMessage {
     Inspect,
-    Place { item: String },
-    Floor { style: String },
+    Place {
+        item: String,
+    },
+    Floor {
+        style: String,
+    },
     Erase,
     Land,
     Wall,
     Door,
-    WallStyle { style: String },
+    WallStyle {
+        style: String,
+    },
     Rotate,
     MoveSelected,
     SellSelected,
     Deselect,
     Undo,
+    /// The host has no save. `now_ms` is its clock in milliseconds since 1970.
+    Start {
+        now_ms: f64,
+    },
+    /// The host's save text and its clock.
+    Load {
+        now_ms: f64,
+        text: String,
+    },
 }
 
 impl HudMessage {
     /// Parses `tool place cabinet_retro`, `rotate`, `undo` and the other HUD messages.
     pub fn parse(text: &str) -> Option<Self> {
+        if let Some(rest) = text.strip_prefix("load ") {
+            let (now, save) = rest.split_once(' ')?;
+            return Some(Self::Load {
+                now_ms: now.parse().ok()?,
+                text: save.to_owned(),
+            });
+        }
         let words: Vec<&str> = text.split_whitespace().collect();
         Some(match words.as_slice() {
             ["tool", "inspect"] => Self::Inspect,
@@ -87,6 +109,9 @@ impl HudMessage {
             ["sell"] => Self::SellSelected,
             ["deselect"] => Self::Deselect,
             ["undo"] => Self::Undo,
+            ["start", now] => Self::Start {
+                now_ms: now.parse().ok()?,
+            },
             _ => return None,
         })
     }
