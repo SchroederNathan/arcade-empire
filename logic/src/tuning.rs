@@ -35,4 +35,10 @@ pub struct Tuning {
     /// Each level needs `level ^ xp_growth` times the base.
     pub xp_growth: f32,
     pub max_level: u32,
+    /// The longest absence that earns money.
+    pub offline_cap_hours: f32,
+    /// The share of the income rate that an absence earns.
+    pub offline_rate: f32,
+    /// Seconds between saves while the arcade changes.
+    pub autosave_seconds: u32,
 }

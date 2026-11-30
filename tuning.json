@@ -16,5 +16,8 @@
  "max_queue": 2,
  "xp_base": 30,
  "xp_growth": 1.55,
- "max_level": 30
+ "max_level": 30,
+ "offline_cap_hours": 8,
+ "offline_rate": 0.5,
+ "autosave_seconds": 10
 }
