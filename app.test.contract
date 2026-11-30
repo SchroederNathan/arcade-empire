@@ -49,10 +49,12 @@ test "The shop shows one category at a time and locks items above the player's l
   tap "nav-shop"
   expect tree missing "shop"
 
-test "Undo is disabled until a construction change, and takes the change back"
+test "Undo appears after a construction change and takes the change back"
   clock +500
-  expect disabled "nav-undo"
+  tap "nav-manage"
+  expect disabled "manage-undo"
   tap "nav-build"
+  expect tree missing "build-undo"
   expect text "build-land" == "Land $60"
   expect disabled "shop-wood_warm"
   tap "shop-checker_purple"
@@ -66,12 +68,57 @@ test "Undo is disabled until a construction change, and takes the change back"
   tap "world"
   clock +200
   expect text "hud-cash" == "$940"
-  expect enabled "nav-undo"
-  tap "nav-undo"
+  tap "tool-undo"
   clock +200
   expect text "hud-cash" == "$1,000"
   expect text "toast" == "Undone."
-  expect disabled "nav-undo"
+  expect tree missing "tool-undo"
+
+test "The selected machine's price moves in steps and stops at double"
+  clock +500
+  tap "nav-shop"
+  tap "shop-cabinet_retro"
+  clock +100
+  tap "world"
+  clock +100
+  tap "tool-done"
+  clock +100
+  tap "world"
+  clock +200
+  expect text "selected-price" == "$2 a play"
+  expect tree missing "selected-repair"
+  tap "price-up"
+  clock +100
+  expect text "selected-price" == "$3 a play"
+  tap "price-up"
+  clock +100
+  expect text "selected-price" == "$4 a play"
+  tap "price-up"
+  clock +100
+  expect text "selected-price" == "$4 a play"
+  expect text "toast" == "The price cannot go further."
+  tap "price-down"
+  clock +100
+  expect text "selected-price" == "$3 a play"
+
+test "Staff and upgrades are locked at level 1 and the Manage panel shows the totals"
+  clock +500
+  tap "nav-staff"
+  expect text "staff-wages" == "Wages $0 a minute"
+  expect text "perk-level-technician" == "Technician · 0/5"
+  expect disabled "hire-technician"
+  expect tree missing "dismiss-technician"
+  expect tree missing "perk-posters"
+  tap "nav-upgrades"
+  expect tree has "perk-posters"
+  expect tree missing "perk-technician"
+  expect disabled "hire-posters"
+  tap "nav-manage"
+  expect text "manage-totals" == "0 items · 0 guests served"
+  expect text "manage-costs" == "Upkeep $0 and wages $0 a minute"
+  expect disabled "manage-repair-all"
+  tap "nav-manage"
+  expect tree missing "manage"
 
 test "Customers come to a placed machine and the takings show on the HUD"
   clock +500
