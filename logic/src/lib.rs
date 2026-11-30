@@ -11,8 +11,10 @@ pub mod gesture;
 pub mod grid;
 pub mod hud;
 pub mod iso;
+pub mod manage;
 pub mod objects;
 pub mod path;
+pub mod perks;
 pub mod play;
 pub mod plot;
 pub mod save;
@@ -26,6 +28,7 @@ pub use arcade::Arcade;
 use catalog::Catalog;
 use exact_game::*;
 use gesture::{Contact, Gesture, Lift, Tracking};
+use perks::Perks;
 use play::DragPhase;
 use sim::{Clock, Event};
 use tuning::Tuning;
@@ -82,6 +85,7 @@ impl Game for ArcadeEmpire {
         asset::Table::of::<atlas::Atlas>(atlas::TABLE),
         asset::Table::of::<Catalog>(catalog::TABLE),
         asset::Table::of::<Tuning>(tuning::TABLE),
+        asset::Table::of::<Perks>(perks::TABLE),
     ];
     type Args = Options;
 
@@ -223,9 +227,10 @@ fn read_pointers(w: &mut World, input: &Input) -> Vec<Gesture> {
 
 /// Asks the host for its save and clock, loads the save it sends, and sends saves back.
 fn keep(w: &mut World, input: &Input) {
-    let (Ok(catalog), Ok(tuning)) = (
+    let (Ok(catalog), Ok(tuning), Ok(perks)) = (
         w.table::<Catalog>(catalog::TABLE),
         w.table::<Tuning>(tuning::TABLE),
+        w.table::<Perks>(perks::TABLE),
     ) else {
         return;
     };
@@ -250,8 +255,9 @@ fn keep(w: &mut World, input: &Input) {
             continue;
         };
         let restored = save::decode(&text).and_then(|saved| {
-            let away = save::away(&saved, now_ms, tuning);
-            save::restore(&saved, catalog).map(|arcade| (arcade, away))
+            let back = save::restore(&saved, catalog, perks)?;
+            let away = save::away(&saved, now_ms, tuning, perks, &back.perks);
+            Ok((back, away))
         });
         match restored {
             Ok((mut back, away)) => {
@@ -301,9 +307,10 @@ fn keep(w: &mut World, input: &Input) {
 
 /// Applies the HUD's messages, the shortcut keys and the pointer gestures to the arcade.
 fn play(w: &mut World, input: &Input, gestures: &[Gesture]) {
-    let (Ok(catalog), Ok(tuning)) = (
+    let (Ok(catalog), Ok(tuning), Ok(perks)) = (
         w.table::<Catalog>(catalog::TABLE),
         w.table::<Tuning>(tuning::TABLE),
+        w.table::<Perks>(perks::TABLE),
     ) else {
         return;
     };
@@ -319,6 +326,7 @@ fn play(w: &mut World, input: &Input, gestures: &[Gesture]) {
         ui: &mut player.ui,
         catalog,
         tuning,
+        perks,
         tick: w.tick(),
     };
     for text in input.messages() {
@@ -356,9 +364,10 @@ fn play(w: &mut World, input: &Input, gestures: &[Gesture]) {
 
 /// Runs the arcade for one tick and tells the player what happened.
 fn simulate(w: &mut World) {
-    let (Ok(catalog), Ok(tuning)) = (
+    let (Ok(catalog), Ok(tuning), Ok(perks)) = (
         w.table::<Catalog>(catalog::TABLE),
         w.table::<Tuning>(tuning::TABLE),
+        w.table::<Perks>(perks::TABLE),
     ) else {
         return;
     };
@@ -368,9 +377,9 @@ fn simulate(w: &mut World) {
     };
     let mut arcade = w.resource_mut::<Arcade>();
     let mut dice = || w.rand(0.0f32..1.0);
-    let events = arcade.step(catalog, tuning, clock, &mut dice);
-    let open =
-        !arcade.crowd.customers.is_empty() || arcade.arrivals_per_minute(catalog, tuning) > 0.0;
+    let events = arcade.step(catalog, tuning, perks, clock, &mut dice);
+    let open = !arcade.crowd.customers.is_empty()
+        || arcade.arrivals_per_minute(catalog, tuning, perks) > 0.0;
     drop(arcade);
     if open {
         w.busy("the arcade is open: customers come and go");
@@ -386,9 +395,10 @@ fn simulate(w: &mut World) {
 }
 
 fn publish(w: &World) {
-    let (Ok(catalog), Ok(tuning)) = (
+    let (Ok(catalog), Ok(tuning), Ok(perks)) = (
         w.table::<Catalog>(catalog::TABLE),
         w.table::<Tuning>(tuning::TABLE),
+        w.table::<Perks>(perks::TABLE),
     ) else {
         return;
     };
@@ -397,6 +407,7 @@ fn publish(w: &World) {
         &w.resource::<Player>().ui,
         catalog,
         tuning,
+        perks,
         w.tick(),
         ArcadeEmpire::HZ,
     );

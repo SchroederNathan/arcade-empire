@@ -3,6 +3,8 @@ use crate::arcade::Arcade;
 use crate::build::{Command, Refusal};
 use crate::catalog::Catalog;
 use crate::grid::{Edge, Rotation, Side, Tile};
+use crate::manage::Order;
+use crate::perks::Perks;
 use crate::plot::Wall;
 use crate::tuning::Tuning;
 use crate::ui::{HudMessage, Tool, Ui};
@@ -13,6 +15,7 @@ pub struct Table<'a> {
     pub ui: &'a mut Ui,
     pub catalog: &'a Catalog,
     pub tuning: &'a Tuning,
+    pub perks: &'a Perks,
     pub tick: u64,
 }
 
@@ -61,6 +64,15 @@ impl Table<'_> {
         result
     }
 
+    /// Carries out a management order and tells the player when the arcade refuses it.
+    fn manage(&mut self, order: Order) -> bool {
+        let result = self.arcade.manage(self.catalog, self.perks, order);
+        if let Err(refusal) = &result {
+            self.ui.say(refusal.message(), self.tick);
+        }
+        result.is_ok()
+    }
+
     fn pick(&mut self, tool: Tool) {
         self.ui.tool = tool;
         self.ui.selected = 0;
@@ -68,7 +80,7 @@ impl Table<'_> {
     }
 
     pub fn message(&mut self, message: HudMessage) {
-        match message {
+        match message.clone() {
             HudMessage::Inspect => self.pick(Tool::Inspect),
             HudMessage::Place { item } => match self.catalog.item(&item) {
                 None => self.ui.say(Refusal::UnknownItem.message(), self.tick),
@@ -123,6 +135,28 @@ impl Table<'_> {
                 if self.order(Command::Undo).is_ok() {
                     self.ui.say("Undone.", self.tick);
                 }
+            }
+            HudMessage::Repair => {
+                let id = self.ui.selected;
+                if self.manage(Order::Repair { id }) {
+                    self.ui.say("Repaired.", self.tick);
+                }
+            }
+            HudMessage::RepairAll => {
+                if self.manage(Order::RepairAll) {
+                    self.ui.say("Everything is repaired.", self.tick);
+                }
+            }
+            HudMessage::PriceUp | HudMessage::PriceDown => {
+                let id = self.ui.selected;
+                let up = message == HudMessage::PriceUp;
+                self.manage(Order::StepPrice { id, up });
+            }
+            HudMessage::Hire { perk } => {
+                self.manage(Order::Hire { perk });
+            }
+            HudMessage::Dismiss { perk } => {
+                self.manage(Order::Dismiss { perk });
             }
             HudMessage::Start { .. } | HudMessage::Load { .. } => {}
         }

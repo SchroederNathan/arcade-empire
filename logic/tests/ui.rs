@@ -30,6 +30,22 @@ fn hud_messages_parse_to_typed_messages() {
     assert_eq!(HudMessage::parse("sell"), Some(HudMessage::SellSelected));
     assert_eq!(HudMessage::parse("deselect"), Some(HudMessage::Deselect));
     assert_eq!(HudMessage::parse("undo"), Some(HudMessage::Undo));
+    assert_eq!(HudMessage::parse("repair"), Some(HudMessage::Repair));
+    assert_eq!(HudMessage::parse("repair all"), Some(HudMessage::RepairAll));
+    assert_eq!(HudMessage::parse("price up"), Some(HudMessage::PriceUp));
+    assert_eq!(HudMessage::parse("price down"), Some(HudMessage::PriceDown));
+    assert_eq!(
+        HudMessage::parse("hire technician"),
+        Some(HudMessage::Hire {
+            perk: "technician".into()
+        })
+    );
+    assert_eq!(
+        HudMessage::parse("dismiss host"),
+        Some(HudMessage::Dismiss {
+            perk: "host".into()
+        })
+    );
 }
 
 #[test]

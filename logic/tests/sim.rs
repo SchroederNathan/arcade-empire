@@ -4,6 +4,8 @@ use arcade_empire_logic::build::Command;
 use arcade_empire_logic::catalog::Catalog;
 use arcade_empire_logic::crowd::{Activity, Customer};
 use arcade_empire_logic::grid::{Edge, Rotation, Tile};
+use arcade_empire_logic::manage::Order;
+use arcade_empire_logic::perks::Perks;
 use arcade_empire_logic::sim::{Clock, Dice, Event};
 use arcade_empire_logic::tuning::Tuning;
 use arcade_empire_logic::Arcade;
@@ -26,6 +28,7 @@ struct Run {
     arcade: Arcade,
     catalog: Catalog,
     tuning: Tuning,
+    perks: Perks,
     tick: u64,
     dice: TestDice,
     events: Vec<Event>,
@@ -42,6 +45,7 @@ impl Run {
             arcade: Arcade::starter(&tuning),
             catalog: common::catalog(),
             tuning,
+            perks: common::perks(),
             tick: 0,
             dice: TestDice(seed),
             events: Vec::new(),
@@ -54,9 +58,13 @@ impl Run {
             tick: self.tick,
             hz: HZ,
         };
-        let events = self
-            .arcade
-            .step(&self.catalog, &self.tuning, clock, &mut self.dice);
+        let events = self.arcade.step(
+            &self.catalog,
+            &self.tuning,
+            &self.perks,
+            clock,
+            &mut self.dice,
+        );
         self.events.extend(events);
     }
 
@@ -87,6 +95,24 @@ impl Run {
             rotation: Rotation::new(turns),
         });
         self.arcade.objects.iter().last().unwrap().id
+    }
+
+    fn order(&mut self, order: Order) {
+        self.arcade
+            .manage(&self.catalog, &self.perks, order)
+            .unwrap();
+    }
+
+    fn hire(&mut self, perk: &str, levels: u32) {
+        let (cash, level) = (self.arcade.cash, self.arcade.level);
+        self.arcade.level = 30;
+        self.arcade.cash = 10_000_000;
+        for _ in 0..levels {
+            self.order(Order::Hire { perk: perk.into() });
+        }
+        self.arcade.cash = cash;
+        self.arcade.level = level;
+        self.arcade.minute_expense = 0;
     }
 
     fn uses(&self, id: u32) -> u32 {
@@ -350,7 +376,8 @@ fn a_machine_wears_out_breaks_and_then_earns_nothing() {
     }));
     assert!(run.arcade.crowd.customers.is_empty());
     assert_eq!(
-        run.arcade.arrivals_per_minute(&run.catalog, &run.tuning),
+        run.arcade
+            .arrivals_per_minute(&run.catalog, &run.tuning, &run.perks),
         0.0
     );
 }
@@ -511,4 +538,146 @@ fn a_player_grows_an_empty_arcade_with_the_money_it_earns() {
         "nobody reached the machine in the new wing"
     );
     assert!(run.arcade.crowd.satisfaction > 50.0);
+}
+
+#[test]
+fn a_higher_price_earns_more_for_each_play_and_a_lower_price_earns_less() {
+    let takings = |up: Option<bool>| {
+        let mut run = Run::new();
+        run.tuning.arrivals_per_appeal = 0.0;
+        run.arcade.level = 3;
+        let cabinet = run.place("cabinet_fighter", 10, 10, 0);
+        if let Some(up) = up {
+            run.order(Order::StepPrice { id: cabinet, up });
+            run.order(Order::StepPrice { id: cabinet, up });
+        }
+        run.guest(|customer| customer.budget = 12);
+        run.seconds(13);
+        let placed = run.arcade.objects.get(cabinet).unwrap();
+        (placed.uses, placed.earned)
+    };
+    assert_eq!(takings(None), (1, 6));
+    assert_eq!(takings(Some(true)), (1, 12));
+    assert_eq!(takings(Some(false)), (1, 3));
+}
+
+#[test]
+fn an_overpriced_machine_loses_the_customer_to_a_fair_one() {
+    let mut run = Run::new();
+    run.tuning.arrivals_per_appeal = 0.0;
+    let dear = run.place("cabinet_retro", 11, 11, 0);
+    let fair = run.place("cabinet_retro", 13, 11, 0);
+    run.order(Order::StepPrice { id: dear, up: true });
+    run.order(Order::StepPrice { id: dear, up: true });
+    run.guest(|customer| customer.x = 12.5);
+    run.seconds(8);
+    assert_eq!((run.uses(dear), run.uses(fair)), (0, 1));
+}
+
+#[test]
+fn a_technician_keeps_a_worn_machine_working() {
+    let wear_after = |technicians: u32| {
+        let mut run = Run::new();
+        run.hire("technician", technicians);
+        let cabinet = run.place("cabinet_retro", 10, 10, 0);
+        run.arcade.objects.get_mut(cabinet).unwrap().condition = 0.5;
+        run.seconds(120);
+        run.arcade.objects.get(cabinet).unwrap().condition
+    };
+    assert!(wear_after(0) < 0.5);
+    assert!(wear_after(2) > 0.9, "condition {}", wear_after(2));
+}
+
+#[test]
+fn posters_bring_more_guests_and_wages_are_paid_each_minute() {
+    let mut plain = Run::new();
+    plain.place("cabinet_retro", 10, 10, 0);
+    let mut busy = Run::new();
+    busy.hire("posters", 5);
+    busy.place("cabinet_retro", 10, 10, 0);
+    let rate = |run: &Run| {
+        run.arcade
+            .arrivals_per_minute(&run.catalog, &run.tuning, &run.perks)
+    };
+    assert!((rate(&busy) / rate(&plain) - 1.5).abs() < 1e-4);
+
+    let mut staffed = Run::new();
+    staffed.tuning.arrivals_per_appeal = 0.0;
+    staffed.hire("technician", 2);
+    staffed.hire("host", 1);
+    let cash = staffed.arcade.cash;
+    staffed.seconds(60);
+    assert_eq!(staffed.arcade.cash, cash - 17);
+}
+
+#[test]
+fn upgrades_change_takings_wear_budgets_and_service_time() {
+    let mut run = Run::new();
+    run.tuning.arrivals_per_appeal = 0.0;
+    run.hire("tokens", 5);
+    run.hire("parts", 5);
+    run.hire("cashier", 2);
+    run.arcade.level = 3;
+    let cabinet = run.place("cabinet_fighter", 10, 10, 0);
+    let soda = run.place("vending_soda", 13, 10, 0);
+    run.guest(|customer| customer.budget = 100);
+    run.seconds(13);
+    let placed = run.arcade.objects.get(cabinet).unwrap();
+    assert_eq!((placed.uses, placed.earned), (1, 8), "6 x 1.4 rounds to 8");
+    assert!((placed.condition - (1.0 - 0.012 * 0.4)).abs() < 1e-5);
+
+    let thirsty = run.guest(|customer| {
+        customer.fun = 100.0;
+        customer.hunger = 60.0;
+    });
+    let mut served_in = 0;
+    run.watch(12, |run| {
+        let drinking = run
+            .arcade
+            .crowd
+            .get(thirsty)
+            .is_some_and(|c| matches!(c.activity, Activity::Using { .. }) && c.path.is_empty());
+        served_in += u32::from(drinking);
+    });
+    assert_eq!(run.uses(soda), 1);
+    let expected = (4.0 * (1.0 - 0.24) * HZ as f32).round() as u32;
+    assert!(
+        served_in.abs_diff(expected) <= 1,
+        "{served_in} ticks, expected {expected}"
+    );
+
+    let mut rich = Run::new();
+    rich.hire("loyalty", 4);
+    rich.place("cabinet_retro", 10, 10, 0);
+    let mut poor = Run::new();
+    poor.place("cabinet_retro", 10, 10, 0);
+    rich.seconds(20);
+    poor.seconds(20);
+    let budget = |run: &Run| {
+        run.arcade
+            .crowd
+            .customers
+            .first()
+            .map(|c| c.budget)
+            .unwrap()
+    };
+    let (rich, poor) = (budget(&rich) as f32, budget(&poor) as f32);
+    assert!(
+        rich >= (poor * 1.6).floor() && rich <= ((poor + 1.0) * 1.6).ceil(),
+        "a guest with ${poor} brings ${rich} with four levels of loyalty cards"
+    );
+}
+
+#[test]
+fn a_host_makes_each_play_end_happier() {
+    let mood_after = |hosts: u32| {
+        let mut run = Run::new();
+        run.tuning.arrivals_per_appeal = 0.0;
+        run.hire("host", hosts);
+        run.place("cabinet_retro", 10, 10, 0);
+        let id = run.guest(|_| {});
+        run.seconds(13);
+        run.arcade.crowd.get(id).unwrap().mood
+    };
+    assert_eq!(mood_after(3) - mood_after(0), 6.0);
 }

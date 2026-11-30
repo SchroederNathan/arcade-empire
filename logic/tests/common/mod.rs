@@ -1,6 +1,7 @@
 #![allow(dead_code)]
 use arcade_empire_logic::atlas::Atlas;
 use arcade_empire_logic::catalog::Catalog;
+use arcade_empire_logic::perks::Perks;
 use arcade_empire_logic::scene::Layout;
 use arcade_empire_logic::tuning::Tuning;
 use arcade_empire_logic::{ArcadeEmpire, Options};
@@ -11,6 +12,7 @@ pub const PHONE: Vec2 = Vec2::new(390.0, 844.0);
 const ATLAS: &str = include_str!("../../../atlas.json");
 const ITEMS: &str = include_str!("../../../items.json");
 const TUNING: &str = include_str!("../../../tuning.json");
+const PERKS: &str = include_str!("../../../perks.json");
 
 pub fn atlas() -> Atlas {
     exact_game::json::from_str(ATLAS).unwrap()
@@ -18,6 +20,10 @@ pub fn atlas() -> Atlas {
 
 pub fn catalog() -> Catalog {
     exact_game::json::from_str(ITEMS).unwrap()
+}
+
+pub fn perks() -> Perks {
+    exact_game::json::from_str(PERKS).unwrap()
 }
 
 pub fn tuning() -> Tuning {
@@ -37,6 +43,7 @@ pub fn start_at(viewport: Vec2) -> Sim<ArcadeEmpire> {
         ("atlas.json".to_owned(), ATLAS.to_owned()),
         ("items.json".to_owned(), ITEMS.to_owned()),
         ("tuning.json".to_owned(), TUNING.to_owned()),
+        ("perks.json".to_owned(), PERKS.to_owned()),
     ]);
     let tables = exact_game::json::to_string(&tables).unwrap().into_bytes();
     let mut game = Sim::with_assets(Options::default(), |name: &str| {

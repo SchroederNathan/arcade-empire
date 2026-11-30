@@ -1,6 +1,7 @@
 //! The record that the world publishes to the Contract HUD.
 use crate::arcade::Arcade;
 use crate::catalog::Catalog;
+use crate::perks::{level_of, wages, Perks};
 use crate::tuning::Tuning;
 use crate::ui::{Tool, Ui, TOAST_SECONDS};
 use exact_game::Data;
@@ -30,6 +31,30 @@ pub struct Selected {
     pub uses: u32,
     pub earned: i64,
     pub sell_price: i64,
+    /// What one use costs a customer now.
+    pub price: i64,
+    pub price_step: i32,
+    /// What a full repair costs now. It is 0 when the item is as new.
+    pub repair_cost: i64,
+    pub broken: bool,
+}
+
+/// One staff role or upgrade.
+#[derive(Clone, Debug, Default, PartialEq, Data)]
+pub struct PerkRow {
+    pub id: String,
+    pub name: String,
+    /// `staff` or `upgrade`.
+    pub kind: String,
+    pub description: String,
+    pub level: u32,
+    pub max_level: u32,
+    /// The price of the next level, or 0 at the top level.
+    pub price: i64,
+    pub wage: u32,
+    pub unlock_level: u32,
+    pub locked: bool,
+    pub affordable: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Data)]
@@ -49,6 +74,13 @@ pub struct Hud {
     pub toast: String,
     pub selected: Selected,
     pub shop: Vec<ShopRow>,
+    pub perks: Vec<PerkRow>,
+    /// Numbers for the Manage panel.
+    pub items: u32,
+    pub served: u32,
+    pub upkeep: i64,
+    pub wages: i64,
+    pub repair_all: i64,
 }
 
 pub fn snapshot(
@@ -56,6 +88,7 @@ pub fn snapshot(
     ui: &Ui,
     catalog: &Catalog,
     tuning: &Tuning,
+    perks: &Perks,
     tick: u64,
     hz: u32,
 ) -> Hud {
@@ -117,6 +150,10 @@ pub fn snapshot(
             uses: placed.uses,
             earned: placed.earned,
             sell_price: (def.price as f32 * tuning.sell_refund).floor() as i64,
+            price: arcade.price_of(catalog, perks, placed.id),
+            price_step: placed.price_step,
+            repair_cost: arcade.repair_cost(catalog, placed.id),
+            broken: placed.condition <= 0.0,
         })
         .unwrap_or_default();
     let toast_shown = !ui.toast.is_empty() && tick < ui.toast_tick + TOAST_SECONDS * u64::from(hz);
@@ -138,5 +175,39 @@ pub fn snapshot(
         },
         selected,
         shop,
+        perks: perks
+            .perks
+            .iter()
+            .map(|perk| {
+                let price = arcade.perk_price(perks, &perk.id).unwrap_or(0);
+                PerkRow {
+                    id: perk.id.clone(),
+                    name: perk.name.clone(),
+                    kind: perk.kind.clone(),
+                    description: perk.description.clone(),
+                    level: level_of(&arcade.perks, &perk.id),
+                    max_level: perk.max_level,
+                    price,
+                    wage: perk.wage_per_minute,
+                    unlock_level: perk.unlock_level,
+                    locked: perk.unlock_level > arcade.level,
+                    affordable: price <= arcade.cash,
+                }
+            })
+            .collect(),
+        items: arcade.objects.len() as u32,
+        served: arcade.crowd.served,
+        upkeep: arcade
+            .objects
+            .iter()
+            .filter_map(|placed| catalog.item(&placed.item))
+            .map(|def| i64::from(def.upkeep_per_minute))
+            .sum(),
+        wages: wages(perks, &arcade.perks),
+        repair_all: arcade
+            .objects
+            .iter()
+            .map(|placed| arcade.repair_cost(catalog, placed.id))
+            .sum(),
     }
 }

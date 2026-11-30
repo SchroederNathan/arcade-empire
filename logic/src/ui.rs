@@ -67,6 +67,16 @@ pub enum HudMessage {
     SellSelected,
     Deselect,
     Undo,
+    Repair,
+    RepairAll,
+    PriceUp,
+    PriceDown,
+    Hire {
+        perk: String,
+    },
+    Dismiss {
+        perk: String,
+    },
     /// The host has no save. `now_ms` is its clock in milliseconds since 1970.
     Start {
         now_ms: f64,
@@ -109,6 +119,16 @@ impl HudMessage {
             ["sell"] => Self::SellSelected,
             ["deselect"] => Self::Deselect,
             ["undo"] => Self::Undo,
+            ["repair"] => Self::Repair,
+            ["repair", "all"] => Self::RepairAll,
+            ["price", "up"] => Self::PriceUp,
+            ["price", "down"] => Self::PriceDown,
+            ["hire", perk] => Self::Hire {
+                perk: (*perk).to_owned(),
+            },
+            ["dismiss", perk] => Self::Dismiss {
+                perk: (*perk).to_owned(),
+            },
             ["start", now] => Self::Start {
                 now_ms: now.parse().ok()?,
             },
