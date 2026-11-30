@@ -72,6 +72,11 @@ pub enum Refusal {
     LastEntrance,
     NothingToChange,
     NothingToUndo,
+    NothingToRepair,
+    UnknownPerk,
+    MaxLevel,
+    NoneHired,
+    PriceLimit,
 }
 
 impl Refusal {
@@ -97,6 +102,11 @@ impl Refusal {
             Self::LastEntrance => "The arcade needs an entrance.".into(),
             Self::NothingToChange => "Nothing to change here.".into(),
             Self::NothingToUndo => "Nothing to undo.".into(),
+            Self::NothingToRepair => "Nothing needs a repair.".into(),
+            Self::UnknownPerk => "That is not on the list.".into(),
+            Self::MaxLevel => "That is at its top level.".into(),
+            Self::NoneHired => "Nobody to dismiss.".into(),
+            Self::PriceLimit => "The price cannot go further.".into(),
         }
     }
 }

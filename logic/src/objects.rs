@@ -14,6 +14,43 @@ pub struct Placed {
     pub condition: f32,
     pub uses: u32,
     pub earned: i64,
+    /// The player's price for the item: -2, -1, 0, 1 or 2 steps from the list price.
+    pub price_step: i32,
+}
+
+/// The price steps a player can set, cheapest first, as (step, share of the list price,
+/// share of the usual desire, mood added to each play).
+pub const PRICE_STEPS: [(i32, f32, f32, f32); 5] = [
+    (-2, 0.5, 1.3, 2.0),
+    (-1, 0.75, 1.15, 1.0),
+    (0, 1.0, 1.0, 0.0),
+    (1, 1.5, 0.75, -3.0),
+    (2, 2.0, 0.5, -6.0),
+];
+
+impl Placed {
+    fn pricing(&self) -> (i32, f32, f32, f32) {
+        PRICE_STEPS
+            .iter()
+            .copied()
+            .find(|step| step.0 == self.price_step)
+            .unwrap_or(PRICE_STEPS[2])
+    }
+
+    /// The share of the list price that the player charges.
+    pub fn price_factor(&self) -> f32 {
+        self.pricing().1
+    }
+
+    /// How the price changes how much customers want the item.
+    pub fn price_desire(&self) -> f32 {
+        self.pricing().2
+    }
+
+    /// The mood that the price adds to each play.
+    pub fn price_mood(&self) -> f32 {
+        self.pricing().3
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Data)]
@@ -54,6 +91,7 @@ impl Objects {
             condition: 1.0,
             uses: 0,
             earned: 0,
+            price_step: 0,
         });
         self.last_id
     }
@@ -101,6 +139,7 @@ impl Objects {
                 placed.condition = now.condition;
                 placed.uses = now.uses;
                 placed.earned = now.earned;
+                placed.price_step = now.price_step;
             }
         }
         self.list = list;

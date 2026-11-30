@@ -3,6 +3,7 @@ use crate::build::UndoEntry;
 use crate::crowd::Crowd;
 use crate::grid::{Edge, Side, Tile};
 use crate::objects::Objects;
+use crate::perks::Owned;
 use crate::plot::Plot;
 use crate::tuning::Tuning;
 use exact_game::Resource;
@@ -12,6 +13,8 @@ pub struct Arcade {
     pub plot: Plot,
     pub objects: Objects,
     pub crowd: Crowd,
+    /// The staff and upgrades that the player owns.
+    pub perks: Vec<Owned>,
     pub cash: i64,
     pub level: u32,
     /// Experience toward the next level.
