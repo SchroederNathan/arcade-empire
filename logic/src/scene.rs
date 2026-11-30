@@ -1,9 +1,12 @@
 //! Draws the simulation: one sprite entity for each thing the player sees.
 use crate::atlas::{self, Atlas};
-use crate::grid::{Side, Tile};
+use crate::catalog::{self, Catalog, ItemDef};
+use crate::grid::{Rotation, Side, Tile};
 use crate::iso;
+use crate::play;
 use crate::plot::Plot;
-use crate::{Arcade, Lens};
+use crate::ui::Tool;
+use crate::{Arcade, Lens, Player};
 use exact_game::asset::AlphaMode;
 use exact_game::*;
 
@@ -12,8 +15,13 @@ pub const CAMERA_Z: f32 = 1000.0;
 pub const DEFAULT_VIEW_HEIGHT: f32 = 844.0;
 
 const GROUND_Z: f32 = -10.0;
+const MARK_Z: f32 = -9.0;
 const BACK_WALL_BIAS: f32 = 0.1;
+const OBJECT_BIAS: f32 = 0.5;
+const GHOST_BIAS: f32 = 0.55;
 const CURB_BIAS: f32 = 0.9;
+/// A floor drag marks at most this many tiles.
+const MAX_MARKS: usize = 400;
 
 /// What a sprite of the plot shows. The scene replaces these sprites after a layout change.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Data)]
@@ -21,7 +29,12 @@ pub enum LayoutKind {
     #[default]
     Ground,
     Wall,
+    Object,
 }
+
+/// A sprite that shows the pointer's tool: a preview, a selection or a drag rectangle.
+#[derive(Default, Component)]
+pub struct Cursor;
 
 #[derive(Default, Component)]
 pub struct Layout {
@@ -29,10 +42,11 @@ pub struct Layout {
     pub tile: Tile,
 }
 
-/// The layout revision that the plot sprites show.
+/// What the sprites show now. The scene rebuilds a group of sprites only when its key changes.
 #[derive(Default, Resource)]
 pub struct Shown {
     pub revision: u32,
+    pub cursor: String,
 }
 
 /// Makes the sprites and the camera match the simulation.
@@ -46,11 +60,24 @@ pub fn sync(w: &mut World) {
         for entity in stale {
             w.despawn(entity);
         }
-        let sprites = layout_sprites(w);
-        for sprite in sprites {
+        for sprite in layout_sprites(w) {
             w.spawn(sprite);
         }
+        for (name, sprite) in object_sprites(w) {
+            w.spawn_named(name, sprite);
+        }
         w.resource_mut::<Shown>().revision = revision;
+    }
+    let (key, cursor) = cursor_sprites(w);
+    if w.resource::<Shown>().cursor != key {
+        let stale: Vec<Entity> = w.query::<&Cursor>().iter().map(|(e, _)| e).collect();
+        for entity in stale {
+            w.despawn(entity);
+        }
+        for sprite in cursor {
+            w.spawn(sprite);
+        }
+        w.resource_mut::<Shown>().cursor = key;
     }
     aim_camera(w);
 }
@@ -132,4 +159,156 @@ fn layout_sprites(w: &World) -> Vec<(Transform, Sprite, Layout)> {
         push(&format!("walls/{style}/{part}"), tile, z, LayoutKind::Wall);
     }
     sprites
+}
+
+/// The sprite of an item whose rotated footprint has its north corner at `at`.
+fn item_sprite(
+    atlas: &Atlas,
+    def: &ItemDef,
+    at: Tile,
+    rotation: Rotation,
+    bias: f32,
+) -> Option<(Transform, Sprite)> {
+    let name = format!("{}/idle.{}.0", def.sprite, def.drawn_rotation(rotation));
+    let frame = atlas.find(&name)?;
+    let turned = def.footprint().rotated(rotation);
+    let south = iso::to_world((at.x + turned.width) as f32, (at.y + turned.depth) as f32);
+    let front = iso::depth(
+        (at.x + turned.width - 1) as f32,
+        (at.y + turned.depth - 1) as f32,
+    );
+    Some((
+        Transform::at(south.x, south.y, front + bias),
+        Sprite {
+            anchor: Vec2::new(
+                turned.width as f32 / (turned.width + turned.depth) as f32,
+                0.0,
+            ),
+            frame: frame.frame(),
+            alpha: AlphaMode::Mask,
+            ..Sprite::new(atlas::TEXTURE, [f32::from(frame.w), f32::from(frame.h)])
+        },
+    ))
+}
+
+fn object_sprites(w: &World) -> Vec<(String, (Transform, Sprite, Layout))> {
+    let arcade = w.resource::<Arcade>();
+    let (Ok(atlas), Ok(catalog)) = (
+        w.table::<Atlas>(atlas::TABLE),
+        w.table::<Catalog>(catalog::TABLE),
+    ) else {
+        return Vec::new();
+    };
+    arcade
+        .objects
+        .iter()
+        .filter_map(|placed| {
+            let def = catalog.item(&placed.item)?;
+            let (transform, sprite) =
+                item_sprite(atlas, def, placed.at, placed.rotation, OBJECT_BIAS)?;
+            let layout = Layout {
+                kind: LayoutKind::Object,
+                tile: placed.at,
+            };
+            Some((format!("object-{}", placed.id), (transform, sprite, layout)))
+        })
+        .collect()
+}
+
+/// The cursor sprites and a key that changes when they must be rebuilt.
+fn cursor_sprites(w: &World) -> (String, Vec<(Transform, Sprite, Cursor)>) {
+    let arcade = w.resource::<Arcade>();
+    let player = w.resource::<Player>();
+    let ui = &player.ui;
+    let (Ok(atlas), Ok(catalog)) = (
+        w.table::<Atlas>(atlas::TABLE),
+        w.table::<Catalog>(catalog::TABLE),
+    ) else {
+        return (String::new(), Vec::new());
+    };
+    let mut marks: Vec<(&str, Tile)> = Vec::new();
+    let mut sprites = Vec::new();
+    let ghost = play::ghost(&arcade, ui, catalog);
+    if let Some(ghost) = &ghost {
+        if let Some(def) = catalog.item(&ghost.item) {
+            let mark = if ghost.allowed {
+                "ui/tile_ok"
+            } else {
+                "ui/tile_bad"
+            };
+            marks.extend(def.tiles(ghost.at, ghost.rotation).map(|tile| (mark, tile)));
+            let spots = def.interaction_tiles(ghost.at, ghost.rotation);
+            marks.extend(spots.into_iter().map(|tile| ("ui/tile_use", tile)));
+            if let Some((transform, mut sprite)) =
+                item_sprite(atlas, def, ghost.at, ghost.rotation, GHOST_BIAS)
+            {
+                sprite.alpha = AlphaMode::Blend;
+                sprite.color = Color::hex(if ghost.allowed {
+                    "#ffffffc8"
+                } else {
+                    "#ff7a7ac8"
+                });
+                sprites.push((transform, sprite, Cursor));
+            }
+        }
+    }
+    match &ui.tool {
+        Tool::Inspect => {
+            let selected = arcade.objects.get(ui.selected);
+            if let Some((placed, def)) = selected.and_then(|p| Some((p, catalog.item(&p.item)?))) {
+                marks.extend(
+                    def.tiles(placed.at, placed.rotation)
+                        .map(|tile| ("ui/tile_select", tile)),
+                );
+                let spots = def.interaction_tiles(placed.at, placed.rotation);
+                marks.extend(spots.into_iter().map(|tile| ("ui/tile_use", tile)));
+            }
+        }
+        Tool::Floor { style } if ui.dragging => {
+            let quote = arcade.floor_quote(catalog, ui.drag_from, ui.drag_to, style);
+            let mark = match &quote {
+                Ok((_, price)) if *price <= arcade.cash => "ui/tile_ok",
+                _ => "ui/tile_bad",
+            };
+            marks.extend(
+                Tile::rectangle(ui.drag_from, ui.drag_to)
+                    .take(MAX_MARKS)
+                    .map(|tile| (mark, tile)),
+            );
+        }
+        Tool::Erase if ui.dragging => marks.extend(
+            Tile::rectangle(ui.drag_from, ui.drag_to)
+                .take(MAX_MARKS)
+                .map(|tile| ("ui/tile_bad", tile)),
+        ),
+        Tool::Land if ui.hovering => {
+            let buyable = arcade.plot.contains(ui.hover)
+                && !arcade.plot.is_owned(ui.hover)
+                && ui
+                    .hover
+                    .neighbours()
+                    .iter()
+                    .any(|tile| arcade.plot.is_owned(*tile));
+            marks.push((
+                if buyable {
+                    "ui/tile_buy"
+                } else {
+                    "ui/tile_bad"
+                },
+                ui.hover,
+            ));
+        }
+        Tool::Floor { .. } | Tool::Erase | Tool::Wall | Tool::Door if ui.hovering => {
+            marks.push(("ui/tile_select", ui.hover));
+        }
+        _ => {}
+    }
+    for (name, tile) in &marks {
+        if let Some((transform, mut sprite)) = tile_sprite(atlas, name, *tile, MARK_Z) {
+            sprite.alpha = AlphaMode::Blend;
+            sprites.push((transform, sprite, Cursor));
+        }
+    }
+    let key = format!("{} {ghost:?} {marks:?}", arcade.revision);
+    (key, sprites)
 }

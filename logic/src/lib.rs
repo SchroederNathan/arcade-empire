@@ -23,7 +23,9 @@ pub use arcade::Arcade;
 use catalog::Catalog;
 use exact_game::*;
 use gesture::{Contact, Gesture, Lift, Tracking};
+use play::DragPhase;
 use tuning::Tuning;
+use ui::{HudMessage, Ui};
 use view::View;
 
 #[derive(Default, Args)]
@@ -44,8 +46,16 @@ pub struct Lens {
     pub viewport: Vec2,
 }
 
+/// The player's tool and selection.
+#[derive(Default, Resource)]
+pub struct Player {
+    pub ui: Ui,
+}
+
 /// Wheel movement that doubles the zoom.
 const WHEEL_PER_DOUBLING: f32 = 400.0;
+/// Art pixels per second that the keyboard pans at zoom 1.
+const KEY_PAN_SPEED: f32 = 480.0;
 
 pub struct ArcadeEmpire;
 impl Game for ArcadeEmpire {
@@ -61,6 +71,10 @@ impl Game for ArcadeEmpire {
 
     fn actions() -> Actions {
         Actions::new()
+            .stick("pan", Stick::wasd().or_arrows())
+            .button("rotate", &["KeyR"])
+            .button("undo", &["KeyZ"])
+            .button("cancel", &["Escape"])
     }
 
     fn setup(w: &mut World, args: &Options) {
@@ -78,6 +92,7 @@ impl Game for ArcadeEmpire {
         let (a, b) = Arcade::START_ROOM;
         let centre = iso::to_world((a.x + b.x + 1) as f32 / 2.0, (a.y + b.y + 1) as f32 / 2.0);
         w.insert_resource(arcade);
+        w.insert_resource(Player::default());
         w.insert_resource(Lens {
             view: View { centre, zoom: 1.0 },
             ..Lens::default()
@@ -94,6 +109,7 @@ impl Game for ArcadeEmpire {
             ),
         );
         scene::sync(w);
+        publish(w);
     }
 
     fn paused(args: &Options) -> bool {
@@ -101,14 +117,16 @@ impl Game for ArcadeEmpire {
     }
 
     fn tick(w: &mut World, input: &Input, _: &Options) {
-        steer_camera(w, input);
+        let gestures = read_pointers(w, input);
+        play(w, input, &gestures);
         scene::sync(w);
+        publish(w);
     }
 }
 
-/// Reads the pointers and the wheel, moves the view, and returns the taps for the game.
-fn steer_camera(w: &mut World, input: &Input) -> Vec<Vec2> {
-    let viewport = input.viewport();
+/// Reads the pointers, the wheel and the pan keys. Moves the view, and returns the gestures
+/// for the tools.
+fn read_pointers(w: &mut World, input: &Input) -> Vec<Gesture> {
     let down: Vec<Contact> = input
         .pointers()
         .iter()
@@ -133,8 +151,10 @@ fn steer_camera(w: &mut World, input: &Input) -> Vec<Vec2> {
                 .any(|edge| edge.id == pointer.id && edge.phase == PointerPhase::Cancel),
         })
         .collect();
-    let mut taps = Vec::new();
+    let tool_drags = w.resource::<Player>().ui.tool.drags();
+    let dt = w.dt();
     let mut lens = w.resource_mut::<Lens>();
+    let viewport = input.viewport();
     if viewport.min_element() > 0.0 {
         if lens.viewport == Vec2::ZERO {
             lens.view.zoom = fitting_zoom(viewport);
@@ -142,10 +162,10 @@ fn steer_camera(w: &mut World, input: &Input) -> Vec<Vec2> {
         lens.viewport = viewport;
     }
     let viewport = lens.viewport;
-    for gesture in lens.tracking.step(&down, &lifts) {
-        match gesture {
-            Gesture::Tap { at } => taps.push(at),
-            Gesture::Drag { delta, .. } => lens.view.pan(delta),
+    let gestures = lens.tracking.step(&down, &lifts);
+    for gesture in &gestures {
+        match *gesture {
+            Gesture::Drag { delta, .. } if !tool_drags => lens.view.pan(delta),
             Gesture::Pinch {
                 centre,
                 scale,
@@ -154,7 +174,7 @@ fn steer_camera(w: &mut World, input: &Input) -> Vec<Vec2> {
                 lens.view.pan(delta);
                 lens.view.zoom_about(viewport, centre, scale);
             }
-            Gesture::DragStart { .. } | Gesture::DragEnd { .. } => {}
+            _ => {}
         }
     }
     let wheel = input.wheel().y;
@@ -163,12 +183,90 @@ fn steer_camera(w: &mut World, input: &Input) -> Vec<Vec2> {
         lens.view
             .zoom_about(viewport, at, math::exp2(-wheel / WHEEL_PER_DOUBLING));
     }
+    let keys = input.stick("pan");
+    if keys != Vec2::ZERO {
+        let zoom = lens.view.zoom;
+        lens.view.centre += Vec2::new(keys.x, keys.y) * KEY_PAN_SPEED * dt / zoom;
+    }
     let size = Arcade::PLOT_SIZE as f32;
     let (west, east) = (iso::to_world(0.0, size).x, iso::to_world(size, 0.0).x);
     let south = iso::to_world(size, size).y;
     lens.view
         .clamp_centre(Vec2::new(west, south), Vec2::new(east, 0.0));
-    taps
+    gestures
+}
+
+/// Applies the HUD's messages, the shortcut keys and the pointer gestures to the arcade.
+fn play(w: &mut World, input: &Input, gestures: &[Gesture]) {
+    let (Ok(catalog), Ok(tuning)) = (
+        w.table::<Catalog>(catalog::TABLE),
+        w.table::<Tuning>(tuning::TABLE),
+    ) else {
+        return;
+    };
+    let (view, viewport) = {
+        let lens = w.resource::<Lens>();
+        (lens.view, lens.viewport)
+    };
+    let floor = |screen: Vec2| iso::to_floor(view.to_world(viewport, screen));
+    let mut arcade = w.resource_mut::<Arcade>();
+    let mut player = w.resource_mut::<Player>();
+    let mut table = play::Table {
+        arcade: &mut arcade,
+        ui: &mut player.ui,
+        catalog,
+        tuning,
+        tick: w.tick(),
+    };
+    for text in input.messages() {
+        if let Some(message) = HudMessage::parse(text) {
+            table.message(message);
+        }
+    }
+    for (action, message) in [
+        ("rotate", HudMessage::Rotate),
+        ("undo", HudMessage::Undo),
+        ("cancel", HudMessage::Deselect),
+    ] {
+        if input.pressed(action) {
+            table.message(message);
+        }
+    }
+    if viewport == Vec2::ZERO {
+        return;
+    }
+    for gesture in gestures {
+        match *gesture {
+            Gesture::Tap { at } => table.tap(floor(at)),
+            Gesture::DragStart { from } => table.drag(DragPhase::Start, floor(from), floor(from)),
+            Gesture::Drag { from, to, .. } => table.drag(DragPhase::Move, floor(from), floor(to)),
+            Gesture::DragEnd { from, to } => table.drag(DragPhase::End, floor(from), floor(to)),
+            Gesture::Pinch { .. } => {}
+        }
+    }
+    let hovering_mouse = input.pointer().filter(|_| input.pointers().is_empty());
+    if let Some(pointer) = hovering_mouse {
+        table.ui.hover = play::tile_of(floor(pointer.position));
+        table.ui.hovering = true;
+    }
+}
+
+fn publish(w: &World) {
+    let (Ok(catalog), Ok(tuning)) = (
+        w.table::<Catalog>(catalog::TABLE),
+        w.table::<Tuning>(tuning::TABLE),
+    ) else {
+        return;
+    };
+    let hud = hud::snapshot(
+        &w.resource::<Arcade>(),
+        &w.resource::<Player>().ui,
+        catalog,
+        tuning,
+        w.tick(),
+        ArcadeEmpire::HZ,
+    );
+    w.publish_record(&hud);
 }
 
 /// The largest half step of zoom that shows the starting land on a screen of this size.
