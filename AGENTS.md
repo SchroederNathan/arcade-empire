@@ -73,3 +73,4 @@ Read `README.md` first. It lists the commands, the layout, and how to add an ite
 - Do not edit game files while `bun exact.mjs test web` or a native build runs. The run stops with `web build is stale`.
 - Boot an iOS simulator with `simslim-agent-boot <udid>`, and pass that UDID to `--sim`.
 - `EXACT2_COMMIT` pins Exact. Move it only with `bun run exact:pin`.
+- `release/` is the EAS project. Change the bundle id or the app name in both `app.json` and `release/app.json`. `bun run testflight` builds on EAS and submits to TestFlight.
