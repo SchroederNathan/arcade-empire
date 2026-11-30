@@ -82,13 +82,13 @@ if (import.meta.main) await proof(import.meta, async ({open, check, out, host, p
   check('choosing an item closes the shop and shows the tool hint', !node(tree, 'shop') && node(tree, 'tool-hint')?.props.text === 'Tap a tile to place');
   await s.tap('world');
   await game.run(200);
-  const placed = await game.snapshot();
-  check('a tap on the floor places the item', placed.entities.some(e => e.name === 'object-1'), placed.entities.filter(e => e.name).map(e => e.name).slice(0, 8));
+  const placed = await game.snapshot({all: true});
+  check('a tap on the floor places the item', placed.entities.some(e => e.name === 'object-1'), placed.entities.filter(e => e.name).length);
   tree = await s.tree();
   check('the item costs its price', dollars(node(tree, 'hud-cash')?.props.text) === 850, node(tree, 'hud-cash')?.props);
   await s.tap('tool-done');
   await game.run(70000);
-  const open_ = await game.snapshot();
+  const open_ = await game.snapshot({all: true});
   const customers = open_.entities.filter(e => e.name?.startsWith('customer-'));
   check('customers arrive and each one is drawn', customers.length >= 1, customers.length);
   tree = await s.tree();
@@ -102,6 +102,6 @@ if (import.meta.main) await proof(import.meta, async ({open, check, out, host, p
   const reopened = await play(again);
   check('a fresh process restores the open arcade with its customers', JSON.stringify(await reopened.snapshot()) === before);
   await reopened.run(2000);
-  check('the restored arcade keeps running', (await reopened.snapshot()).entities.some(e => e.name === 'object-1'));
+  check('the restored arcade keeps running', (await reopened.snapshot({all: true})).entities.some(e => e.name === 'object-1'));
   await again.close();
 });
