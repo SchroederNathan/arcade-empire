@@ -6,6 +6,7 @@ use crate::crowd::{Activity, Customer, INTERESTS, LOOKS};
 use crate::grid::{Edge, Rotation, Side, Tile};
 use crate::objects::Placed;
 use crate::path::Ground;
+use crate::perks::{total, wages, Effect, Perks};
 use crate::tuning::Tuning;
 use exact_game::math;
 
@@ -100,7 +101,11 @@ fn desire(def: &ItemDef, behavior: Behavior, placed: &Placed, customer: &Custome
                 return 0.0;
             }
             let taste = if liked { 1.5 } else { 1.0 };
-            def.appeal as f32 * taste * (0.3 + want) * (0.5 + 0.5 * placed.condition)
+            def.appeal as f32
+                * taste
+                * (0.3 + want)
+                * (0.5 + 0.5 * placed.condition)
+                * placed.price_desire()
         }
         Behavior::FoodService if customer.hunger >= 45.0 => {
             (10.0 + def.gives_food * 0.4) * customer.hunger / 100.0 * 1.6
@@ -119,7 +124,7 @@ impl Arcade {
     }
 
     /// Customers that arrive each minute at the present appeal and satisfaction.
-    pub fn arrivals_per_minute(&self, catalog: &Catalog, tuning: &Tuning) -> f32 {
+    pub fn arrivals_per_minute(&self, catalog: &Catalog, tuning: &Tuning, perks: &Perks) -> f32 {
         let mut appeal = 0.0;
         let mut attractions = 0;
         for placed in self.objects.iter() {
@@ -136,7 +141,8 @@ impl Arcade {
             return 0.0;
         }
         let mood = 0.5 + self.crowd.satisfaction / 100.0;
-        (tuning.arrivals_per_appeal * appeal * mood).min(tuning.max_arrivals_per_minute)
+        let drawn = 1.0 + total(perks, &self.perks, Effect::Arrivals);
+        (tuning.arrivals_per_appeal * appeal * mood * drawn).min(tuning.max_arrivals_per_minute)
     }
 
     /// The most customers that the arcade holds at once.
@@ -178,6 +184,7 @@ impl Arcade {
         &mut self,
         catalog: &Catalog,
         tuning: &Tuning,
+        perks: &Perks,
         clock: Clock,
         dice: &mut dyn Dice,
     ) -> Vec<Event> {
@@ -188,9 +195,30 @@ impl Arcade {
             self.paths_revision = self.revision;
             self.replan(catalog, &covered, clock);
         }
-        self.arrive(catalog, tuning, &covered, dt, dice);
+        self.arrive(catalog, tuning, perks, &covered, dt, dice);
         for index in 0..self.crowd.customers.len() {
-            self.advance(index, catalog, tuning, &covered, clock, dice, &mut events);
+            self.advance(
+                index,
+                catalog,
+                tuning,
+                perks,
+                &covered,
+                clock,
+                dice,
+                &mut events,
+            );
+        }
+        let mending = total(perks, &self.perks, Effect::Repair) * dt;
+        if mending > 0.0 {
+            let worst = self
+                .objects
+                .iter()
+                .filter(|placed| placed.condition < 1.0)
+                .min_by(|a, b| a.condition.total_cmp(&b.condition).then(a.id.cmp(&b.id)))
+                .map(|placed| placed.id);
+            if let Some(placed) = worst.and_then(|id| self.objects.get_mut(id)) {
+                placed.condition = (placed.condition + mending).min(1.0);
+            }
         }
         self.crowd
             .customers
@@ -203,7 +231,8 @@ impl Arcade {
                 .filter_map(|placed| catalog.item(&placed.item))
                 .map(|def| i64::from(def.upkeep_per_minute))
                 .sum();
-            let paid = upkeep.min(self.cash.max(0));
+            let due = upkeep + wages(perks, &self.perks);
+            let paid = due.min(self.cash.max(0));
             self.cash -= paid;
             self.last_income = self.minute_income;
             self.last_expense = self.minute_expense + paid;
@@ -222,11 +251,12 @@ impl Arcade {
         &mut self,
         catalog: &Catalog,
         tuning: &Tuning,
+        perks: &Perks,
         covered: &[Tile],
         dt: f32,
         dice: &mut dyn Dice,
     ) {
-        let rate = self.arrivals_per_minute(catalog, tuning);
+        let rate = self.arrivals_per_minute(catalog, tuning, perks);
         if rate <= 0.0 || self.crowd.customers.len() >= self.customer_limit(catalog, tuning) {
             self.crowd.arrival_progress = 0.0;
             return;
@@ -250,6 +280,7 @@ impl Arcade {
         ];
         let look = pick(LOOKS as usize) as u32;
         let wealth = tuning.base_budget + tuning.budget_per_level * (i64::from(self.level) - 1);
+        let richer = 1.0 + total(perks, &self.perks, Effect::Budget);
         self.crowd.last_id += 1;
         self.crowd.customers.push(Customer {
             id: self.crowd.last_id,
@@ -262,7 +293,7 @@ impl Arcade {
             hunger: dice.roll() * 50.0,
             energy: 60.0 + dice.roll() * 40.0,
             patience: 100.0,
-            budget: wealth + (dice.roll() * tuning.base_budget as f32) as i64,
+            budget: ((wealth as f32 + dice.roll() * tuning.base_budget as f32) * richer) as i64,
             spent: 0,
             interests,
             look,
@@ -323,6 +354,7 @@ impl Arcade {
         index: usize,
         catalog: &Catalog,
         tuning: &Tuning,
+        perks: &Perks,
         covered: &[Tile],
         clock: Clock,
         dice: &mut dyn Dice,
@@ -368,14 +400,14 @@ impl Arcade {
                 };
             }
             Activity::Choosing { until } if clock.tick >= until => {
-                self.decide(index, catalog, tuning, covered, clock, dice);
+                self.decide(index, catalog, tuning, perks, covered, clock, dice);
             }
             Activity::Choosing { .. } | Activity::Leaving => {}
             Activity::Walking { object, slot } => {
-                self.start_use(index, object, slot, catalog, clock, events);
+                self.start_use(index, object, slot, catalog, perks, clock, events);
             }
             Activity::Using { object, until, .. } if clock.tick >= until => {
-                self.finish_use(index, object, catalog, clock);
+                self.finish_use(index, object, catalog, perks, clock);
             }
             Activity::Using { .. } => {}
             Activity::Waiting { object, .. } => {
@@ -404,16 +436,18 @@ impl Arcade {
         (0..def.capacity).find(|slot| !self.crowd.slot_taken(object, *slot))
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn decide(
         &mut self,
         index: usize,
         catalog: &Catalog,
         tuning: &Tuning,
+        perks: &Perks,
         covered: &[Tile],
         clock: Clock,
         dice: &mut dyn Dice,
     ) {
-        let choice = self.choose(index, catalog, tuning, covered, dice);
+        let choice = self.choose(index, catalog, tuning, perks, covered, dice);
         let exit = self
             .plot
             .entrances()
@@ -452,6 +486,7 @@ impl Arcade {
         index: usize,
         catalog: &Catalog,
         tuning: &Tuning,
+        perks: &Perks,
         covered: &[Tile],
         dice: &mut dyn Dice,
     ) -> Choice {
@@ -466,7 +501,7 @@ impl Arcade {
             let Some(behavior) = def.behavior() else {
                 continue;
             };
-            if customer.spent + i64::from(def.revenue_per_use) > customer.budget {
+            if customer.spent + self.price_of(catalog, perks, placed.id) > customer.budget {
                 continue;
             }
             let want = desire(def, behavior, placed, customer);
@@ -513,12 +548,14 @@ impl Arcade {
         Choice::Leave
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn start_use(
         &mut self,
         index: usize,
         object: u32,
         slot: u32,
         catalog: &Catalog,
+        perks: &Perks,
         clock: Clock,
         events: &mut Vec<Event>,
     ) {
@@ -533,14 +570,24 @@ impl Arcade {
             self.crowd.customers[index].activity = Activity::Choosing { until: clock.tick };
             return;
         };
-        let price = i64::from(def.revenue_per_use);
+        let price = self.price_of(catalog, perks, object);
+        let wear = def.wear_per_use * (1.0 - total(perks, &self.perks, Effect::Wear)).max(0.0);
+        let served = matches!(
+            def.behavior(),
+            Some(Behavior::FoodService | Behavior::PrizeRedemption)
+        );
+        let quicker = if served {
+            (1.0 - total(perks, &self.perks, Effect::ServiceSpeed)).max(0.2)
+        } else {
+            1.0
+        };
         let Some(placed) = self.objects.get_mut(object) else {
             return;
         };
         placed.uses += 1;
         placed.earned += price;
         let was = placed.condition;
-        placed.condition = (placed.condition - def.wear_per_use).max(0.0);
+        placed.condition = (placed.condition - wear).max(0.0);
         if was > 0.0 && placed.condition == 0.0 {
             events.push(Event::Broke {
                 name: def.name.clone(),
@@ -559,24 +606,32 @@ impl Arcade {
         customer.activity = Activity::Using {
             object,
             slot,
-            until: clock.after(def.duration_seconds),
+            until: clock.after(def.duration_seconds * quicker),
         };
     }
 
-    fn finish_use(&mut self, index: usize, object: u32, catalog: &Catalog, clock: Clock) {
-        let found = self
-            .objects
-            .get(object)
-            .and_then(|placed| Some((placed.condition, catalog.item(&placed.item)?)));
+    fn finish_use(
+        &mut self,
+        index: usize,
+        object: u32,
+        catalog: &Catalog,
+        perks: &Perks,
+        clock: Clock,
+    ) {
+        let welcome = total(perks, &self.perks, Effect::Mood);
+        let found = self.objects.get(object).and_then(|placed| {
+            let extra = welcome + placed.price_mood();
+            Some((placed.condition, extra, catalog.item(&placed.item)?))
+        });
         let customer = &mut self.crowd.customers[index];
-        if let Some((condition, def)) = found {
+        if let Some((condition, extra, def)) = found {
             let liked = def.tags.iter().any(|tag| customer.interests.contains(tag));
             customer.fun = (customer.fun + def.gives_fun).min(100.0);
             customer.hunger = (customer.hunger - def.gives_food).max(0.0);
             customer.energy = (customer.energy + def.gives_rest).min(100.0);
             customer.patience = (customer.patience + 20.0).min(100.0);
-            let delight = 6.0 + 6.0 * condition + if liked { 4.0 } else { 0.0 };
-            customer.mood = (customer.mood + delight).min(100.0);
+            let delight = 6.0 + 6.0 * condition + if liked { 4.0 } else { 0.0 } + extra;
+            customer.mood = (customer.mood + delight).clamp(0.0, 100.0);
             customer.plays += 1;
         }
         customer.activity = Activity::Choosing {
