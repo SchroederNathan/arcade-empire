@@ -105,3 +105,38 @@ pub fn drawn(game: &Sim<ArcadeEmpire>, name: &str) -> Vec<Vec3> {
         .map(|(_, (transform, _))| transform.position)
         .collect()
 }
+
+/// The screen point at the centre of a tile.
+pub fn screen_of(game: &Sim<ArcadeEmpire>, x: i32, y: i32) -> (f32, f32) {
+    let lens = game.world().resource::<arcade_empire_logic::Lens>();
+    let world = arcade_empire_logic::iso::to_world(x as f32 + 0.5, y as f32 + 0.5);
+    let screen = lens.view.to_screen(lens.viewport, world);
+    (screen.x, screen.y)
+}
+
+pub fn tap_tile(game: &mut Sim<ArcadeEmpire>, x: i32, y: i32) {
+    let at = screen_of(game, x, y);
+    tap(game, at);
+}
+
+/// Posts a HUD message and runs until the world has read it.
+pub fn post(game: &mut Sim<ArcadeEmpire>, message: &str) {
+    game.post(message);
+    game.run(40.0);
+}
+
+pub fn published_number(game: &Sim<ArcadeEmpire>, name: &str) -> f64 {
+    game.world().published(name).unwrap().as_number().unwrap()
+}
+
+/// A published text value. The engine prints it as `{"Str":["…"]}`.
+pub fn published_text(game: &Sim<ArcadeEmpire>, name: &str) -> String {
+    let value = game.world().published(name).unwrap();
+    let json = exact_game::json::to_string(&value).unwrap();
+    let text = json
+        .strip_prefix("{\"Str\":[\"")
+        .and_then(|rest| rest.strip_suffix("\"]}"))
+        .unwrap_or_else(|| panic!("{name} is not text: {json}"));
+    assert_eq!(value, exact_game::Value::str(text));
+    text.to_owned()
+}
