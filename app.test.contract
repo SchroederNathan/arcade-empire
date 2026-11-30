@@ -178,3 +178,13 @@ test "Mute and camera controls are accessible on the HUD"
   expect state muted == true
   tap "btn-mute"
   expect state muted == false
+
+test "Tapping off an open sheet closes it"
+  clock +500
+  expect tree missing "dismiss-panel"
+  tap "nav-manage"
+  expect tree has "manage"
+  expect tree has "dismiss-panel"
+  tap "dismiss-panel"
+  expect tree missing "manage"
+  expect tree missing "dismiss-panel"

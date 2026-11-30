@@ -217,6 +217,8 @@ component ArcadeEmpire
   view
     main viewport-fit="cover" color-scheme="dark" width="100%" height="100%" overflow="hidden" background-color="#1b2a22" color="#f8f5ff"
       canvas surface=world(seed=7, paused=paused, muted=muted, restart=again) hatch="world-touch" touch-action="none" testId="world" width="100%" height="100%" position="relative" overflow="hidden" message=heard
+        if panel != ""
+          button press=closePanel testId="dismiss-panel" aria-label="Close panel" position="absolute" top=0 left=0 width="100%" height="100%" background-color="transparent" border="none" padding=0
         column position="absolute" top=0 left=(twoAcross ? "env(viewport-segment-left 0 0)" : "0px") width=(twoAcross ? "env(viewport-segment-width 0 0)" : "100%") box-sizing="border-box" padding-top="calc(max(env(-exact-safe-area-corners-inset-top), var(--exact-safe-area-inset-top)) + 8px)" padding-left=(wide ? topSideWide : "calc(max(env(-exact-safe-area-corners-inset-left), var(--exact-safe-area-inset-left)) + 8px)") padding-right=(twoAcross ? "10px" : (wide ? topSideWide : "calc(max(env(-exact-safe-area-corners-inset-right), var(--exact-safe-area-inset-right)) + 8px)")) gap=6 pointer-events="none"
           row testId="hud-top" gap=6 justify-content="space-between" align-items="stretch" max-width=(wide ? "680px" : "100%") width="100%" margin-left="auto" margin-right="auto"
             column class=PixelPanel padding-top=6 padding-bottom=6 padding-left=7 padding-right=7 gap=4 width=82 justify-content="center"
