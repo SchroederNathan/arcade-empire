@@ -1,15 +1,137 @@
+shape ShopRow
+  id: string
+  name: string
+  category: string
+  price: number
+  level: number
+  locked: bool
+  affordable: bool
+  active: bool
+
+shape Selected
+  id: number
+  name: string
+  condition: number
+  uses: number
+  earned: number
+  sell_price: number
+
 shape Hud
   presented: bool
+  cash: number
+  level: number
+  tool: string
+  can_undo: bool
+  land_price: number
+  toast: string
+  selected: Selected
+  shop: ShopRow[]
+
+fn money(n: number): string = `$${formatNumber(n, "decimal", 0)}`
+fn toolLabel(tool: string): string = tool == "place" ? "Tap a tile to place" : tool == "move" ? "Tap a tile to move" : tool == "floor" ? "Drag to build floor" : tool == "erase" ? "Drag to remove floor" : tool == "land" ? "Tap grass to buy land" : tool == "wall" ? "Tap a tile edge for a wall" : tool == "door" ? "Tap a wall for a door" : ""
+fn plays(n: number): string = n == 1 ? "1 play" : `${n} plays`
+fn categoryLabel(c: string): string = c == "arcade" ? "Arcade" : c == "food" ? "Food" : c == "service" ? "Services" : "Decor"
 
 component ArcadeEmpire
   state paused = false
   state again = false
+  state panel = ""
+  state tab = "arcade"
   resource hud = exactSurface("world") as shape Hud
+
+  action run(c: string)
+    postMessage(c, "world")
+
+  action choose(c: string)
+    postMessage(c, "world")
+    panel = ""
+
+  action show(p: string)
+    panel = panel == p ? "" : p
+
+  action setTab(t: string)
+    tab = t
 
   view
     main width="100%" height="100%" background-color="#1b2a22" color="#ffffff"
-      canvas surface=world(seed=7, paused=paused, restart=again) testId="world" width="100%" height="100%" position="relative"
+      canvas surface=world(seed=7, paused=paused, restart=again) testId="world" width="100%" height="100%" position="relative" overflow="hidden"
+        row testId="hud-top" position="absolute" top=0 left=0 right=0 padding-top="calc(var(--exact-safe-area-inset-top) + 8px)" padding-left=8 padding-right=8 gap=8 justify-content="space-between" pointer-events="none"
+          row padding=10 border-radius=12 background-color="#1b1035e6" border="2px solid #3a2b5c"
+            text `LV ${hud.level}` testId="hud-level" font-size=16 font-weight=700 color="#b28dff"
+          row padding=10 border-radius=12 background-color="#1b1035e6" border="2px solid #3a2b5c"
+            text money(hud.cash) testId="hud-cash" aria-live="polite" font-size=16 font-weight=700 font-variant-numeric="tabular-nums" color="#7dff8a"
+        if hud.toast != ""
+          row position="absolute" top="calc(var(--exact-safe-area-inset-top) + 64px)" left=0 right=0 justify-content="center" pointer-events="none"
+            text hud.toast testId="toast" role="status" aria-live="polite" padding=10 border-radius=12 background-color="#1b1035f2" border="2px solid #ff5fa2" font-size=14
+        column position="absolute" bottom=0 left=0 right=0 pointer-events="none"
+          if hud.tool != "inspect"
+            row testId="toolbar" pointer-events="auto" margin=8 padding=8 gap=8 align-items="center" border-radius=12 background-color="#1b1035f2" border="2px solid #3a2b5c"
+              text toolLabel(hud.tool) testId="tool-hint" flex=1 font-size=14
+              if hud.tool == "place" or hud.tool == "move"
+                ToolButton(label="Rotate", id="rotate", on=false, pick=run("rotate"))
+              ToolButton(label="Done", id="tool-done", on=false, pick=run("tool inspect"))
+          if hud.tool == "inspect" and hud.selected.id != 0
+            column testId="selected" pointer-events="auto" margin=8 padding=10 gap=8 border-radius=12 background-color="#1b1035f2" border="2px solid #ffd23f"
+              row justify-content="space-between" align-items="center"
+                text hud.selected.name testId="selected-name" font-size=16 font-weight=700
+                ToolButton(label="Close", id="selected-close", on=false, pick=run("deselect"))
+              text `Condition ${hud.selected.condition}% · ${plays(hud.selected.uses)} · ${money(hud.selected.earned)} earned` testId="selected-stats" font-size=13 color="#cfc6e6" font-variant-numeric="tabular-nums"
+              row gap=8 flex-wrap="wrap"
+                ToolButton(label="Move", id="selected-move", on=false, pick=run("move"))
+                ToolButton(label="Rotate", id="selected-rotate", on=false, pick=run("rotate"))
+                ToolButton(label=`Sell ${money(hud.selected.sell_price)}`, id="selected-sell", on=false, pick=run("sell"))
+          if panel == "shop"
+            column testId="shop" pointer-events="auto" margin=8 padding=10 gap=8 max-height=320 border-radius=12 background-color="#1b1035f2" border="2px solid #3a2b5c"
+              row gap=6 role="tablist"
+                for c in ["arcade", "food", "service", "decor"] key=c
+                  button press=setTab(c) role="tab" aria-selected=(tab == c) testId=`tab-${c}` padding=8 border-radius=10 background-color=(tab == c ? "#7b2ff7" : "#33245a")
+                    text categoryLabel(c) font-size=14 color="#ffffff"
+              row testId="shop-items" gap=8 flex-wrap="wrap" overflow-y="scroll" max-height=250
+                for r in hud.shop.filter(r => r.category == tab) key=r.id
+                  ShopItem(r=r, pick=choose(`tool place ${r.id}`))
+          if panel == "build"
+            column testId="build" pointer-events="auto" margin=8 padding=10 gap=8 max-height=320 overflow-y="scroll" border-radius=12 background-color="#1b1035f2" border="2px solid #3a2b5c"
+              row gap=8 flex-wrap="wrap"
+                ToolButton(label=`Land ${money(hud.land_price)}`, id="build-land", on=(hud.tool == "land"), pick=choose("tool land"))
+                ToolButton(label="Remove floor", id="build-erase", on=(hud.tool == "erase"), pick=choose("tool erase"))
+                ToolButton(label="Wall", id="build-wall", on=(hud.tool == "wall"), pick=choose("tool wall"))
+                ToolButton(label="Door", id="build-door", on=(hud.tool == "door"), pick=choose("tool door"))
+              text "Floors" font-size=13 color="#cfc6e6"
+              row gap=8 flex-wrap="wrap"
+                for r in hud.shop.filter(r => r.category == "floor") key=r.id
+                  ShopItem(r=r, pick=choose(`tool floor ${r.id}`))
+              text "Walls" font-size=13 color="#cfc6e6"
+              row gap=8 flex-wrap="wrap"
+                for r in hud.shop.filter(r => r.category == "wall") key=r.id
+                  ShopItem(r=r, pick=run(`wallstyle ${r.id}`))
+          row testId="nav" pointer-events="auto" padding-top=8 padding-left=8 padding-right=8 padding-bottom="calc(var(--exact-safe-area-inset-bottom) + 8px)" gap=8 justify-content="center" background-color="#1b1035f2"
+            button press=show("build") testId="nav-build" aria-label="Build" aria-expanded=(panel == "build") flex=1 max-width=140 padding=12 border-radius=12 background-color=(panel == "build" ? "#ffb703" : "#f77f00")
+              text "Build" font-size=16 font-weight=700 color="#1b1035" text-align="center"
+            button press=show("shop") testId="nav-shop" aria-label="Shop" aria-expanded=(panel == "shop") flex=1 max-width=140 padding=12 border-radius=12 background-color=(panel == "shop" ? "#b28dff" : "#7b2ff7")
+              text "Shop" font-size=16 font-weight=700 color="#ffffff" text-align="center"
+            button press=run("undo") testId="nav-undo" aria-label="Undo" disabled=(not hud.can_undo) flex=1 max-width=140 padding=12 border-radius=12 background-color=(hud.can_undo ? "#3de0ff" : "#33245a")
+              text "Undo" font-size=16 font-weight=700 color=(hud.can_undo ? "#1b1035" : "#8d82a8") text-align="center"
         if not hud.presented
           column testId="loading" position="absolute" top=0 right=0 bottom=0 left=0 align-items="center" justify-content="center" gap=12 background-color="#1b2a22"
             text "Arcade Empire" font-size=32
             text "Loading…"
+
+component ShopItem
+  props
+    r: ShopRow
+    pick: action
+  view
+    button press=pick disabled=r.locked testId=`shop-${r.id}` aria-label=(r.locked ? `${r.name}, unlocks at level ${r.level}` : `${r.name}, ${money(r.price)}`) width=104 padding=8 border-radius=10 border=(r.active ? "2px solid #ffd23f" : "2px solid #3a2b5c") background-color=(r.locked ? "#241a3a" : "#33245a")
+      column gap=4 align-items="center"
+        text r.name font-size=13 text-align="center" color=(r.locked ? "#8d82a8" : "#ffffff")
+        text (r.locked ? `Level ${r.level}` : money(r.price)) font-size=13 font-variant-numeric="tabular-nums" color=(r.locked ? "#8d82a8" : (r.affordable ? "#7dff8a" : "#ff8a8a"))
+
+component ToolButton
+  props
+    label: string
+    id: string
+    on: bool
+    pick: action
+  view
+    button press=pick testId=id aria-label=label aria-pressed=on padding=10 border-radius=10 border=(on ? "2px solid #ffd23f" : "2px solid #3a2b5c") background-color="#33245a"
+      text label font-size=14 color="#ffffff"
