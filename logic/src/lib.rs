@@ -2,7 +2,9 @@
 //!
 //! The pure modules (`grid`, `plot`, `view`, …) hold the rules and know nothing of the engine's
 //! world. This file and `scene` connect them to it: input goes in, sprites and the HUD come out.
+pub mod arcade;
 pub mod atlas;
+pub mod build;
 pub mod catalog;
 pub mod gesture;
 pub mod grid;
@@ -14,10 +16,11 @@ pub mod scene;
 pub mod tuning;
 pub mod view;
 
+pub use arcade::Arcade;
+use catalog::Catalog;
 use exact_game::*;
 use gesture::{Contact, Gesture, Lift, Tracking};
-use grid::{Edge, Side, Tile};
-use plot::Plot;
+use tuning::Tuning;
 use view::View;
 
 #[derive(Default, Args)]
@@ -27,34 +30,6 @@ pub struct Options {
     pub paused: bool,
     #[restart]
     pub restart: bool,
-}
-
-/// The arcade as the simulation knows it. `revision` counts layout changes, so the scene
-/// redraws the plot only after one.
-#[derive(Default, Resource)]
-pub struct Arcade {
-    pub plot: Plot,
-    pub revision: u32,
-}
-
-impl Arcade {
-    pub const PLOT_SIZE: i32 = 24;
-    pub const START_LAND: (Tile, Tile) = (Tile::new(7, 7), Tile::new(16, 16));
-    pub const START_ROOM: (Tile, Tile) = (Tile::new(9, 9), Tile::new(14, 14));
-    pub const START_DOOR: Edge = Edge::new(12, 15, Side::North);
-
-    /// A 6 by 6 room with one entrance, on 10 by 10 tiles of owned land.
-    pub fn starter() -> Self {
-        let mut plot = Plot::new(Self::PLOT_SIZE, Self::PLOT_SIZE, "brick");
-        for tile in Tile::rectangle(Self::START_LAND.0, Self::START_LAND.1) {
-            plot.own(tile);
-        }
-        for tile in Tile::rectangle(Self::START_ROOM.0, Self::START_ROOM.1) {
-            plot.set_floor(tile, Some("checker_purple"));
-        }
-        plot.set_door(Self::START_DOOR, true);
-        Self { plot, revision: 1 }
-    }
 }
 
 /// The camera and the pointers that move it.
@@ -74,7 +49,11 @@ impl Game for ArcadeEmpire {
     const ID: &'static str = "arcade-empire";
     const HZ: u32 = 60;
     const ASSETS: &'static [&'static str] = &[atlas::TEXTURE];
-    const TABLES: &'static [asset::Table] = &[asset::Table::of::<atlas::Atlas>(atlas::TABLE)];
+    const TABLES: &'static [asset::Table] = &[
+        asset::Table::of::<atlas::Atlas>(atlas::TABLE),
+        asset::Table::of::<Catalog>(catalog::TABLE),
+        asset::Table::of::<Tuning>(tuning::TABLE),
+    ];
     type Args = Options;
 
     fn actions() -> Actions {
@@ -89,7 +68,10 @@ impl Game for ArcadeEmpire {
             bloom: None,
             ..Environment::default()
         });
-        let arcade = Arcade::starter();
+        let arcade = match w.table::<Tuning>(tuning::TABLE) {
+            Ok(tuning) => Arcade::starter(tuning),
+            Err(_) => Arcade::starter(&Tuning::default()),
+        };
         let (a, b) = Arcade::START_ROOM;
         let centre = iso::to_world((a.x + b.x + 1) as f32 / 2.0, (a.y + b.y + 1) as f32 / 2.0);
         w.insert_resource(arcade);

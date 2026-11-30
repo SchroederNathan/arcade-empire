@@ -1,13 +1,27 @@
 #![allow(dead_code)]
 use arcade_empire_logic::atlas::Atlas;
+use arcade_empire_logic::catalog::Catalog;
 use arcade_empire_logic::scene::Layout;
+use arcade_empire_logic::tuning::Tuning;
 use arcade_empire_logic::{ArcadeEmpire, Options};
 use exact_game::{InputEvent, PointerPhase, Sim, Sprite, Transform, Vec2, Vec3};
 
 pub const PHONE: Vec2 = Vec2::new(390.0, 844.0);
 
+const ATLAS: &str = include_str!("../../../atlas.json");
+const ITEMS: &str = include_str!("../../../items.json");
+const TUNING: &str = include_str!("../../../tuning.json");
+
 pub fn atlas() -> Atlas {
-    exact_game::json::from_str(include_str!("../../../atlas.json")).unwrap()
+    exact_game::json::from_str(ATLAS).unwrap()
+}
+
+pub fn catalog() -> Catalog {
+    exact_game::json::from_str(ITEMS).unwrap()
+}
+
+pub fn tuning() -> Tuning {
+    exact_game::json::from_str(TUNING).unwrap()
 }
 
 /// A new game on a phone-sized canvas, with the art baked in memory and the tables delivered.
@@ -19,10 +33,11 @@ pub fn start_at(viewport: Vec2) -> Sim<ArcadeEmpire> {
     static ART: std::sync::OnceLock<std::collections::BTreeMap<String, Vec<u8>>> =
         std::sync::OnceLock::new();
     let art = ART.get_or_init(|| exact_game_bake::game_art(env!("CARGO_MANIFEST_DIR")).unwrap());
-    let tables = std::collections::BTreeMap::from([(
-        "atlas.json".to_owned(),
-        include_str!("../../../atlas.json").to_owned(),
-    )]);
+    let tables = std::collections::BTreeMap::from([
+        ("atlas.json".to_owned(), ATLAS.to_owned()),
+        ("items.json".to_owned(), ITEMS.to_owned()),
+        ("tuning.json".to_owned(), TUNING.to_owned()),
+    ]);
     let tables = exact_game::json::to_string(&tables).unwrap().into_bytes();
     let mut game = Sim::with_assets(Options::default(), |name: &str| {
         if name == exact_game::asset::TABLE_ASSET {

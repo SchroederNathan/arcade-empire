@@ -1,0 +1,493 @@
+//! Construction: every change to the land, the floor, the walls and the placed items is one
+//! `Command`. `Arcade::apply` checks a command, charges for it, and records how to undo it.
+use crate::arcade::Arcade;
+use crate::catalog::{Behavior, Catalog};
+use crate::grid::{Edge, Rotation, Tile};
+use crate::objects::Objects;
+use crate::path::Ground;
+use crate::plot::{Plot, Wall};
+use crate::tuning::Tuning;
+use exact_game::Data;
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Command {
+    BuyLand {
+        tile: Tile,
+    },
+    BuildFloor {
+        from: Tile,
+        to: Tile,
+        style: String,
+    },
+    RemoveFloor {
+        from: Tile,
+        to: Tile,
+    },
+    Place {
+        item: String,
+        at: Tile,
+        rotation: Rotation,
+    },
+    Move {
+        id: u32,
+        at: Tile,
+        rotation: Rotation,
+    },
+    Sell {
+        id: u32,
+    },
+    SetWallStyle {
+        style: String,
+    },
+    SetInteriorWall {
+        edge: Edge,
+        present: bool,
+    },
+    SetDoor {
+        edge: Edge,
+        open: bool,
+    },
+    Undo,
+}
+
+/// Why the arcade refused a command.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Refusal {
+    OutsidePlot,
+    LandAlreadyOwned,
+    LandNotAdjacent,
+    LandNotOwned,
+    UnknownItem,
+    UnknownStyle,
+    Locked { level: u32 },
+    CannotAfford { price: i64 },
+    NoFloor,
+    Occupied,
+    ItemOnFloor,
+    BlocksEntrance,
+    Unreachable { item: String },
+    NoSuchObject,
+    NoWall,
+    NeedsFloorOnBothSides,
+    LastEntrance,
+    NothingToChange,
+    NothingToUndo,
+}
+
+impl Refusal {
+    /// The sentence the HUD shows.
+    pub fn message(&self) -> String {
+        match self {
+            Self::OutsidePlot => "That is outside the plot.".into(),
+            Self::LandAlreadyOwned => "You already own this land.".into(),
+            Self::LandNotAdjacent => "Buy land next to land you own.".into(),
+            Self::LandNotOwned => "Buy this land first.".into(),
+            Self::UnknownItem => "That item is not in the catalogue.".into(),
+            Self::UnknownStyle => "That style is not in the catalogue.".into(),
+            Self::Locked { level } => format!("Unlocks at level {level}."),
+            Self::CannotAfford { price } => format!("You need ${price}."),
+            Self::NoFloor => "Build floor here first.".into(),
+            Self::Occupied => "Something is in the way.".into(),
+            Self::ItemOnFloor => "Move the item off this floor first.".into(),
+            Self::BlocksEntrance => "That would block the entrance.".into(),
+            Self::Unreachable { item } => format!("Customers could not reach the {item}."),
+            Self::NoSuchObject => "That item is gone.".into(),
+            Self::NoWall => "There is no wall here.".into(),
+            Self::NeedsFloorOnBothSides => "A wall needs floor on both sides.".into(),
+            Self::LastEntrance => "The arcade needs an entrance.".into(),
+            Self::NothingToChange => "Nothing to change here.".into(),
+            Self::NothingToUndo => "Nothing to undo.".into(),
+        }
+    }
+}
+
+/// The layout before a construction change, and the money the change cost.
+#[derive(Clone, Debug, Default, PartialEq, Data)]
+pub struct UndoEntry {
+    pub plot: Plot,
+    pub objects: Objects,
+    /// The cash that the undo returns. It is negative for a sale.
+    pub refund: i64,
+}
+
+impl Arcade {
+    /// The price of the next land tile.
+    pub fn land_price(&self, tuning: &Tuning) -> i64 {
+        let (a, b) = Self::START_LAND;
+        let start = ((b.x - a.x + 1) * (b.y - a.y + 1)) as i64;
+        let bought = (self.plot.owned_count() as i64 - start).max(0);
+        tuning.land_base_price + tuning.land_price_step * bought
+    }
+
+    /// The tiles of a rectangle that would get new floor of `style`, and what they cost.
+    pub fn floor_quote(
+        &self,
+        catalog: &Catalog,
+        from: Tile,
+        to: Tile,
+        style: &str,
+    ) -> Result<(Vec<Tile>, i64), Refusal> {
+        let floor = catalog.floor(style).ok_or(Refusal::UnknownStyle)?;
+        if floor.unlock_level > self.level {
+            return Err(Refusal::Locked {
+                level: floor.unlock_level,
+            });
+        }
+        let mut tiles = Vec::new();
+        for tile in Tile::rectangle(from, to) {
+            if !self.plot.contains(tile) {
+                return Err(Refusal::OutsidePlot);
+            }
+            if !self.plot.is_owned(tile) {
+                return Err(Refusal::LandNotOwned);
+            }
+            if self.plot.floor(tile) != Some(style) {
+                tiles.push(tile);
+            }
+        }
+        let price = i64::from(floor.price) * tiles.len() as i64;
+        Ok((tiles, price))
+    }
+
+    /// Whether an item can stand at a place. `moving` names the placed item that is being
+    /// moved, so that it does not collide with itself.
+    pub fn can_place(
+        &self,
+        catalog: &Catalog,
+        item: &str,
+        at: Tile,
+        rotation: Rotation,
+        moving: Option<u32>,
+    ) -> Result<(), Refusal> {
+        let def = catalog.item(item).ok_or(Refusal::UnknownItem)?;
+        let covered = self.objects.covered(catalog, moving);
+        let footprint: Vec<Tile> = def.tiles(at, rotation).collect();
+        for tile in &footprint {
+            if !self.plot.contains(*tile) {
+                return Err(Refusal::OutsidePlot);
+            }
+            if !self.plot.has_floor(*tile) {
+                return Err(Refusal::NoFloor);
+            }
+            if covered.binary_search(tile).is_ok() {
+                return Err(Refusal::Occupied);
+            }
+        }
+        let inside_doors: Vec<Tile> = self
+            .plot
+            .entrances()
+            .map(|door| inner_tile(&self.plot, door))
+            .collect();
+        if footprint.iter().any(|tile| inside_doors.contains(tile)) {
+            return Err(Refusal::BlocksEntrance);
+        }
+        let mut after = covered.clone();
+        after.extend(&footprint);
+        after.sort_unstable();
+        let before = self.reach(&covered);
+        let reach = self.reach(&after);
+        let usable = |reach: &crate::path::Reach, blocked: &[Tile], tiles: &[Tile]| {
+            tiles.iter().any(|tile| {
+                self.plot.has_floor(*tile)
+                    && blocked.binary_search(tile).is_err()
+                    && reach.contains(*tile)
+            })
+        };
+        if def.behavior() != Some(Behavior::Decoration)
+            && !usable(&reach, &after, &def.interaction_tiles(at, rotation))
+        {
+            return Err(Refusal::Unreachable {
+                item: def.name.clone(),
+            });
+        }
+        for other in self.objects.iter().filter(|o| Some(o.id) != moving) {
+            let Some(other_def) = catalog.item(&other.item) else {
+                continue;
+            };
+            if other_def.behavior() == Some(Behavior::Decoration) {
+                continue;
+            }
+            let spots = other_def.interaction_tiles(other.at, other.rotation);
+            if usable(&before, &covered, &spots) && !usable(&reach, &after, &spots) {
+                return Err(Refusal::Unreachable {
+                    item: other_def.name.clone(),
+                });
+            }
+        }
+        Ok(())
+    }
+
+    /// The tiles that a customer can walk to from the entrances, when `blocked` tiles hold
+    /// items. `blocked` is sorted.
+    fn reach(&self, blocked: &[Tile]) -> crate::path::Reach {
+        let ground = Ground {
+            width: self.plot.width(),
+            height: self.plot.height(),
+            step: |from, to| {
+                (self.plot.passable(from, to) && blocked.binary_search(&to).is_err()).then_some(0)
+            },
+        };
+        let starts: Vec<Tile> = self
+            .plot
+            .entrances()
+            .map(|door| inner_tile(&self.plot, door))
+            .filter(|tile| blocked.binary_search(tile).is_err())
+            .collect();
+        ground.reachable(starts)
+    }
+
+    /// Applies a command. On a refusal nothing changes.
+    pub fn apply(
+        &mut self,
+        catalog: &Catalog,
+        tuning: &Tuning,
+        command: Command,
+    ) -> Result<(), Refusal> {
+        if command == Command::Undo {
+            return self.undo_last(tuning);
+        }
+        let before = UndoEntry {
+            plot: self.plot.clone(),
+            objects: self.objects.clone(),
+            refund: 0,
+        };
+        let cost = self.change(catalog, tuning, command)?;
+        self.cash -= cost;
+        self.revision += 1;
+        self.undo.push(UndoEntry {
+            refund: cost,
+            ..before
+        });
+        let limit = tuning.undo_limit as usize;
+        if self.undo.len() > limit {
+            let extra = self.undo.len() - limit;
+            self.undo.drain(..extra);
+        }
+        Ok(())
+    }
+
+    fn afford(&self, price: i64) -> Result<i64, Refusal> {
+        if price > self.cash {
+            Err(Refusal::CannotAfford { price })
+        } else {
+            Ok(price)
+        }
+    }
+
+    /// Checks and makes one change. Returns what it costs; a sale costs a negative amount.
+    fn change(
+        &mut self,
+        catalog: &Catalog,
+        tuning: &Tuning,
+        command: Command,
+    ) -> Result<i64, Refusal> {
+        match command {
+            Command::BuyLand { tile } => {
+                if !self.plot.contains(tile) {
+                    return Err(Refusal::OutsidePlot);
+                }
+                if self.plot.is_owned(tile) {
+                    return Err(Refusal::LandAlreadyOwned);
+                }
+                if !tile.neighbours().iter().any(|n| self.plot.is_owned(*n)) {
+                    return Err(Refusal::LandNotAdjacent);
+                }
+                let price = self.afford(self.land_price(tuning))?;
+                self.plot.own(tile);
+                Ok(price)
+            }
+            Command::BuildFloor { from, to, style } => {
+                let (tiles, price) = self.floor_quote(catalog, from, to, &style)?;
+                if tiles.is_empty() {
+                    return Err(Refusal::NothingToChange);
+                }
+                let price = self.afford(price)?;
+                for tile in tiles {
+                    self.plot.set_floor(tile, Some(&style));
+                }
+                ensure_entrance(&mut self.plot);
+                Ok(price)
+            }
+            Command::RemoveFloor { from, to } => {
+                let tiles: Vec<Tile> = Tile::rectangle(from, to)
+                    .filter(|tile| self.plot.has_floor(*tile))
+                    .collect();
+                if tiles.is_empty() {
+                    return Err(Refusal::NothingToChange);
+                }
+                let covered = self.objects.covered(catalog, None);
+                if tiles.iter().any(|tile| covered.binary_search(tile).is_ok()) {
+                    return Err(Refusal::ItemOnFloor);
+                }
+                let mut plot = self.plot.clone();
+                for tile in &tiles {
+                    plot.set_floor(*tile, None);
+                }
+                ensure_entrance(&mut plot);
+                let kept = std::mem::replace(&mut self.plot, plot);
+                if let Err(refusal) = self.still_reachable(catalog, &kept) {
+                    self.plot = kept;
+                    return Err(refusal);
+                }
+                Ok(0)
+            }
+            Command::Place { item, at, rotation } => {
+                let def = catalog.item(&item).ok_or(Refusal::UnknownItem)?;
+                if def.unlock_level > self.level {
+                    return Err(Refusal::Locked {
+                        level: def.unlock_level,
+                    });
+                }
+                self.can_place(catalog, &item, at, rotation, None)?;
+                let price = self.afford(i64::from(def.price))?;
+                self.objects.add(&item, at, rotation);
+                Ok(price)
+            }
+            Command::Move { id, at, rotation } => {
+                let placed = self.objects.get(id).ok_or(Refusal::NoSuchObject)?;
+                if (placed.at, placed.rotation) == (at, rotation) {
+                    return Err(Refusal::NothingToChange);
+                }
+                let item = placed.item.clone();
+                self.can_place(catalog, &item, at, rotation, Some(id))?;
+                let placed = self.objects.get_mut(id).ok_or(Refusal::NoSuchObject)?;
+                placed.at = at;
+                placed.rotation = rotation;
+                Ok(0)
+            }
+            Command::Sell { id } => {
+                let placed = self.objects.get(id).ok_or(Refusal::NoSuchObject)?;
+                let price = catalog.item(&placed.item).map_or(0, |def| def.price);
+                self.objects.remove(id);
+                Ok(-((price as f32 * tuning.sell_refund).floor() as i64))
+            }
+            Command::SetWallStyle { style } => {
+                let wall = catalog.wall(&style).ok_or(Refusal::UnknownStyle)?;
+                if wall.unlock_level > self.level {
+                    return Err(Refusal::Locked {
+                        level: wall.unlock_level,
+                    });
+                }
+                if self.plot.wall_style == style {
+                    return Err(Refusal::NothingToChange);
+                }
+                let price = self.afford(i64::from(wall.price))?;
+                self.plot.wall_style = style;
+                Ok(price)
+            }
+            Command::SetInteriorWall { edge, present } => {
+                if (self.plot.wall(edge) == Some(Wall::Interior)) == present {
+                    return Err(Refusal::NothingToChange);
+                }
+                let mut plot = self.plot.clone();
+                if !plot.set_interior_wall(edge, present) {
+                    return Err(Refusal::NeedsFloorOnBothSides);
+                }
+                let kept = std::mem::replace(&mut self.plot, plot);
+                if let Err(refusal) = self.still_reachable(catalog, &kept) {
+                    self.plot = kept;
+                    return Err(refusal);
+                }
+                Ok(0)
+            }
+            Command::SetDoor { edge, open } => {
+                if self.plot.wall(edge).is_none() {
+                    return Err(Refusal::NoWall);
+                }
+                if self.plot.has_door(edge) == open {
+                    return Err(Refusal::NothingToChange);
+                }
+                let mut plot = self.plot.clone();
+                plot.set_door(edge, open);
+                if plot.entrances().next().is_none() {
+                    return Err(Refusal::LastEntrance);
+                }
+                let covered = self.objects.covered(catalog, None);
+                if open && covered.binary_search(&inner_tile(&plot, edge)).is_ok() {
+                    return Err(Refusal::Occupied);
+                }
+                let kept = std::mem::replace(&mut self.plot, plot);
+                if let Err(refusal) = self.still_reachable(catalog, &kept) {
+                    self.plot = kept;
+                    return Err(refusal);
+                }
+                Ok(0)
+            }
+            Command::Undo => Err(Refusal::NothingToUndo),
+        }
+    }
+
+    /// Refuses a plot change that cuts customers off from an item they could reach on the
+    /// plot `before`.
+    fn still_reachable(&self, catalog: &Catalog, before: &Plot) -> Result<(), Refusal> {
+        let covered = self.objects.covered(catalog, None);
+        let was = Arcade {
+            plot: before.clone(),
+            ..Arcade::default()
+        }
+        .reach(&covered);
+        let now = self.reach(&covered);
+        for placed in self.objects.iter() {
+            let Some(def) = catalog.item(&placed.item) else {
+                continue;
+            };
+            if def.behavior() == Some(Behavior::Decoration) {
+                continue;
+            }
+            let spots = def.interaction_tiles(placed.at, placed.rotation);
+            let free = |tile: &Tile| covered.binary_search(tile).is_err();
+            let could = spots
+                .iter()
+                .any(|t| before.has_floor(*t) && free(t) && was.contains(*t));
+            let can = spots
+                .iter()
+                .any(|t| self.plot.has_floor(*t) && free(t) && now.contains(*t));
+            if could && !can {
+                return Err(Refusal::Unreachable {
+                    item: def.name.clone(),
+                });
+            }
+        }
+        Ok(())
+    }
+
+    fn undo_last(&mut self, _: &Tuning) -> Result<(), Refusal> {
+        let entry = self.undo.last().ok_or(Refusal::NothingToUndo)?;
+        if self.cash + entry.refund < 0 {
+            return Err(Refusal::CannotAfford {
+                price: -entry.refund,
+            });
+        }
+        let entry = self.undo.pop().ok_or(Refusal::NothingToUndo)?;
+        self.plot = entry.plot;
+        self.objects.rewind_to(&entry.objects);
+        self.cash += entry.refund;
+        self.revision += 1;
+        Ok(())
+    }
+}
+
+/// The floor tile on the inside of an exterior door.
+fn inner_tile(plot: &Plot, door: Edge) -> Tile {
+    if plot.has_floor(door.near()) {
+        door.near()
+    } else {
+        door.far()
+    }
+}
+
+/// Opens a door in the exterior wall nearest to the viewer when the building has none.
+fn ensure_entrance(plot: &mut Plot) {
+    if plot.entrances().next().is_some() {
+        return;
+    }
+    let front = plot
+        .walls()
+        .into_iter()
+        .filter(|(_, wall, _)| *wall == Wall::Exterior)
+        .map(|(edge, _, _)| edge)
+        .max_by_key(|edge| (edge.near().x + edge.near().y, edge.near().y, edge.side));
+    if let Some(edge) = front {
+        plot.set_door(edge, true);
+    }
+}
