@@ -1,0 +1,37 @@
+# App Store build of the game for TestFlight (eas.json `production`).
+# Steps run in release/, the EAS project directory. The game is its parent directory.
+# See .ci/prepare-ios.sh, .ci/build-ios.sh and tools/testflight.sh.
+build:
+  name: Exact iOS App Store
+  steps:
+    - eas/checkout
+    - eas/install_node_modules
+    - eas/resolve_build_config
+    - run:
+        name: Prepare Exact
+        command: bash ../.ci/prepare-ios.sh
+    - sign_and_archive
+    - eas/upload_artifact:
+        name: Upload .ipa
+        inputs:
+          type: application-archive
+          path: .exact/eas/app.ipa # relative to the checkout root, not release/
+
+functions:
+  sign_and_archive:
+    name: Sign and archive
+    supported_platforms: [darwin]
+    inputs:
+      - name: credentials
+        type: json
+        default_value: ${ eas.job.secrets.buildCredentials }
+      - name: build_number
+        default_value: ${ eas.job.version.buildNumber }
+    command: |
+      set -eu
+      CREDENTIALS=$(mktemp)
+      trap 'rm -f "$CREDENTIALS"' EXIT
+      cat > "$CREDENTIALS" <<'EAS_BUILD_CREDENTIALS'
+      ${ inputs.credentials }
+      EAS_BUILD_CREDENTIALS
+      EXACT_BUILD_NUMBER="${ inputs.build_number }" bash ../.ci/build-ios.sh store "$CREDENTIALS"
