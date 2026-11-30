@@ -58,6 +58,13 @@ impl Objects {
         self.last_id
     }
 
+    /// Puts back an item from a save with its own id.
+    pub fn restore(&mut self, placed: Option<Placed>, last_id: u32) {
+        self.list.extend(placed);
+        let highest = self.list.iter().map(|placed| placed.id).max().unwrap_or(0);
+        self.last_id = self.last_id.max(last_id).max(highest);
+    }
+
     pub fn remove(&mut self, id: u32) -> Option<Placed> {
         let at = self.list.iter().position(|placed| placed.id == id)?;
         Some(self.list.remove(at))
