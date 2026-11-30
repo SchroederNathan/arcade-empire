@@ -1,0 +1,92 @@
+#![allow(dead_code)]
+use arcade_empire_logic::atlas::Atlas;
+use arcade_empire_logic::scene::Layout;
+use arcade_empire_logic::{ArcadeEmpire, Options};
+use exact_game::{InputEvent, PointerPhase, Sim, Sprite, Transform, Vec2, Vec3};
+
+pub const PHONE: Vec2 = Vec2::new(390.0, 844.0);
+
+pub fn atlas() -> Atlas {
+    exact_game::json::from_str(include_str!("../../../atlas.json")).unwrap()
+}
+
+/// A new game on a phone-sized canvas, with the art baked in memory and the tables delivered.
+pub fn start() -> Sim<ArcadeEmpire> {
+    start_at(PHONE)
+}
+
+pub fn start_at(viewport: Vec2) -> Sim<ArcadeEmpire> {
+    static ART: std::sync::OnceLock<std::collections::BTreeMap<String, Vec<u8>>> =
+        std::sync::OnceLock::new();
+    let art = ART.get_or_init(|| exact_game_bake::game_art(env!("CARGO_MANIFEST_DIR")).unwrap());
+    let tables = std::collections::BTreeMap::from([(
+        "atlas.json".to_owned(),
+        include_str!("../../../atlas.json").to_owned(),
+    )]);
+    let tables = exact_game::json::to_string(&tables).unwrap().into_bytes();
+    let mut game = Sim::with_assets(Options::default(), |name: &str| {
+        if name == exact_game::asset::TABLE_ASSET {
+            Ok(tables.clone())
+        } else {
+            art.get(name)
+                .cloned()
+                .ok_or_else(|| format!("the bake made no asset named {name}"))
+        }
+    })
+    .unwrap();
+    game.viewport(viewport.x, viewport.y);
+    game.run(50.0);
+    game
+}
+
+pub fn pointer(game: &mut Sim<ArcadeEmpire>, id: u64, phase: PointerPhase, at: (f32, f32)) {
+    let at_ms = f64::from(game.world().now().seconds()) * 1000.0;
+    game.input(InputEvent::Pointer {
+        id,
+        phase,
+        x: at.0,
+        y: at.1,
+        dx: 0.0,
+        dy: 0.0,
+        buttons: 0,
+        at_ms,
+        player: 0,
+    });
+}
+
+/// Presses at `from`, moves to `to` in steps, and lifts.
+pub fn drag(game: &mut Sim<ArcadeEmpire>, from: (f32, f32), to: (f32, f32)) {
+    pointer(game, 1, PointerPhase::Down, from);
+    game.run(20.0);
+    for step in 1..=4 {
+        let t = step as f32 / 4.0;
+        let at = (from.0 + (to.0 - from.0) * t, from.1 + (to.1 - from.1) * t);
+        pointer(game, 1, PointerPhase::Move, at);
+        game.run(20.0);
+    }
+    pointer(game, 1, PointerPhase::Up, to);
+    game.run(20.0);
+}
+
+pub fn tap(game: &mut Sim<ArcadeEmpire>, at: (f32, f32)) {
+    pointer(game, 1, PointerPhase::Down, at);
+    game.run(20.0);
+    pointer(game, 1, PointerPhase::Up, at);
+    game.run(20.0);
+}
+
+pub fn camera(game: &Sim<ArcadeEmpire>) -> Vec3 {
+    game.world().require::<Transform>("camera").position
+}
+
+/// The positions of the plot sprites that show the atlas sprite `name`.
+pub fn drawn(game: &Sim<ArcadeEmpire>, name: &str) -> Vec<Vec3> {
+    let frame = atlas().find(name).unwrap().frame();
+    game.world()
+        .query::<(&Transform, &Sprite)>()
+        .with::<Layout>()
+        .iter()
+        .filter(|(_, (_, sprite))| sprite.frame == frame)
+        .map(|(_, (transform, _))| transform.position)
+        .collect()
+}
