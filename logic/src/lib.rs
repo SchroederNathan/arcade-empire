@@ -7,6 +7,7 @@ pub mod catalog;
 pub mod gesture;
 pub mod grid;
 pub mod iso;
+pub mod path;
 pub mod plot;
 pub mod scene;
 pub mod view;
