@@ -8,8 +8,8 @@ import { rgba } from './canvas.mjs';
 import { decodePng, encodePng } from './png.mjs';
 
 export const ICON_SIZE = 1024;
-const SCALE = 10;
-const BACKGROUND = '#241538';
+const SCALE = 9;
+const BACKGROUND = '#141026';
 const root = resolve(import.meta.dir, '../..');
 const out = resolve(root, 'assets/icon-1024.png');
 
@@ -34,8 +34,8 @@ export function renderIcon() {
   const [red, green, blue] = rgba(BACKGROUND);
   for (let at = 0; at < pixels.length; at += 4) pixels.set([red, green, blue, 255], at);
   const sprite = (path) => decodePng(readFileSync(resolve(root, 'art-src', path)));
-  const floor = sprite('floors/checker_purple.png'), cabinet = sprite('machines/cabinet_retro/active.0.0.png');
-  const bottom = ICON_SIZE - 32;
+  const floor = sprite('floors/carpet_galaxy.png'), cabinet = sprite('machines/cabinet_retro/active.0.0.png');
+  const bottom = ICON_SIZE - 48;
   // An item's anchor is the south corner of its tile: both sprites share the bottom centre.
   draw(pixels, floor, (ICON_SIZE - floor.width * SCALE) / 2, bottom);
   draw(pixels, cabinet, (ICON_SIZE - cabinet.width * SCALE) / 2, bottom);
