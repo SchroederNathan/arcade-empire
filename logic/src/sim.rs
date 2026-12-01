@@ -4,8 +4,8 @@ use crate::arcade::{Arcade, Decor};
 use crate::catalog::{Behavior, Catalog, ItemDef};
 use crate::combos::{self, ComboState, Combos};
 use crate::crowd::{
-    Activity, Archetype, Customer, Emote, Pop, EMOTE_SECONDS, INTERESTS, LOOKS, MAX_WALKERS,
-    VIP_LOOKS,
+    Activity, Archetype, Customer, Emote, Pop, EMOTE_SECONDS, FIRST_GUEST, INTERESTS, LOOKS,
+    MAX_WALKERS, VIP_LOOKS,
 };
 use crate::grid::{Edge, Rotation, Side, Tile};
 use crate::hype::{HypeChange, FEVER_ARRIVALS, FEVER_PAY, FEVER_PLAY_TIME, FEVER_TICKETS};
@@ -105,6 +105,8 @@ pub enum Event {
 
 /// What a jackpot pays, as a multiple of the play that hit it.
 pub const JACKPOT_PAYS: i64 = 10;
+/// The Hype for a trade at the prize counter.
+pub const REDEEM_HYPE: f32 = 2.0;
 /// Seconds before a jackpot pays by itself.
 pub const POP_SECONDS: f32 = 5.0;
 /// The share of the decoration score that floors and walls add for each tile and wall segment.
@@ -561,7 +563,7 @@ impl Arcade {
         let rate = self.arrivals_per_minute(catalog, tuning, perks);
         let places = self.customer_limit(catalog, tuning);
         if rate <= 0.0 {
-            self.crowd.arrival_progress = 0.0;
+            self.crowd.arrival_progress = FIRST_GUEST;
             return;
         }
         self.visit_of_a_vip(catalog, tuning, perks, covered, clock, dice, events);
@@ -1064,7 +1066,7 @@ impl Arcade {
         if let Some(base) = traded {
             self.credit_income(LedgerReason::Prize, paid, base);
             self.tickets_redeemed = self.tickets_redeemed.saturating_add(tickets);
-            self.hype.add(2.0);
+            self.hype.add_scaled(REDEEM_HYPE);
             self.xp += tuning.xp_redeem;
             events.push(Event::TicketsRedeemed {
                 object,

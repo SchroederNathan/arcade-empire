@@ -52,7 +52,7 @@ pub const GOALS: &[GoalDef] = &[
         kind: GoalKind::ArcadeMachines,
         target: 1,
         reward_cash: 120,
-        reward_xp: 8.0,
+        reward_xp: 5.0,
         reward_tokens: 1,
     },
     GoalDef {
@@ -62,7 +62,7 @@ pub const GOALS: &[GoalDef] = &[
         kind: GoalKind::Served,
         target: 3,
         reward_cash: 150,
-        reward_xp: 10.0,
+        reward_xp: 6.0,
         reward_tokens: 1,
     },
     GoalDef {
@@ -72,7 +72,7 @@ pub const GOALS: &[GoalDef] = &[
         kind: GoalKind::MachineLevel,
         target: 2,
         reward_cash: 150,
-        reward_xp: 12.0,
+        reward_xp: 8.0,
         reward_tokens: 1,
     },
     GoalDef {
@@ -82,7 +82,7 @@ pub const GOALS: &[GoalDef] = &[
         kind: GoalKind::FoodItems,
         target: 1,
         reward_cash: 180,
-        reward_xp: 15.0,
+        reward_xp: 10.0,
         reward_tokens: 1,
     },
     GoalDef {
@@ -92,7 +92,7 @@ pub const GOALS: &[GoalDef] = &[
         kind: GoalKind::DecorItems,
         target: 2,
         reward_cash: 200,
-        reward_xp: 18.0,
+        reward_xp: 10.0,
         reward_tokens: 1,
     },
     GoalDef {
@@ -102,7 +102,7 @@ pub const GOALS: &[GoalDef] = &[
         kind: GoalKind::Level,
         target: 3,
         reward_cash: 300,
-        reward_xp: 25.0,
+        reward_xp: 12.0,
         reward_tokens: 1,
     },
     GoalDef {
@@ -112,7 +112,7 @@ pub const GOALS: &[GoalDef] = &[
         kind: GoalKind::TicketsRedeemed,
         target: 40,
         reward_cash: 400,
-        reward_xp: 35.0,
+        reward_xp: 15.0,
         reward_tokens: 1,
     },
     GoalDef {
@@ -122,7 +122,7 @@ pub const GOALS: &[GoalDef] = &[
         kind: GoalKind::StaffHired,
         target: 1,
         reward_cash: 450,
-        reward_xp: 40.0,
+        reward_xp: 15.0,
         reward_tokens: 1,
     },
     GoalDef {
@@ -132,7 +132,7 @@ pub const GOALS: &[GoalDef] = &[
         kind: GoalKind::Fevers,
         target: 1,
         reward_cash: 600,
-        reward_xp: 60.0,
+        reward_xp: 25.0,
         reward_tokens: 5,
     },
     GoalDef {
@@ -142,7 +142,7 @@ pub const GOALS: &[GoalDef] = &[
         kind: GoalKind::FloorTiles,
         target: 48,
         reward_cash: 600,
-        reward_xp: 60.0,
+        reward_xp: 20.0,
         reward_tokens: 1,
     },
     GoalDef {
@@ -152,7 +152,7 @@ pub const GOALS: &[GoalDef] = &[
         kind: GoalKind::Combos,
         target: 1,
         reward_cash: 700,
-        reward_xp: 70.0,
+        reward_xp: 20.0,
         reward_tokens: 1,
     },
     GoalDef {
@@ -162,7 +162,7 @@ pub const GOALS: &[GoalDef] = &[
         kind: GoalKind::Served,
         target: 60,
         reward_cash: 800,
-        reward_xp: 80.0,
+        reward_xp: 25.0,
         reward_tokens: 1,
     },
     GoalDef {
@@ -172,7 +172,7 @@ pub const GOALS: &[GoalDef] = &[
         kind: GoalKind::TotalItems,
         target: 10,
         reward_cash: 900,
-        reward_xp: 90.0,
+        reward_xp: 25.0,
         reward_tokens: 1,
     },
     GoalDef {
@@ -182,7 +182,7 @@ pub const GOALS: &[GoalDef] = &[
         kind: GoalKind::Jackpots,
         target: 3,
         reward_cash: 1000,
-        reward_xp: 100.0,
+        reward_xp: 30.0,
         reward_tokens: 1,
     },
     GoalDef {
@@ -192,7 +192,7 @@ pub const GOALS: &[GoalDef] = &[
         kind: GoalKind::Satisfaction,
         target: 70,
         reward_cash: 1100,
-        reward_xp: 110.0,
+        reward_xp: 30.0,
         reward_tokens: 1,
     },
     GoalDef {
@@ -202,7 +202,7 @@ pub const GOALS: &[GoalDef] = &[
         kind: GoalKind::Level,
         target: 5,
         reward_cash: 1300,
-        reward_xp: 130.0,
+        reward_xp: 35.0,
         reward_tokens: 1,
     },
     GoalDef {
@@ -212,7 +212,7 @@ pub const GOALS: &[GoalDef] = &[
         kind: GoalKind::Upgrades,
         target: 4,
         reward_cash: 1500,
-        reward_xp: 150.0,
+        reward_xp: 40.0,
         reward_tokens: 1,
     },
     GoalDef {
@@ -222,7 +222,7 @@ pub const GOALS: &[GoalDef] = &[
         kind: GoalKind::Vips,
         target: 1,
         reward_cash: 1800,
-        reward_xp: 170.0,
+        reward_xp: 40.0,
         reward_tokens: 1,
     },
     GoalDef {
@@ -232,7 +232,7 @@ pub const GOALS: &[GoalDef] = &[
         kind: GoalKind::Combos,
         target: 3,
         reward_cash: 2500,
-        reward_xp: 220.0,
+        reward_xp: 60.0,
         reward_tokens: 5,
     },
     GoalDef {
@@ -242,7 +242,7 @@ pub const GOALS: &[GoalDef] = &[
         kind: GoalKind::FloorTiles,
         target: 80,
         reward_cash: 2500,
-        reward_xp: 220.0,
+        reward_xp: 50.0,
         reward_tokens: 1,
     },
     GoalDef {
@@ -252,7 +252,7 @@ pub const GOALS: &[GoalDef] = &[
         kind: GoalKind::Served,
         target: 300,
         reward_cash: 3000,
-        reward_xp: 260.0,
+        reward_xp: 60.0,
         reward_tokens: 1,
     },
     GoalDef {
@@ -262,7 +262,7 @@ pub const GOALS: &[GoalDef] = &[
         kind: GoalKind::MachineLevel,
         target: 5,
         reward_cash: 3500,
-        reward_xp: 300.0,
+        reward_xp: 70.0,
         reward_tokens: 1,
     },
     GoalDef {
@@ -272,7 +272,7 @@ pub const GOALS: &[GoalDef] = &[
         kind: GoalKind::TicketsRedeemed,
         target: 3000,
         reward_cash: 4000,
-        reward_xp: 340.0,
+        reward_xp: 80.0,
         reward_tokens: 1,
     },
     GoalDef {
@@ -282,7 +282,7 @@ pub const GOALS: &[GoalDef] = &[
         kind: GoalKind::StaffHired,
         target: 5,
         reward_cash: 5000,
-        reward_xp: 380.0,
+        reward_xp: 90.0,
         reward_tokens: 1,
     },
     GoalDef {
@@ -292,7 +292,7 @@ pub const GOALS: &[GoalDef] = &[
         kind: GoalKind::Fevers,
         target: 10,
         reward_cash: 6000,
-        reward_xp: 420.0,
+        reward_xp: 100.0,
         reward_tokens: 1,
     },
     GoalDef {
@@ -302,7 +302,7 @@ pub const GOALS: &[GoalDef] = &[
         kind: GoalKind::Combos,
         target: 6,
         reward_cash: 8000,
-        reward_xp: 480.0,
+        reward_xp: 120.0,
         reward_tokens: 1,
     },
     GoalDef {
@@ -312,7 +312,7 @@ pub const GOALS: &[GoalDef] = &[
         kind: GoalKind::Level,
         target: 10,
         reward_cash: 10000,
-        reward_xp: 560.0,
+        reward_xp: 150.0,
         reward_tokens: 1,
     },
     GoalDef {
@@ -322,7 +322,7 @@ pub const GOALS: &[GoalDef] = &[
         kind: GoalKind::LifetimeEarned,
         target: 150000,
         reward_cash: 15000,
-        reward_xp: 700.0,
+        reward_xp: 200.0,
         reward_tokens: 5,
     },
 ];

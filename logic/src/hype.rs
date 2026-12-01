@@ -72,6 +72,13 @@ impl HypeState {
         }
     }
 
+    /// Adds the charge of some plays' worth of excitement: a redeemed prize, a quick fix or a
+    /// collected jackpot. `points` is the charge in the smallest arcade. A large arcade has more
+    /// of these events, so each one counts for less, and a Fever comes as often at any size.
+    pub fn add_scaled(&mut self, points: f32) {
+        self.add(points * MIN_PLAYS_TO_FILL / self.plays_to_fill());
+    }
+
     /// Counts a paid play. `boost` multiplies the charge: 1 for a plain play.
     pub fn on_play(&mut self, boost: f32) {
         self.minute_plays += 1;

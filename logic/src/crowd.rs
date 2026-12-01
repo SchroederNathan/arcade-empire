@@ -156,6 +156,10 @@ pub const VIP_LOOKS: u32 = 2;
 /// beyond it pay a share of a visit without a walker.
 pub const MAX_WALKERS: usize = 48;
 
+/// How far the next arrival has come while the arcade is closed. A guest waits at the door, so
+/// the first one walks in soon after the first machine stands.
+pub const FIRST_GUEST: f32 = 0.8;
+
 /// A jackpot that waits on the floor. It pays `amount` when its time ends, and more when the
 /// player collects it first.
 #[derive(Clone, Debug, Default, PartialEq, Data)]
@@ -185,6 +189,7 @@ impl Crowd {
     pub fn new() -> Self {
         Self {
             satisfaction: 50.0,
+            arrival_progress: FIRST_GUEST,
             ..Self::default()
         }
     }

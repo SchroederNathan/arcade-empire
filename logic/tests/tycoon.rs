@@ -690,6 +690,29 @@ fn a_level_the_player_cannot_pay_for_changes_nothing() {
 }
 
 #[test]
+fn each_copy_of_an_item_pays_more_for_a_level_than_the_copy_before() {
+    let mut run = Run::quiet();
+    run.arcade.cash = 100_000;
+    let ids: Vec<u32> = (9..=11).map(|x| run.place("cabinet_retro", x, 9, 0)).collect();
+    let other = run.place("vending_soda", 13, 9, 0);
+    let quote = |run: &Run, id: u32| run.arcade.upgrade_price(&run.rules.catalog, id).unwrap();
+    assert_eq!(quote(&run, ids[0]), 75, "the first copy pays half the list price");
+    run.order(Order::UpgradeMachine { id: ids[0] }).unwrap();
+    assert_eq!(quote(&run, ids[1]), 86, "75 x 1.15 for the second copy at level 2");
+    assert_eq!(quote(&run, other), 110, "another item counts its own copies");
+    let cash = run.arcade.cash;
+    run.order(Order::UpgradeMachine { id: ids[1] }).unwrap();
+    assert_eq!(run.arcade.cash, cash - 86);
+    assert_eq!(quote(&run, ids[2]), 99, "75 x 1.15 x 1.15 for the third");
+    assert_eq!(quote(&run, ids[0]), 150, "the first copy to reach level 3 pays the list share");
+    assert_eq!(
+        run.arcade.sell_value(&run.rules.catalog, &run.rules.tuning, ids[1]),
+        75 + 37,
+        "a sale returns half the list price of the item and of its levels"
+    );
+}
+
+#[test]
 fn the_machine_levels_only_get_better() {
     for pair in MACHINE_LEVELS.windows(2) {
         let (low, high) = (pair[0], pair[1]);
@@ -923,7 +946,7 @@ fn a_vip_who_gets_three_plays_pays_a_large_tip_and_a_golden_token() {
         .unwrap()
         .clone();
     assert!(vip.look >= 10 && vip.look <= 11, "look {}", vip.look);
-    assert!(vip.leave_by > 0 && vip.budget >= 6 * 30);
+    assert!(vip.leave_by > 0 && vip.budget >= 6 * 24);
     assert_eq!(vip.emote.map(|(emote, _)| emote), Some(Emote::Vip));
     let (cash, tokens) = (run.arcade.cash, run.arcade.golden_tokens);
     let paid_before: i64 = run.arcade.objects.iter().map(|placed| placed.earned).sum();
@@ -1144,6 +1167,7 @@ fn a_host_walks_to_the_longest_queue_and_keeps_it_calm() {
     let patience_of_the_waiter = |hosts: u32| {
         let mut run = Run::quiet();
         run.arcade.level = 3;
+        run.arcade.cash = 5_000;
         run.hire("host", hosts);
         let cabinet = run.place("cabinet_fighter", 9, 9, 0);
         run.guest(|customer| customer.fun = 0.0);
@@ -1234,12 +1258,12 @@ fn a_guest_brings_money_for_the_plays_wanted_and_for_the_dearest_machine() {
         run.arcade
             .guest_budget(&rules.catalog, &rules.tuning, &rules.perks, archetype, eager)
     };
-    assert_eq!(budget(&run, Archetype::Casual, 0.5), 40, "four plays at $10");
-    assert_eq!(budget(&run, Archetype::Casual, 0.0), 32);
-    assert_eq!(budget(&run, Archetype::Casual, 1.0), 48);
-    assert_eq!(budget(&run, Archetype::Kid, 0.5), 24);
-    assert_eq!(budget(&run, Archetype::Pro, 0.5), 64);
-    assert_eq!(budget(&run, Archetype::Vip, 0.5), 240);
+    assert_eq!(budget(&run, Archetype::Casual, 0.5), 30, "three plays at $10");
+    assert_eq!(budget(&run, Archetype::Casual, 0.0), 24);
+    assert_eq!(budget(&run, Archetype::Casual, 1.0), 36);
+    assert_eq!(budget(&run, Archetype::Kid, 0.5), 18);
+    assert_eq!(budget(&run, Archetype::Pro, 0.5), 48);
+    assert_eq!(budget(&run, Archetype::Vip, 0.5), 180);
     run.place("dance_stage", 12, 11, 0);
     let dance = run.arcade.objects.iter().last().unwrap().id;
     assert!(

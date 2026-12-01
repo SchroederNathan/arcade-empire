@@ -14,7 +14,7 @@ fn busy_arcade() -> Arcade {
     let (catalog, tuning) = (common::catalog(), common::tuning());
     let mut arcade = Arcade::starter(&tuning);
     arcade.level = 5;
-    arcade.cash = 9_000;
+    arcade.cash = 50_000;
     let mut apply = |command: Command| arcade.apply(&catalog, &tuning, command).unwrap();
     apply(Command::BuildFloor {
         from: Tile::new(15, 9),

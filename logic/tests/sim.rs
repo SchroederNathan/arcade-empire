@@ -524,7 +524,7 @@ fn a_player_grows_an_empty_arcade_with_the_money_it_earns() {
     let takings: i64 = run.arcade.objects.iter().map(|placed| placed.earned).sum();
     assert!(takings > 300, "takings {takings}");
 
-    let expansion = 60 + 61 + 6 * 10 + 320;
+    let expansion = 60 + 61 + 6 * 10 + 600;
     let mut waited = 0;
     while run.arcade.cash < expansion {
         run.seconds(60);
@@ -563,6 +563,7 @@ fn a_higher_price_earns_more_for_each_play_and_a_lower_price_earns_less() {
         let mut run = Run::new();
         run.tuning.arrivals_per_appeal = 0.0;
         run.arcade.level = 3;
+        run.arcade.cash = 5_000;
         let cabinet = run.place("cabinet_fighter", 10, 10, 0);
         if let Some(up) = up {
             run.order(Order::StepPrice { id: cabinet, up });
@@ -640,6 +641,7 @@ fn upgrades_change_takings_wear_budgets_and_service_time() {
     run.hire("tokens", 2);
     run.hire("parts", 5);
     run.arcade.level = 3;
+    run.arcade.cash = 5_000;
     let cabinet = run.place("cabinet_fighter", 10, 10, 0);
     run.guest(|customer| customer.budget = 100);
     run.seconds(8);

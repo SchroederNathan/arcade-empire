@@ -202,16 +202,20 @@ impl Arcade {
         if copies == 0 {
             return i64::from(def.price);
         }
-        let growth = match def.category.as_str() {
+        (def.price as f32 * math::powf(Self::copy_growth(def), copies as f32)).round() as i64
+    }
+
+    /// What each copy of an item costs more than the copy before, by the item's category.
+    pub fn copy_growth(def: &ItemDef) -> f32 {
+        match def.category.as_str() {
             "arcade" => COPY_GROWTH_ARCADE,
             "decor" => COPY_GROWTH_DECOR,
             _ => COPY_GROWTH_SERVICE,
-        };
-        (def.price as f32 * math::powf(growth, copies as f32)).round() as i64
+        }
     }
 
-    /// What a sale of a placed item returns: a share of its list price and of the money spent
-    /// on its levels.
+    /// What a sale of a placed item returns: a share of its list price and of the list price of
+    /// its levels.
     pub fn sell_value(&self, catalog: &Catalog, tuning: &Tuning, id: u32) -> i64 {
         let Some(placed) = self.objects.get(id) else {
             return 0;

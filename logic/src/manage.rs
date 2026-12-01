@@ -11,6 +11,7 @@ use crate::perks::{compound, level_of, Effect, Owned, Perks};
 use crate::sim::Event;
 use crate::staff::CASHIER_PAY;
 use crate::tuning::Tuning;
+use exact_game::math;
 
 /// The player can repair a machine for free, and for a tip, when its condition is below this.
 pub const QUICK_FIX_BELOW: f32 = 0.35;
@@ -130,11 +131,22 @@ impl Arcade {
     }
 
     /// The price of the next level of a machine. `None` for an item without levels and for a
-    /// machine at the top level.
+    /// machine at the top level. The first copy of an item to reach a level pays the list share
+    /// of the item's price. Each copy after it pays more, as each copy of the item costs more.
     pub fn upgrade_price(&self, catalog: &Catalog, id: u32) -> Option<i64> {
         let placed = self.objects.get(id)?;
         let def = catalog.item(&placed.item).filter(|def| def.earns())?;
-        placed.upgrade_cost(def.price)
+        let list = placed.upgrade_cost(def.price)?;
+        let ahead = self
+            .objects
+            .iter()
+            .filter(|other| other.item == placed.item && other.level > placed.level)
+            .count();
+        if ahead == 0 {
+            return Some(list);
+        }
+        let growth = math::powf(Self::copy_growth(def), ahead as f32);
+        Some((list as f32 * growth).round() as i64)
     }
 
     /// Carries out an order. On a refusal nothing changes.
@@ -187,7 +199,7 @@ impl Arcade {
                     placed.condition = 1.0;
                 }
                 self.credit_cash(LedgerReason::Tip, QUICK_FIX_TIP * play);
-                self.hype.add(QUICK_FIX_HYPE);
+                self.hype.add_scaled(QUICK_FIX_HYPE);
                 self.xp += tuning.xp_quick_fix;
                 self.quick_fixes += 1;
                 self.outbox.push(Event::Fixed { object: id, tile });
@@ -206,7 +218,7 @@ impl Arcade {
                 if !def.earns() {
                     return Err(Refusal::NoLevels);
                 }
-                let price = placed.upgrade_cost(def.price).ok_or(Refusal::MaxLevel)?;
+                let price = self.upgrade_price(catalog, id).ok_or(Refusal::MaxLevel)?;
                 self.debit_cash(LedgerReason::Upgrade, price)?;
                 if let Some(placed) = self.objects.get_mut(id) {
                     placed.level = placed.level.max(1) + 1;
@@ -259,7 +271,7 @@ impl Arcade {
                 let pop = self.pops.remove(at);
                 let amount = (pop.amount as f32 * EARLY_POP_BONUS).round() as i64;
                 self.credit_cash(LedgerReason::Jackpot, amount);
-                self.hype.add(EARLY_POP_HYPE);
+                self.hype.add_scaled(EARLY_POP_HYPE);
                 self.outbox.push(Event::PopCollected {
                     pop: pop.id,
                     tile: pop.tile,
