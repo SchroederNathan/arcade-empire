@@ -197,7 +197,7 @@ pub fn snapshot(
                 &item.name,
                 &item.category,
                 item_detail(item),
-                item.price,
+                arcade.item_price(item).clamp(0, i64::from(u32::MAX)) as u32,
                 item.unlock_level,
                 placing(&item.id),
             )
@@ -244,7 +244,7 @@ pub fn snapshot(
             condition: (placed.condition * 100.0).round() as u32,
             uses: placed.uses,
             earned: placed.earned,
-            sell_price: (def.price as f32 * tuning.sell_refund).floor() as i64,
+            sell_price: arcade.sell_value(catalog, tuning, placed.id),
             price: arcade.price_of(catalog, perks, placed.id),
             price_step: placed.price_step,
             repair_cost: arcade.repair_cost(catalog, placed.id),
@@ -254,7 +254,7 @@ pub fn snapshot(
     let (active_name, active_price) = match &ui.tool {
         Tool::Place { item, .. } => catalog
             .item(item)
-            .map(|def| (def.name.clone(), i64::from(def.price)))
+            .map(|def| (def.name.clone(), arcade.item_price(def)))
             .unwrap_or_default(),
         Tool::Move { id, .. } => arcade
             .objects
@@ -277,7 +277,7 @@ pub fn snapshot(
     let toast_shown = !ui.toast.is_empty() && tick < ui.toast_tick + TOAST_SECONDS * u64::from(hz);
     Hud {
         cash: arcade.cash,
-        income: (arcade.last_income - arcade.last_expense) * 60,
+        income: (arcade.ledger.last_operating_income - arcade.ledger.last_operating_expense) * 60,
         customers: arcade.crowd.customers.len() as u32,
         satisfaction: arcade.crowd.satisfaction.round() as u32,
         level: arcade.level,

@@ -5,12 +5,14 @@ use arcade_empire_logic::catalog::Catalog;
 use arcade_empire_logic::grid::{Rotation, Tile};
 use arcade_empire_logic::manage::Order;
 use arcade_empire_logic::perks::{level_of, Perks};
+use arcade_empire_logic::tuning::Tuning;
 use arcade_empire_logic::Arcade;
 
 struct Game {
     arcade: Arcade,
     catalog: Catalog,
     perks: Perks,
+    tuning: Tuning,
 }
 
 impl Game {
@@ -19,11 +21,13 @@ impl Game {
             arcade: Arcade::starter(&common::tuning()),
             catalog: common::catalog(),
             perks: common::perks(),
+            tuning: common::tuning(),
         }
     }
 
     fn order(&mut self, order: Order) -> Result<(), Refusal> {
-        self.arcade.manage(&self.catalog, &self.perks, order)
+        self.arcade
+            .manage(&self.catalog, &self.tuning, &self.perks, order)
     }
 
     fn cabinet(&mut self, condition: f32) -> u32 {
@@ -45,11 +49,14 @@ impl Game {
 fn a_repair_costs_the_share_of_the_repair_price_that_the_wear_is() {
     let mut game = Game::new();
     let id = game.cabinet(0.4);
-    assert_eq!(game.arcade.repair_cost(&game.catalog, id), 9);
+    assert_eq!(game.arcade.repair_cost(&game.catalog, id), 6);
     game.order(Order::Repair { id }).unwrap();
-    assert_eq!(game.arcade.cash, 991);
+    assert_eq!(game.arcade.cash, 994);
     assert_eq!(game.arcade.objects.get(id).unwrap().condition, 1.0);
-    assert_eq!(game.arcade.minute_expense, 9);
+    assert_eq!(
+        game.arcade.ledger.minute_operating_expense, 0,
+        "a repair is paid once, so it is not a cost of every minute"
+    );
     assert_eq!(
         game.order(Order::Repair { id }),
         Err(Refusal::NothingToRepair)
@@ -63,14 +70,14 @@ fn a_repair_costs_the_share_of_the_repair_price_that_the_wear_is() {
 #[test]
 fn a_repair_the_player_cannot_pay_for_changes_nothing() {
     let mut game = Game::new();
-    let id = game.cabinet(0.0);
-    game.arcade.cash = 14;
+    let id = game.cabinet(0.5);
+    game.arcade.cash = 4;
     assert_eq!(
         game.order(Order::Repair { id }),
-        Err(Refusal::CannotAfford { price: 15 })
+        Err(Refusal::CannotAfford { price: 5 })
     );
-    assert_eq!(game.arcade.cash, 14);
-    assert_eq!(game.arcade.objects.get(id).unwrap().condition, 0.0);
+    assert_eq!(game.arcade.cash, 4);
+    assert_eq!(game.arcade.objects.get(id).unwrap().condition, 0.5);
 }
 
 #[test]
@@ -79,7 +86,11 @@ fn repair_all_fixes_every_item_for_the_sum_of_the_repairs() {
     let (a, b) = (game.cabinet(0.0), game.cabinet(0.5));
     game.cabinet(1.0);
     game.order(Order::RepairAll).unwrap();
-    assert_eq!(game.arcade.cash, 1000 - 15 - 8);
+    assert_eq!(
+        game.arcade.cash,
+        1000 - 5,
+        "the broken cabinet is repaired for free, and the worn one for half its repair price"
+    );
     for id in [a, b] {
         assert_eq!(game.arcade.objects.get(id).unwrap().condition, 1.0);
     }
@@ -95,12 +106,12 @@ fn a_price_moves_one_step_at_a_time_between_half_and_double() {
         .objects
         .add("cabinet_fighter", Tile::new(10, 10), Rotation::new(0));
     let price = |game: &Game| game.arcade.price_of(&game.catalog, &game.perks, id);
-    assert_eq!(price(&game), 6);
+    assert_eq!(price(&game), 23);
     let mut prices = Vec::new();
     while game.order(Order::StepPrice { id, up: true }).is_ok() {
         prices.push(price(&game));
     }
-    assert_eq!(prices, [9, 12]);
+    assert_eq!(prices, [35, 46]);
     assert_eq!(
         game.order(Order::StepPrice { id, up: true }),
         Err(Refusal::PriceLimit)
@@ -109,7 +120,7 @@ fn a_price_moves_one_step_at_a_time_between_half_and_double() {
     while game.order(Order::StepPrice { id, up: false }).is_ok() {
         prices.push(price(&game));
     }
-    assert_eq!(prices, [9, 6, 5, 3]);
+    assert_eq!(prices, [35, 23, 17, 12]);
     assert_eq!(
         game.order(Order::StepPrice { id: 77, up: true }),
         Err(Refusal::NoSuchObject)
@@ -189,4 +200,15 @@ fn staff_can_be_dismissed_without_a_refund_and_upgrades_cannot() {
         Err(Refusal::NoneHired)
     );
     assert_eq!(level_of(&game.arcade.perks, "posters"), 1);
+}
+
+#[test]
+fn a_machine_that_is_close_to_failing_is_repaired_for_free() {
+    let mut game = Game::new();
+    let id = game.cabinet(0.2);
+    game.arcade.cash = 0;
+    assert_eq!(game.arcade.repair_cost(&game.catalog, id), 0);
+    game.order(Order::Repair { id }).unwrap();
+    assert_eq!(game.arcade.cash, 0);
+    assert_eq!(game.arcade.objects.get(id).unwrap().condition, 1.0);
 }

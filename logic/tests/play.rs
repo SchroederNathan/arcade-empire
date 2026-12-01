@@ -48,7 +48,11 @@ fn the_place_tool_stays_active_so_several_items_can_be_placed() {
     tap_tile(&mut game, 11, 9);
     tap_tile(&mut game, 13, 9);
     assert_eq!(objects(&game).len(), 3);
-    assert_eq!(published_number(&game, "cash"), 1000.0 - 3.0 * 60.0);
+    assert_eq!(
+        published_number(&game, "cash"),
+        1000.0 - (60.0 + 64.0 + 67.0),
+        "each copy of a decoration costs 6 percent more"
+    );
 }
 
 #[test]
@@ -156,7 +160,7 @@ fn the_land_tool_buys_the_tapped_tile() {
         .plot
         .is_owned(Tile::new(17, 10)));
     assert_eq!(published_number(&game, "cash"), 940.0);
-    assert_eq!(published_number(&game, "land_price"), 63.0);
+    assert_eq!(published_number(&game, "land_price"), 61.0);
 }
 
 #[test]

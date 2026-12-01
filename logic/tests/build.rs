@@ -87,10 +87,11 @@ fn a_refused_placement_says_why_and_changes_nothing() {
         game.place("cabinet_fighter", 11, 11, 0),
         Err(Refusal::Locked { level: 3 })
     );
-    game.arcade.cash = 149;
+    game.arcade.cash = 172;
     assert_eq!(
         game.place("cabinet_retro", 12, 10, 0),
-        Err(Refusal::CannotAfford { price: 150 })
+        Err(Refusal::CannotAfford { price: 173 }),
+        "the second copy of an item costs 15 percent more"
     );
     game.arcade.cash = before.0;
     assert_eq!(game.fingerprint(), before);
@@ -306,7 +307,8 @@ fn land_is_bought_next_to_owned_land_and_each_tile_costs_more() {
     assert!(game.arcade.plot.is_owned(Tile::new(17, 10)));
     assert_eq!(
         game.arcade.land_price(&game.tuning),
-        first + game.tuning.land_price_step
+        61,
+        "each tile costs 1.2 percent more than the tile before"
     );
     game.apply(Command::BuyLand {
         tile: Tile::new(18, 10),
@@ -326,7 +328,7 @@ fn a_land_rectangle_buys_connected_unowned_tiles_with_progressive_pricing() {
     let mut game = Game::new();
     game.arcade.cash = 5_000;
     let before = game.arcade.plot.owned_count();
-    let expected = 60 + 63 + 66 + 69;
+    let expected = 60 + 61 + 61 + 62;
     game.apply(Command::BuyLandRect {
         from: Tile::new(16, 9),
         to: Tile::new(18, 10),
@@ -357,7 +359,7 @@ fn expand_floor_buys_adjacent_land_and_lays_floor_in_one_undoable_step() {
     .unwrap();
     assert_eq!(game.arcade.plot.owned_count(), owned_before + 2);
     assert_eq!(game.arcade.plot.floor_count(), floor_before + 6);
-    assert_eq!(game.arcade.cash, 5_000 - (60 + 63) - 6 * 10);
+    assert_eq!(game.arcade.cash, 5_000 - (60 + 61) - 6 * 10);
     game.apply(Command::Undo).unwrap();
     assert_eq!(game.arcade.plot.owned_count(), owned_before);
     assert_eq!(game.arcade.plot.floor_count(), floor_before);

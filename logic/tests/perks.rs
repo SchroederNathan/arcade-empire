@@ -1,4 +1,4 @@
-use arcade_empire_logic::perks::{level_of, total, wages, Effect, Owned, Perks};
+use arcade_empire_logic::perks::{compound, count, level_of, total, wages, Effect, Owned, Perks};
 
 fn perks() -> Perks {
     exact_game::json::from_str(include_str!("../../perks.json")).unwrap()
@@ -45,8 +45,8 @@ fn each_level_of_a_perk_costs_more_than_the_level_before() {
     let perks = perks();
     let posters = perks.get("posters").unwrap();
     assert_eq!(posters.price_at(0), 300);
-    assert_eq!(posters.price_at(1), 540);
-    assert_eq!(posters.price_at(2), 972);
+    assert_eq!(posters.price_at(1), 510);
+    assert_eq!(posters.price_at(2), 867);
 }
 
 #[test]
@@ -54,7 +54,14 @@ fn an_effect_adds_up_over_the_levels_the_player_owns() {
     let perks = perks();
     let mine = owned(&[("posters", 3), ("technician", 2), ("tokens", 1)]);
     assert!((total(&perks, &mine, Effect::Arrivals) - 0.3).abs() < 1e-6);
-    assert!((total(&perks, &mine, Effect::Repair) - 0.008).abs() < 1e-6);
+    assert_eq!(count(&perks, &mine, Effect::Repair), 2, "two technicians");
+    assert!((compound(&perks, &mine, Effect::Revenue) - 1.12).abs() < 1e-6);
+    let two = owned(&[("tokens", 2)]);
+    assert!(
+        (compound(&perks, &two, Effect::Revenue) - 1.12 * 1.12).abs() < 1e-5,
+        "each Token Bonus level multiplies the level before"
+    );
+    assert_eq!(compound(&perks, &[], Effect::Revenue), 1.0);
     assert_eq!(total(&perks, &mine, Effect::Budget), 0.0);
     assert_eq!(total(&perks, &[], Effect::Arrivals), 0.0);
     assert_eq!(level_of(&mine, "posters"), 3);
@@ -69,7 +76,7 @@ fn only_staff_draw_wages() {
             &perks,
             &owned(&[("technician", 2), ("host", 1), ("posters", 9)])
         ),
-        17
+        2 * 8 + 7
     );
     assert_eq!(wages(&perks, &[]), 0);
 }
@@ -77,10 +84,13 @@ fn only_staff_draw_wages() {
 #[test]
 fn a_broken_row_is_reported() {
     let mut perks = perks();
-    perks.perks[0].effect = "teleport".into();
-    perks.perks[1].kind = "robot".into();
-    perks.perks[4].wage_per_minute = 3;
-    let copy = perks.perks[2].clone();
+    let row = |perks: &Perks, id: &str| perks.perks.iter().position(|perk| perk.id == id).unwrap();
+    let (technician, host) = (row(&perks, "technician"), row(&perks, "host"));
+    let (posters, cashier) = (row(&perks, "posters"), row(&perks, "cashier"));
+    perks.perks[technician].effect = "teleport".into();
+    perks.perks[host].kind = "robot".into();
+    perks.perks[posters].wage_per_minute = 3;
+    let copy = perks.perks[cashier].clone();
     perks.perks.push(copy);
     let report = perks.problems().join("\n");
     assert!(report.contains("technician: unknown effect"));

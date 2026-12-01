@@ -139,24 +139,25 @@ fn the_selected_item_shows_its_price_and_what_a_repair_costs() {
             fresh.repair_cost,
             fresh.broken
         ),
-        (2, 0, 0, false)
+        (10, 0, 0, false)
     );
-    arcade.objects.get_mut(id).unwrap().condition = 0.0;
+    arcade.objects.get_mut(id).unwrap().condition = 0.5;
     arcade
         .manage(
             &catalog,
+            &tuning,
             &perks,
             arcade_empire_logic::manage::Order::StepPrice { id, up: true },
         )
         .unwrap();
     let worn = hud(&arcade, &ui, 0);
-    assert_eq!((worn.selected.price, worn.selected.price_step), (3, 1));
+    assert_eq!((worn.selected.price, worn.selected.price_step), (15, 1));
     assert_eq!(
         (worn.selected.repair_cost, worn.selected.broken),
-        (15, true)
+        (5, false)
     );
-    assert_eq!(worn.repair_all, 15);
-    assert_eq!((worn.items, worn.upkeep, worn.wages), (1, 1, 0));
+    assert_eq!(worn.repair_all, 5);
+    assert_eq!((worn.items, worn.upkeep, worn.wages), (1, 3, 0));
 }
 
 #[test]
@@ -175,6 +176,7 @@ fn staff_and_upgrades_are_listed_with_their_level_price_and_lock() {
     arcade
         .manage(
             &catalog,
+            &tuning,
             &perks,
             arcade_empire_logic::manage::Order::Hire {
                 perk: "technician".into(),
@@ -188,5 +190,5 @@ fn staff_and_upgrades_are_listed_with_their_level_price_and_lock() {
         (1, 640, false)
     );
     assert!(!technician.affordable);
-    assert_eq!((hud.cash, hud.wages), (600, 6));
+    assert_eq!((hud.cash, hud.wages), (600, 8));
 }

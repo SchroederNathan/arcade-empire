@@ -19,7 +19,7 @@ fn claiming_a_goal_before_completion_is_refused_and_changes_nothing() {
     assert!(!goal.ready);
     assert!(!goal.done);
     assert_eq!(
-        arcade.manage(&catalog, &perks, Order::ClaimGoal),
+        arcade.manage(&catalog, &tuning, &perks, Order::ClaimGoal),
         Err(Refusal::GoalNotReady)
     );
     assert_eq!((arcade.cash, arcade.xp, arcade.goal_step), before);
@@ -45,7 +45,7 @@ fn placing_a_cabinet_completes_the_first_goal_and_claiming_grants_rewards() {
     assert_eq!(goal.progress, 1);
     let cash_before = arcade.cash;
     let xp_before = arcade.xp;
-    arcade.manage(&catalog, &perks, Order::ClaimGoal).unwrap();
+    arcade.manage(&catalog, &tuning, &perks, Order::ClaimGoal).unwrap();
     assert_eq!(arcade.goal_step, 1);
     assert_eq!(arcade.cash, cash_before + GOALS[0].reward_cash);
     assert_eq!(arcade.xp, xp_before + GOALS[0].reward_xp);
@@ -63,7 +63,7 @@ fn finishing_all_goals_marks_done_and_refuses_extra_claims() {
     assert!(goal.done);
     assert!(!goal.ready);
     assert_eq!(
-        arcade.manage(&catalog, &perks, Order::ClaimGoal),
+        arcade.manage(&catalog, &tuning, &perks, Order::ClaimGoal),
         Err(Refusal::AllGoalsDone)
     );
 }

@@ -7,12 +7,14 @@ pub const TABLE: &str = "perks.json";
 /// What a perk changes. `amount` in the table is the change for each level.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Effect {
-    /// Condition restored each second on the most worn item.
+    /// A technician: walks to the most worn machine and repairs it.
     Repair,
-    /// Mood points added to each finished play.
+    /// A host: mood points added to each play that ends near the host.
     Mood,
-    /// The share of time saved at food and prize counters.
+    /// A cashier: the share of time saved at the counter that the cashier staffs.
     ServiceSpeed,
+    /// A cleaner: sweeps litter.
+    Clean,
     /// Added to the share of income earned while away.
     OfflineRate,
     /// Hours added to the longest absence that earns.
@@ -25,6 +27,12 @@ pub enum Effect {
     Wear,
     /// The share of extra money that guests bring.
     Budget,
+    /// Seconds added to each Fever.
+    FeverSeconds,
+    /// The share of extra tickets.
+    Tickets,
+    /// Added to the chance that a play hits a jackpot.
+    Jackpot,
 }
 
 impl Effect {
@@ -39,6 +47,10 @@ impl Effect {
             "revenue" => Self::Revenue,
             "wear" => Self::Wear,
             "budget" => Self::Budget,
+            "clean" => Self::Clean,
+            "fever_seconds" => Self::FeverSeconds,
+            "tickets" => Self::Tickets,
+            "jackpot" => Self::Jackpot,
             _ => return None,
         })
     }
@@ -135,6 +147,35 @@ pub fn total(perks: &Perks, owned: &[Owned], effect: Effect) -> f32 {
         .filter(|perk| perk.effect() == Some(effect))
         .map(|perk| perk.amount * level_of(owned, &perk.id) as f32)
         .sum()
+}
+
+/// The product of an effect over the owned perks: each level multiplies by one plus the amount.
+pub fn compound(perks: &Perks, owned: &[Owned], effect: Effect) -> f32 {
+    perks
+        .perks
+        .iter()
+        .filter(|perk| perk.effect() == Some(effect))
+        .map(|perk| math::powf(1.0 + perk.amount, level_of(owned, &perk.id) as f32))
+        .product()
+}
+
+/// The owned levels of the perks with an effect. For staff it is the head count.
+pub fn count(perks: &Perks, owned: &[Owned], effect: Effect) -> u32 {
+    perks
+        .perks
+        .iter()
+        .filter(|perk| perk.effect() == Some(effect))
+        .map(|perk| level_of(owned, &perk.id))
+        .sum()
+}
+
+/// The amount of one level of the first perk with an effect.
+pub fn amount(perks: &Perks, effect: Effect) -> f32 {
+    perks
+        .perks
+        .iter()
+        .find(|perk| perk.effect() == Some(effect))
+        .map_or(0.0, |perk| perk.amount)
 }
 
 /// The wages for one minute.

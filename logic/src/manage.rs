@@ -1,21 +1,45 @@
-//! Management: repairs, prices, staff and upgrades. These orders cannot be undone.
+//! Management: repairs, prices, machine levels, staff, upgrades, jackpots, boosts and the
+//! franchise. These orders cannot be undone.
 use crate::arcade::Arcade;
 use crate::build::Refusal;
-use crate::catalog::Catalog;
+use crate::catalog::{Behavior, Catalog};
+use crate::combos::PAY_PER_DISCOVERY;
 use crate::goals;
+use crate::ledger::{boost_offer, grant_gift, LedgerReason, FEVER_NOW};
 use crate::objects::PRICE_STEPS;
-use crate::perks::{level_of, total, Effect, Owned, Perks};
+use crate::perks::{compound, level_of, Effect, Owned, Perks};
+use crate::sim::Event;
+use crate::staff::CASHIER_PAY;
+use crate::tuning::Tuning;
+
+/// The player can repair a machine for free, and for a tip, when its condition is below this.
+pub const QUICK_FIX_BELOW: f32 = 0.35;
+/// What a quick fix pays, as a multiple of one play.
+pub const QUICK_FIX_TIP: i64 = 3;
+pub const QUICK_FIX_HYPE: f32 = 4.0;
+/// What a jackpot pays when the player collects it before its time ends.
+pub const EARLY_POP_BONUS: f32 = 1.5;
+pub const EARLY_POP_HYPE: f32 = 6.0;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Order {
+    /// A full repair. It is free for a machine that is close to failing.
     Repair {
         id: u32,
     },
     RepairAll,
+    /// Repairs a machine that is close to failing, for free and for a tip.
+    QuickFix {
+        id: u32,
+    },
     /// Moves an item's price one step up or down.
     StepPrice {
         id: u32,
         up: bool,
+    },
+    /// Buys the next level of a machine.
+    UpgradeMachine {
+        id: u32,
     },
     /// Hires one more of a staff role, or buys the next level of an upgrade.
     Hire {
@@ -26,28 +50,76 @@ pub enum Order {
         perk: String,
     },
     ClaimGoal,
+    /// Collects a jackpot before its time ends, for more money.
+    CollectPop {
+        id: u32,
+    },
+    /// Spends Golden Tokens on a boost: `income_2x` or `fever_now`.
+    UseBoost {
+        kind: String,
+    },
+    /// Records an entitlement and gives what it holds. An id is applied once.
+    Grant {
+        id: String,
+    },
+    /// Sells the arcade for stars and starts a new location.
+    Franchise,
 }
 
 impl Arcade {
-    /// What a full repair of an item costs now.
+    /// What a full repair of an item costs now. A machine that is close to failing is repaired
+    /// for free.
     pub fn repair_cost(&self, catalog: &Catalog, id: u32) -> i64 {
         let Some(placed) = self.objects.get(id) else {
             return 0;
         };
+        if placed.condition < QUICK_FIX_BELOW {
+            return 0;
+        }
         let cost = catalog.item(&placed.item).map_or(0, |def| def.repair_cost);
         (cost as f32 * (1.0 - placed.condition)).ceil() as i64
     }
 
-    /// What a customer pays for one use of an item.
+    /// Whether an item has wear to repair.
+    fn worn(&self, catalog: &Catalog, id: u32) -> bool {
+        self.objects.get(id).is_some_and(|placed| {
+            placed.condition < 1.0
+                && catalog
+                    .item(&placed.item)
+                    .is_some_and(|def| def.repair_cost > 0 || def.wear_per_use > 0.0)
+        })
+    }
+
+    /// What every dollar of takings is multiplied by for good: the found combos, the franchise
+    /// stars and the entitlements.
+    pub fn global_pay_mult(&self) -> f32 {
+        (1.0 + PAY_PER_DISCOVERY * self.discovered_combos.len() as f32)
+            * self.star_mult()
+            * self.ledger.entitlement_mult()
+    }
+
+    /// What a customer pays for one use of an item: the list price with the player's price
+    /// step, the machine's level, the Token Bonus, the combos, a cashier and the permanent
+    /// bonuses. A Fever and a boost pay the arcade more and cost the customer the same.
     pub fn price_of(&self, catalog: &Catalog, perks: &Perks, id: u32) -> i64 {
         let Some(placed) = self.objects.get(id) else {
             return 0;
         };
-        let list = catalog
-            .item(&placed.item)
-            .map_or(0, |def| def.revenue_per_use);
-        let bonus = 1.0 + total(perks, &self.perks, Effect::Revenue);
-        (list as f32 * placed.price_factor() * bonus).round() as i64
+        let Some(def) = catalog.item(&placed.item) else {
+            return 0;
+        };
+        if def.revenue_per_use == 0 {
+            return 0;
+        }
+        let served = def.behavior() == Some(Behavior::FoodService) && self.staff.serving(id);
+        let price = def.revenue_per_use as f32
+            * placed.price_factor()
+            * placed.stats().pay
+            * compound(perks, &self.perks, Effect::Revenue)
+            * (1.0 + self.combos.bonus(id).pay)
+            * if served { 1.0 + CASHIER_PAY } else { 1.0 }
+            * self.global_pay_mult();
+        (price.round() as i64).max(1)
     }
 
     /// The price of the next level of a perk, when it has one.
@@ -57,19 +129,19 @@ impl Arcade {
         (level < perk.max_level).then(|| perk.price_at(level))
     }
 
-    fn pay(&mut self, price: i64) -> Result<(), Refusal> {
-        if price > self.cash {
-            return Err(Refusal::CannotAfford { price });
-        }
-        self.cash -= price;
-        self.minute_expense += price;
-        Ok(())
+    /// The price of the next level of a machine. `None` for an item without levels and for a
+    /// machine at the top level.
+    pub fn upgrade_price(&self, catalog: &Catalog, id: u32) -> Option<i64> {
+        let placed = self.objects.get(id)?;
+        let def = catalog.item(&placed.item).filter(|def| def.earns())?;
+        placed.upgrade_cost(def.price)
     }
 
     /// Carries out an order. On a refusal nothing changes.
     pub fn manage(
         &mut self,
         catalog: &Catalog,
+        tuning: &Tuning,
         perks: &Perks,
         order: Order,
     ) -> Result<(), Refusal> {
@@ -78,27 +150,47 @@ impl Arcade {
                 if self.objects.get(id).is_none() {
                     return Err(Refusal::NoSuchObject);
                 }
-                let cost = self.repair_cost(catalog, id);
-                if cost == 0 {
+                if !self.worn(catalog, id) {
                     return Err(Refusal::NothingToRepair);
                 }
-                self.pay(cost)?;
+                self.debit_cash(LedgerReason::Repair, self.repair_cost(catalog, id))?;
                 if let Some(placed) = self.objects.get_mut(id) {
                     placed.condition = 1.0;
                 }
             }
             Order::RepairAll => {
-                let ids: Vec<u32> = self.objects.iter().map(|placed| placed.id).collect();
-                let cost: i64 = ids.iter().map(|id| self.repair_cost(catalog, *id)).sum();
-                if cost == 0 {
+                let ids: Vec<u32> = self
+                    .objects
+                    .iter()
+                    .map(|placed| placed.id)
+                    .filter(|id| self.worn(catalog, *id))
+                    .collect();
+                if ids.is_empty() {
                     return Err(Refusal::NothingToRepair);
                 }
-                self.pay(cost)?;
+                let cost: i64 = ids.iter().map(|id| self.repair_cost(catalog, *id)).sum();
+                self.debit_cash(LedgerReason::Repair, cost)?;
                 for id in ids {
                     if let Some(placed) = self.objects.get_mut(id) {
                         placed.condition = 1.0;
                     }
                 }
+            }
+            Order::QuickFix { id } => {
+                let placed = self.objects.get(id).ok_or(Refusal::NoSuchObject)?;
+                if placed.condition >= QUICK_FIX_BELOW || !self.worn(catalog, id) {
+                    return Err(Refusal::NotFailing);
+                }
+                let tile = placed.at;
+                let play = self.price_of(catalog, perks, id);
+                if let Some(placed) = self.objects.get_mut(id) {
+                    placed.condition = 1.0;
+                }
+                self.credit_cash(LedgerReason::Tip, QUICK_FIX_TIP * play);
+                self.hype.add(QUICK_FIX_HYPE);
+                self.xp += tuning.xp_quick_fix;
+                self.quick_fixes += 1;
+                self.outbox.push(Event::Fixed { object: id, tile });
             }
             Order::StepPrice { id, up } => {
                 let placed = self.objects.get_mut(id).ok_or(Refusal::NoSuchObject)?;
@@ -108,6 +200,18 @@ impl Arcade {
                 }
                 placed.price_step = step;
             }
+            Order::UpgradeMachine { id } => {
+                let placed = self.objects.get(id).ok_or(Refusal::NoSuchObject)?;
+                let def = catalog.item(&placed.item).ok_or(Refusal::UnknownItem)?;
+                if !def.earns() {
+                    return Err(Refusal::NoLevels);
+                }
+                let price = placed.upgrade_cost(def.price).ok_or(Refusal::MaxLevel)?;
+                self.debit_cash(LedgerReason::Upgrade, price)?;
+                if let Some(placed) = self.objects.get_mut(id) {
+                    placed.level = placed.level.max(1) + 1;
+                }
+            }
             Order::Hire { perk } => {
                 let def = perks.get(&perk).ok_or(Refusal::UnknownPerk)?;
                 if def.unlock_level > self.level {
@@ -116,7 +220,7 @@ impl Arcade {
                     });
                 }
                 let price = self.perk_price(perks, &perk).ok_or(Refusal::MaxLevel)?;
-                self.pay(price)?;
+                self.debit_cash(LedgerReason::Upgrade, price)?;
                 match self.perks.iter_mut().find(|owned| owned.id == perk) {
                     Some(owned) => owned.level += 1,
                     None => self.perks.push(Owned { id: perk, level: 1 }),
@@ -141,11 +245,53 @@ impl Arcade {
                 if progress < def.target {
                     return Err(Refusal::GoalNotReady);
                 }
-                self.cash += def.reward_cash;
+                self.credit_cash(LedgerReason::Goal, def.reward_cash);
+                self.credit_tokens(LedgerReason::Goal, def.reward_tokens);
                 self.xp += def.reward_xp;
                 self.goal_step += 1;
             }
+            Order::CollectPop { id } => {
+                let at = self
+                    .pops
+                    .iter()
+                    .position(|pop| pop.id == id)
+                    .ok_or(Refusal::NoSuchPop)?;
+                let pop = self.pops.remove(at);
+                let amount = (pop.amount as f32 * EARLY_POP_BONUS).round() as i64;
+                self.credit_cash(LedgerReason::Jackpot, amount);
+                self.hype.add(EARLY_POP_HYPE);
+                self.outbox.push(Event::PopCollected {
+                    pop: pop.id,
+                    tile: pop.tile,
+                    amount,
+                    early: true,
+                });
+            }
+            Order::UseBoost { kind } => {
+                let (tokens, seconds) = boost_offer(&kind).ok_or(Refusal::UnknownBoost)?;
+                if kind == FEVER_NOW && (self.hype.in_fever() || self.hype.forced) {
+                    return Err(Refusal::FeverRunning);
+                }
+                self.debit_tokens(LedgerReason::Boost, tokens)?;
+                if kind == FEVER_NOW {
+                    self.hype.trigger_fever_now();
+                } else {
+                    self.ledger.add_boost(&kind, seconds);
+                }
+            }
+            Order::Grant { id } => {
+                if !self.ledger.grant(&id) {
+                    return Err(Refusal::AlreadyGranted);
+                }
+                let (cash, tokens) = grant_gift(&id);
+                self.credit_cash(LedgerReason::Grant, cash);
+                self.credit_tokens(LedgerReason::Grant, tokens);
+            }
+            Order::Franchise => {
+                self.franchise(tuning)?;
+            }
         }
+        self.dirty += 1;
         Ok(())
     }
 }

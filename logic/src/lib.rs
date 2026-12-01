@@ -6,12 +6,16 @@ pub mod arcade;
 pub mod atlas;
 pub mod build;
 pub mod catalog;
+pub mod combos;
 pub mod crowd;
+pub mod franchise;
 pub mod gesture;
 pub mod goals;
 pub mod grid;
 pub mod hud;
+pub mod hype;
 pub mod iso;
+pub mod ledger;
 pub mod manage;
 pub mod objects;
 pub mod path;
@@ -21,12 +25,14 @@ pub mod plot;
 pub mod save;
 pub mod scene;
 pub mod sim;
+pub mod staff;
 pub mod tuning;
 pub mod ui;
 pub mod view;
 
 pub use arcade::Arcade;
 use catalog::Catalog;
+use combos::Combos;
 use exact_game::audio::{self, Synth};
 use exact_game::*;
 use gesture::{Contact, Gesture, Lift, Tracking};
@@ -75,6 +81,8 @@ pub struct Session {
     pub saved_cash: i64,
     pub saved_revision: u32,
     pub saved_goal: u32,
+    /// The arcade's count of management orders at the last save.
+    pub saved_dirty: u32,
 }
 
 /// Wheel movement that doubles the zoom.
@@ -92,6 +100,7 @@ impl Game for ArcadeEmpire {
         asset::Table::of::<Catalog>(catalog::TABLE),
         asset::Table::of::<Tuning>(tuning::TABLE),
         asset::Table::of::<Perks>(perks::TABLE),
+        asset::Table::of::<Combos>(combos::TABLE),
     ];
     type Args = Options;
 
@@ -426,17 +435,17 @@ fn keep(w: &mut World, input: &Input) {
         session.saved_cash = arcade.cash;
         session.saved_revision = arcade.revision;
         session.saved_goal = arcade.goal_step;
+        session.saved_dirty = arcade.dirty;
         let Some(text) = loaded else {
             continue;
         };
         let restored = save::decode(&text).and_then(|saved| {
-            let back = save::restore(&saved, catalog, perks)?;
-            let away = save::away(&saved, now_ms, tuning, perks, &back.perks);
+            let mut back = save::restore(&saved, catalog, perks)?;
+            let away = save::welcome_back(&mut back, &saved, now_ms, tuning, perks);
             Ok((back, away))
         });
         match restored {
             Ok((mut back, away)) => {
-                back.cash += away.earned;
                 back.revision = arcade.revision + 1;
                 back.paths_revision = back.revision;
                 *arcade = back;
@@ -452,6 +461,7 @@ fn keep(w: &mut World, input: &Input) {
                 session.saved_cash = arcade.cash - away.earned;
                 session.saved_revision = arcade.revision;
                 session.saved_goal = arcade.goal_step;
+                session.saved_dirty = arcade.dirty;
             }
             Err(_) => {
                 w.emit("loadfailed");
@@ -466,7 +476,8 @@ fn keep(w: &mut World, input: &Input) {
         return;
     }
     let rebuilt = arcade.revision != session.saved_revision || arcade.goal_step != session.saved_goal;
-    let changed = rebuilt || arcade.cash != session.saved_cash;
+    let changed =
+        rebuilt || arcade.cash != session.saved_cash || arcade.dirty != session.saved_dirty;
     let wait = if rebuilt {
         hz
     } else {
@@ -479,6 +490,7 @@ fn keep(w: &mut World, input: &Input) {
         session.saved_cash = arcade.cash;
         session.saved_revision = arcade.revision;
         session.saved_goal = arcade.goal_step;
+        session.saved_dirty = arcade.dirty;
     }
 }
 
@@ -599,10 +611,11 @@ fn play(w: &mut World, input: &Input, gestures: &[Gesture], muted: bool) {
 
 /// Runs the arcade for one tick and tells the player what happened.
 fn simulate(w: &mut World, muted: bool) {
-    let (Ok(catalog), Ok(tuning), Ok(perks)) = (
+    let (Ok(catalog), Ok(tuning), Ok(perks), Ok(combos)) = (
         w.table::<Catalog>(catalog::TABLE),
         w.table::<Tuning>(tuning::TABLE),
         w.table::<Perks>(perks::TABLE),
+        w.table::<Combos>(combos::TABLE),
     ) else {
         return;
     };
@@ -612,7 +625,7 @@ fn simulate(w: &mut World, muted: bool) {
     };
     let mut arcade = w.resource_mut::<Arcade>();
     let mut dice = || w.rand(0.0f32..1.0);
-    let events = arcade.step(catalog, tuning, perks, clock, &mut dice);
+    let events = arcade.step(catalog, tuning, perks, combos, clock, &mut dice);
     let open = !arcade.crowd.customers.is_empty()
         || arcade.arrivals_per_minute(catalog, tuning, perks) > 0.0;
     drop(arcade);
@@ -639,6 +652,17 @@ fn simulate(w: &mut World, muted: bool) {
                     coin_tiles.push(tile);
                     sfx.push("coin");
                 }
+                // The scene, the sounds and the HUD for these arrive with the next change.
+                Event::FeverStart
+                | Event::FeverEnd { .. }
+                | Event::ComboFound { .. }
+                | Event::Fixed { .. }
+                | Event::TicketsRedeemed { .. }
+                | Event::Jackpot { .. }
+                | Event::PopCollected { .. }
+                | Event::VipArrived { .. }
+                | Event::VipServed { .. }
+                | Event::Franchised { .. } => {}
             }
         }
     }

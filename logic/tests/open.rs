@@ -110,7 +110,7 @@ fn a_machine_shows_its_active_frames_only_while_a_customer_plays() {
 fn the_hud_shows_income_satisfaction_and_experience() {
     let mut game = open_with_cabinets(2);
     assert_eq!(published_number(&game, "satisfaction"), 50.0);
-    assert_eq!(published_number(&game, "xp_next"), 30.0);
+    assert_eq!(published_number(&game, "xp_next"), 20.0);
     game.run(125_000.0);
     assert!(published_number(&game, "income") > 0.0);
     assert!(published_number(&game, "xp") + published_number(&game, "level") > 1.0);

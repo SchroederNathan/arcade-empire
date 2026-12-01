@@ -69,8 +69,12 @@ pub struct ItemDef {
     pub sprite: String,
     pub rotations: u32,
     pub animations: Vec<String>,
-    /// Customer interests that the item serves.
+    /// Customer interests that the item serves, and the words that combos look for.
     pub tags: Vec<String>,
+    /// Tickets that a guest wins with each play.
+    pub tickets_per_use: u32,
+    /// The colour of the light that the item throws on the floor, as `#rrggbb`. Empty for none.
+    pub glow: String,
 }
 
 impl ItemDef {
@@ -98,6 +102,19 @@ impl ItemDef {
                 at.offset(dx, dy)
             })
             .collect()
+    }
+
+    /// Whether a guest pays at the item or trades tickets there. Such an item has levels.
+    pub fn earns(&self) -> bool {
+        matches!(
+            self.behavior(),
+            Some(Behavior::TimedAttraction | Behavior::FoodService | Behavior::PrizeRedemption)
+        )
+    }
+
+    /// Whether a combo's word names the item: its id, its category or one of its tags.
+    pub fn answers(&self, word: &str) -> bool {
+        self.id == word || self.category == word || self.tags.iter().any(|tag| tag == word)
     }
 
     /// The rotation whose frames draw the item. An item with one drawn rotation always uses it.
@@ -187,6 +204,15 @@ impl Catalog {
             }
             if !(0.0..=1.0).contains(&item.wear_per_use) {
                 wrong("wear per use is between 0 and 1".into());
+            }
+            let hex = item.glow.strip_prefix('#').unwrap_or("x");
+            if !item.glow.is_empty()
+                && !(hex.len() == 6 && hex.chars().all(|digit| digit.is_ascii_hexdigit()))
+            {
+                wrong("the glow is empty or a colour such as #52e5ff".into());
+            }
+            if item.tickets_per_use > 0 && behavior != Behavior::TimedAttraction {
+                wrong("only a machine that guests play gives tickets".into());
             }
             if item.rotations != 1 && item.rotations != 4 {
                 wrong("rotations is 1 or 4".into());

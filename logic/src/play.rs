@@ -108,7 +108,7 @@ impl Table<'_> {
 
     /// Carries out a management order and tells the player when the arcade refuses it.
     fn manage(&mut self, order: Order) -> bool {
-        let result = self.arcade.manage(self.catalog, self.perks, order);
+        let result = self.arcade.manage(self.catalog, self.tuning, self.perks, order);
         if let Err(refusal) = &result {
             self.ui.say(refusal.message(), self.tick);
             self.feedback.push(Feedback::Refused);
@@ -425,7 +425,7 @@ pub fn ghost(arcade: &Arcade, ui: &Ui, catalog: &Catalog) -> Option<Ghost> {
         _ => return None,
     };
     let def = catalog.item(&item)?;
-    let affordable = moving.is_some() || i64::from(def.price) <= arcade.cash;
+    let affordable = moving.is_some() || arcade.item_price(def) <= arcade.cash;
     let allowed = affordable
         && arcade
             .can_place(catalog, &item, ui.hover, rotation, moving)
