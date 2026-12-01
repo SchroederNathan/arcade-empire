@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { decodePng, encodePng } from './png.mjs';
-import { layout, pack, refusal } from './pack.mjs';
+import { layout, pack, packPages, refusal } from './pack.mjs';
 
 const solid = (name, width, height, value) => {
   const pixels = new Uint8Array(width * height * 4);
@@ -70,4 +70,19 @@ test('a sprite that breaks the art standard is refused with the reason', () => {
 test('sprites that cannot fit in 2048 by 2048 are refused', () => {
   const sprites = Array.from({ length: 5 }, (_, i) => ({ name: `machines/m${i}/idle.0.0`, width: 1024, height: 1024 }));
   expect(() => layout(sprites)).toThrow('do not fit');
+});
+
+test('packPages splits machines and other sprites across two pages with stable names', () => {
+  const sprites = [
+    solid('machines/a/idle.0.0', 64, 96, 10),
+    solid('floors/c', 64, 32, 30),
+    solid('world/mat', 64, 32, 40),
+  ];
+  const { images, files, atlas } = packPages(sprites);
+  expect(images.length).toBe(2);
+  expect(files).toEqual(['art/atlas.png', 'art/atlas2.png']);
+  expect(atlas.pages).toEqual(['atlas.tex', 'atlas2.tex']);
+  expect(atlas.sprites.find((s) => s.name === 'machines/a/idle.0.0').page).toBe(0);
+  expect(atlas.sprites.find((s) => s.name === 'floors/c').page).toBe(1);
+  expect(atlas.sprites.find((s) => s.name === 'world/mat').page).toBe(1);
 });

@@ -218,7 +218,7 @@ pub fn present(p: &mut Present<'_>) {
 }
 
 fn sync_alerts(w: &mut World) {
-    let wanted: Vec<(u32, Vec3, [u16; 4])> = {
+    let wanted: Vec<(u32, Vec3, [u16; 4], String)> = {
         let arcade = w.resource::<Arcade>();
         let (Ok(atlas), Ok(catalog)) = (
             w.table::<Atlas>(atlas::TABLE),
@@ -229,6 +229,7 @@ fn sync_alerts(w: &mut World) {
         let Some(frame) = atlas.find("fx/wrench") else {
             return;
         };
+        let tex = atlas.texture(frame.page).to_owned();
         arcade
             .objects
             .iter()
@@ -243,7 +244,7 @@ fn sync_alerts(w: &mut World) {
                     (placed.at.x + turned.width - 1) as f32,
                     (placed.at.y + turned.depth - 1) as f32,
                 ) + FX_BIAS;
-                Some((placed.id, Vec3::new(at.x, at.y + 44.0, z), frame.frame()))
+                Some((placed.id, Vec3::new(at.x, at.y + 44.0, z), frame.frame(), tex.clone()))
             })
             .collect()
     };
@@ -252,7 +253,7 @@ fn sync_alerts(w: &mut World) {
         .iter()
         .map(|(entity, badge)| (badge.object, entity))
         .collect();
-    for (object, position, frame) in wanted {
+    for (object, position, frame, texture) in wanted {
         if let Some(at) = shown.iter().position(|(id, _)| *id == object) {
             let (_, entity) = shown.swap_remove(at);
             w.require_mut::<Transform>(entity).position = position;
@@ -263,7 +264,7 @@ fn sync_alerts(w: &mut World) {
                     anchor: Vec2::new(0.5, 0.0),
                     frame,
                     alpha: AlphaMode::Mask,
-                    ..Sprite::new(atlas::TEXTURE, [f32::from(frame[2]), f32::from(frame[3])])
+                    ..Sprite::new(texture, [f32::from(frame[2]), f32::from(frame[3])])
                 },
                 AlertBadge { object },
             ));
@@ -280,7 +281,7 @@ fn sync_popups(w: &mut World) {
     if active {
         w.busy("animating world feedback");
     }
-    let wanted: Vec<(u32, Vec3, [u16; 4], Color)> = {
+    let wanted: Vec<(u32, Vec3, [u16; 4], Color, String)> = {
         let effects = w.resource::<Effects>();
         let Ok(atlas) = w.table::<Atlas>(atlas::TABLE) else {
             return;
@@ -301,6 +302,7 @@ fn sync_popups(w: &mut World) {
                     Vec3::new(at.x, at.y + 34.0 + rise * 26.0, z),
                     frame.frame(),
                     color,
+                    atlas.texture(frame.page).to_owned(),
                 ))
             })
             .collect()
@@ -310,7 +312,7 @@ fn sync_popups(w: &mut World) {
         .iter()
         .map(|(entity, sprite)| (sprite.id, entity))
         .collect();
-    for (id, position, frame, color) in wanted {
+    for (id, position, frame, color, texture) in wanted {
         if let Some(at) = shown.iter().position(|(shown_id, _)| *shown_id == id) {
             let (_, entity) = shown.swap_remove(at);
             w.require_mut::<Transform>(entity).position = position;
@@ -323,7 +325,7 @@ fn sync_popups(w: &mut World) {
                     frame,
                     color,
                     alpha: AlphaMode::Blend,
-                    ..Sprite::new(atlas::TEXTURE, [f32::from(frame[2]), f32::from(frame[3])])
+                    ..Sprite::new(texture, [f32::from(frame[2]), f32::from(frame[3])])
                 },
                 PopupSprite { id },
             ));
@@ -379,7 +381,7 @@ fn animate_objects(w: &mut World) {
 /// Makes one sprite for each customer and moves it to where the customer stands.
 fn sync_walkers(w: &mut World) {
     let tick = w.tick();
-    let wanted: Vec<(u32, Vec3, [u16; 4], bool)> = {
+    let wanted: Vec<(u32, Vec3, [u16; 4], bool, String)> = {
         let arcade = w.resource::<Arcade>();
         let Ok(atlas) = w.table::<Atlas>(atlas::TABLE) else {
             return;
@@ -404,7 +406,13 @@ fn sync_walkers(w: &mut World) {
                 let frame = atlas.find(&name)?;
                 let at = iso::to_world(customer.x, customer.y);
                 let z = iso::depth(customer.x - 0.5, customer.y - 0.5) + WALKER_BIAS;
-                Some((customer.id, at.extend(z), frame.frame(), mirrored))
+                Some((
+                    customer.id,
+                    at.extend(z),
+                    frame.frame(),
+                    mirrored,
+                    atlas.texture(frame.page).to_owned(),
+                ))
             })
             .collect()
     };
@@ -413,7 +421,7 @@ fn sync_walkers(w: &mut World) {
         .iter()
         .map(|(entity, walker)| (walker.id, entity))
         .collect();
-    for (id, position, frame, mirrored) in wanted {
+    for (id, position, frame, mirrored, texture) in wanted {
         if let Some(at) = shown.iter().position(|(shown_id, _)| *shown_id == id) {
             let (_, entity) = shown.swap_remove(at);
             w.require_mut::<Transform>(entity).position = position;
@@ -430,7 +438,7 @@ fn sync_walkers(w: &mut World) {
                         frame,
                         flip: [mirrored, false],
                         alpha: AlphaMode::Mask,
-                        ..Sprite::new(atlas::TEXTURE, [f32::from(frame[2]), f32::from(frame[3])])
+                        ..Sprite::new(texture, [f32::from(frame[2]), f32::from(frame[3])])
                     },
                     Walker { id },
                 ),
@@ -475,7 +483,7 @@ fn tile_sprite(atlas: &Atlas, name: &str, tile: Tile, z: f32) -> Option<(Transfo
             anchor: Vec2::new(0.5, 0.0),
             frame: frame.frame(),
             alpha: AlphaMode::Mask,
-            ..Sprite::new(atlas::TEXTURE, [f32::from(frame.w), f32::from(frame.h)])
+            ..Sprite::new(atlas.texture(frame.page), [f32::from(frame.w), f32::from(frame.h)])
         },
     ))
 }
@@ -554,7 +562,7 @@ fn item_sprite(
             ),
             frame: frame.frame(),
             alpha: AlphaMode::Mask,
-            ..Sprite::new(atlas::TEXTURE, [f32::from(frame.w), f32::from(frame.h)])
+            ..Sprite::new(atlas.texture(frame.page), [f32::from(frame.w), f32::from(frame.h)])
         },
     ))
 }

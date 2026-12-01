@@ -86,7 +86,7 @@ pub struct ArcadeEmpire;
 impl Game for ArcadeEmpire {
     const ID: &'static str = "arcade-empire";
     const HZ: u32 = 60;
-    const ASSETS: &'static [&'static str] = &[atlas::TEXTURE];
+    const ASSETS: &'static [&'static str] = &[atlas::TEXTURE, atlas::TEXTURE2, atlas::GLOW_TEXTURE];
     const TABLES: &'static [asset::Table] = &[
         asset::Table::of::<atlas::Atlas>(atlas::TABLE),
         asset::Table::of::<Catalog>(catalog::TABLE),
