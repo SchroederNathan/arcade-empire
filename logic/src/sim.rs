@@ -202,10 +202,8 @@ pub(crate) fn street_for(arcade: &Arcade, door: Edge) -> (Tile, Tile) {
 
 /// The first row and column of the neighbourhood that the scene draws behind the plot.
 pub const EXTERIOR_MIN: i32 = -6;
-/// The most tiles that a guest walks along a pavement before the guest is out of sight.
-pub const SIDEWALK_TILES: i32 = 22;
 /// How fast a guest walks outside the plot, as a multiple of the pace on the floor.
-pub const STREET_PACE: f32 = 1.5;
+pub const STREET_PACE: f32 = 2.0;
 
 /// The side of the plot that a walker outside it is on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -220,16 +218,17 @@ enum Outside {
 }
 
 /// The tiles from the plot's border out of sight, nearest first. On a street side the walker
-/// steps over the kerb to the far row of the pavement and follows it, toward the higher
-/// coordinates when `go_positive`. On a garden side the walker goes straight out.
+/// steps over the kerb to the far row of the pavement and follows it to the end of the drawn
+/// street, toward the higher coordinates when `go_positive`. On a garden side the walker goes
+/// straight out.
 fn leg_from(plot: &Plot, border: Tile, outside: Outside, go_positive: bool) -> Vec<Tile> {
     let (w, h) = (plot.width(), plot.height());
     let far = EXTERIOR_MIN - 2;
     let along = |from: i32, least: i32, most: i32| -> Vec<i32> {
         if go_positive {
-            (from + 1..=most.min(from + SIDEWALK_TILES)).collect()
+            (from + 1..=most).collect()
         } else {
-            (least.max(from - SIDEWALK_TILES)..from).rev().collect()
+            (least..from).rev().collect()
         }
     };
     match outside {
@@ -597,7 +596,7 @@ impl Arcade {
             let pay = wages(perks, &self.perks);
             self.charge(LedgerReason::Upkeep, upkeep);
             self.charge(LedgerReason::Wage, pay);
-            let net = self.ledger.minute_operating_income - self.ledger.minute_operating_expense;
+            let net = self.ledger.minute_operating_income - (upkeep + pay);
             self.ledger.close_minute(upkeep + pay);
             goals::on_minute(self, net);
             self.hype.close_minute();
@@ -802,22 +801,27 @@ impl Arcade {
     }
 
     /// The new path of a guest who is still outside the plot on the way in. The guest keeps the
-    /// walk to the border tile and takes the new way from there to the door. `None` when the
-    /// entrance at that border tile is gone.
+    /// walk to the border tile and takes the new way from there to any entrance that still uses
+    /// that border tile. `None` when no entrance at that border tile is reachable.
     fn way_in_from_outside(&self, covered: &[Tile], customer: &Customer) -> Option<Vec<Tile>> {
-        let door = self.plot.entrances().next()?;
-        let (street, inner) = street_for(self, door);
         let outside = customer
             .path
             .iter()
             .take_while(|tile| !self.plot.contains(**tile))
             .count();
-        if customer.path.get(outside) != Some(&street) {
-            return None;
+        let target_street = *customer.path.get(outside)?;
+        for door in self.plot.entrances() {
+            let (street, inner) = street_for(self, door);
+            if street != target_street {
+                continue;
+            }
+            if let Some(in_plot) = self.route(covered, &[], street, inner) {
+                let mut path = customer.path[..=outside].to_vec();
+                path.extend(in_plot);
+                return Some(path);
+            }
         }
-        let mut path = customer.path[..=outside].to_vec();
-        path.extend(self.route(covered, &[], street, inner)?);
-        Some(path)
+        None
     }
 
     /// The walk back out of sight for a guest outside the plot whose entrance is gone: along the
@@ -825,27 +829,41 @@ impl Arcade {
     fn way_back_from_outside(&self, customer: &Customer) -> Vec<Tile> {
         let at = customer.tile();
         let (w, h) = (self.plot.width(), self.plot.height());
-        let outside = if at.y >= h {
+        let entry_idx = customer.path.iter().position(|tile| self.plot.contains(*tile));
+        let entry = entry_idx
+            .map(|i| customer.path[i])
+            .unwrap_or(Tile::new(at.x.clamp(0, w - 1), at.y.clamp(0, h - 1)));
+        let kerb = entry_idx
+            .and_then(|i| i.checked_sub(1))
+            .map(|i| customer.path[i])
+            .unwrap_or(at);
+        let preferred = if kerb.x >= w && kerb.y < h {
+            Outside::Side
+        } else if kerb.y >= h && kerb.x < w {
             Outside::Front
+        } else if kerb.y < 0 {
+            Outside::Back
+        } else if kerb.x < 0 {
+            Outside::Left
         } else if at.x >= w {
             Outside::Side
-        } else if at.y < 0 {
-            Outside::Back
         } else {
-            Outside::Left
+            Outside::Front
         };
-        let entry = customer
-            .path
-            .iter()
-            .copied()
-            .find(|tile| self.plot.contains(*tile))
-            .unwrap_or(Tile::new(at.x.clamp(0, w - 1), at.y.clamp(0, h - 1)));
-        // The guest came from the end that the id names, and goes back to it.
-        let leg = leg_from(&self.plot, entry, outside, heads_positive(customer.id));
-        match leg.iter().position(|tile| *tile == at) {
-            Some(index) => leg[index + 1..].to_vec(),
-            None => Vec::new(),
+        let go_positive = heads_positive(customer.id);
+        for outside in [
+            preferred,
+            Outside::Side,
+            Outside::Front,
+            Outside::Back,
+            Outside::Left,
+        ] {
+            let leg = leg_from(&self.plot, entry, outside, go_positive);
+            if let Some(index) = leg.iter().position(|tile| *tile == at) {
+                return leg[index + 1..].to_vec();
+            }
         }
+        Vec::new()
     }
 
     /// Plans every customer's path again after the layout changed. A customer whose item is
@@ -881,7 +899,6 @@ impl Arcade {
                     .entrances()
                     .next()
                     .map(|door| street_for(self, door).1),
-                // A guest who goes home has a new way already.
                 Activity::Leaving => None,
                 Activity::Walking { object, slot } | Activity::Using { object, slot, .. } => {
                     self.slot_tile(catalog, object, slot)
@@ -972,7 +989,7 @@ impl Arcade {
             Activity::Waiting { object, .. } => {
                 let id = self.crowd.customers[index].id;
                 let first = self.crowd.queue(object).first() == Some(&id);
-                let free = self.free_slot(ctx.catalog, object);
+                let free = self.free_slot(ctx.catalog, ctx.covered, object);
                 let calm = self.staff.host_near(self.crowd.customers[index].tile());
                 let customer = &mut self.crowd.customers[index];
                 if !calm {
@@ -995,13 +1012,18 @@ impl Arcade {
         }
     }
 
-    fn free_slot(&self, catalog: &Catalog, object: u32) -> Option<u32> {
+    fn free_slot(&self, catalog: &Catalog, covered: &[Tile], object: u32) -> Option<u32> {
         let placed = self
             .objects
             .get(object)
             .filter(|placed| placed.condition > 0.0)?;
         let def = catalog.item(&placed.item)?;
-        (0..def.capacity).find(|slot| !self.crowd.slot_taken(object, *slot))
+        (0..def.capacity).find(|slot| {
+            !self.crowd.slot_taken(object, *slot)
+                && self
+                    .slot_tile(catalog, object, *slot)
+                    .is_some_and(|spot| covered.binary_search(&spot).is_err())
+        })
     }
 
     fn decide(&mut self, index: usize, ctx: &StepCtx<'_>, dice: &mut dyn Dice) {
@@ -1038,7 +1060,6 @@ impl Arcade {
                 };
             }
             Choice::Leave { emote, mood } => {
-                // Only a guest who goes home needs the way out. Most decisions are a next game.
                 let guest = &self.crowd.customers[index];
                 let way_out = self.way_home(ctx.covered, guest.tile(), guest.id);
                 let customer = &mut self.crowd.customers[index];

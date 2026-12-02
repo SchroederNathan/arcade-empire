@@ -185,6 +185,14 @@ impl Plot {
         self.wall(edge) == Some(Wall::Interior)
     }
 
+    pub fn interior_wall_count(&self) -> usize {
+        self.interior_walls.len()
+    }
+
+    pub fn door_count(&self) -> usize {
+        self.doors.len()
+    }
+
     /// Builds or removes an interior wall. Returns false when the edge is not between two
     /// floor tiles.
     pub fn set_interior_wall(&mut self, edge: Edge, present: bool) -> bool {

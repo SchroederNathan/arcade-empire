@@ -1053,8 +1053,8 @@ fn land_costs_more_for_each_tile_and_the_whole_plot_stays_a_price_a_player_can_r
 }
 
 /// The fullest arcade that the rules allow, with everything in its save as long as it gets: a
-/// 48 by 48 checkerboard of two floors, which no run shortens, 60 interior walls, 10 doors, 400
-/// items with the longest numbers, and every counter at its top.
+/// 48 by 48 checkerboard of two floors, which no run shortens, MAX_INTERIOR_WALLS (180) interior
+/// walls, MAX_DOORS (32) doors, 400 items with the longest numbers, and every counter at its top.
 fn fullest_arcade(rules: &Rules) -> Arcade {
     let size = Arcade::PLOT_SIZE;
     let mut arcade = Arcade::starter(&rules.tuning);
@@ -1075,42 +1075,35 @@ fn fullest_arcade(rules: &Rules) -> Arcade {
     for tile in Tile::rectangle(all.0, all.1).filter(|tile| (tile.x + tile.y) % 2 == 0) {
         arcade.plot.set_floor(tile, Some("carpet_confetti"));
     }
+    let max_walls = arcade_empire_logic::build::MAX_INTERIOR_WALLS as usize;
     let mut walls = 0;
-    for y in (4..size - 2).step_by(5) {
-        for x in (5..size - 2).step_by(6) {
-            if walls < 60 {
+    for y in (2..size - 2).step_by(2) {
+        for x in (2..size - 2).step_by(3) {
+            if walls < max_walls {
                 let edge = Edge::new(x, y, if walls % 2 == 0 { Side::West } else { Side::North });
                 let wall = Command::SetInteriorWall { edge, present: true };
-                arcade.apply(&rules.catalog, &rules.tuning, wall).unwrap();
-                walls += 1;
+                if arcade.apply(&rules.catalog, &rules.tuning, wall).is_ok() {
+                    walls += 1;
+                }
             }
         }
     }
-    assert_eq!(walls, 60);
-    // The first lot's door is one. Five more open the outer wall, and four an interior wall.
-    let mut doors = vec![
-        Edge::new(0, 10, Side::West),
-        Edge::new(size, 30, Side::West),
-        Edge::new(7, 0, Side::North),
-        Edge::new(40, size, Side::North),
-        Edge::new(12, size, Side::North),
-    ];
-    doors.extend(
-        arcade
-            .plot
-            .walls()
-            .into_iter()
-            .filter(|(_, wall, door)| *wall == arcade_empire_logic::plot::Wall::Interior && !door)
-            .map(|(edge, _, _)| edge)
-            .take(4),
-    );
-    for edge in doors {
-        arcade
-            .apply(&rules.catalog, &rules.tuning, Command::SetDoor { edge, open: true })
-            .unwrap();
+    assert_eq!(walls, max_walls);
+    let max_doors = arcade_empire_logic::build::MAX_DOORS as usize;
+    for x in 1..size - 1 {
+        if arcade.plot.door_count() >= max_doors {
+            break;
+        }
+        let _ = arcade.apply(
+            &rules.catalog,
+            &rules.tuning,
+            Command::SetDoor {
+                edge: Edge::new(x, 0, Side::North),
+                open: true,
+            },
+        );
     }
-    let doors = arcade.plot.walls().iter().filter(|(_, _, door)| *door).count();
-    assert_eq!(doors, 10);
+    assert_eq!(arcade.plot.door_count(), max_doors);
     arcade
         .apply(&rules.catalog, &rules.tuning, Command::SetWallStyle { style: "neon".into() })
         .unwrap();

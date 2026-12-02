@@ -251,7 +251,7 @@ impl Cheer {
     }
 }
 
-/// Whether the arcade takes the item preview. The answer costs four searches of the floor, so
+/// Whether the arcade takes the item preview. The answer costs two searches of the floor, so
 /// it is kept until the layout, the tool, the tile or the money for it changes.
 #[derive(Clone, Debug, Default, PartialEq, Data)]
 pub struct GhostMemo {

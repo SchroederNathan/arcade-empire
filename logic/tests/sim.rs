@@ -762,11 +762,10 @@ fn the_walk_from_a_street_door_steps_over_the_kerb_and_follows_the_pavement_out_
     let run = Run::new();
     let left = leg(&run, false);
     assert_eq!(&left[..3], [Tile::new(24, 48), Tile::new(24, 49), Tile::new(23, 49)]);
-    assert_eq!(left.len(), 2 + 22);
-    assert_eq!(left.last(), Some(&Tile::new(2, 49)), "22 tiles along the far row of the pavement");
+    assert_eq!(left.last(), Some(&Tile::new(EXTERIOR_MIN - 2, 49)), "reaches past the drawn street end");
     let right = leg(&run, true);
     assert_eq!(&right[..3], [Tile::new(24, 48), Tile::new(24, 49), Tile::new(25, 49)]);
-    assert_eq!(right.last(), Some(&Tile::new(46, 49)));
+    assert_eq!(right.last(), Some(&Tile::new(48 + 8, 49)));
     for path in [&left, &right] {
         assert!(path.iter().all(|tile| !run.arcade.plot.contains(*tile)));
         assert!(path.windows(2).all(|pair| {
@@ -806,9 +805,9 @@ fn a_door_to_the_side_street_and_a_door_to_the_gardens_have_their_own_walks() {
     // The east wall of the first room faces the side street.
     let east = sidewalk_leg(plot, Tile::new(47, 21), Edge::new(48, 21, side), true);
     assert_eq!(&east[..3], [Tile::new(48, 21), Tile::new(49, 21), Tile::new(49, 22)]);
-    assert_eq!(east.last(), Some(&Tile::new(49, 43)));
+    assert_eq!(east.last(), Some(&Tile::new(49, 48 + 8)));
     let east_back = sidewalk_leg(plot, Tile::new(47, 21), Edge::new(48, 21, side), false);
-    assert_eq!(east_back.last(), Some(&Tile::new(49, -1)));
+    assert_eq!(east_back.last(), Some(&Tile::new(49, EXTERIOR_MIN - 2)));
     // The north and west walls of the second room face the gardens: straight out.
     let back = sidewalk_leg(plot, Tile::new(1, 0), Edge::new(1, 0, north), true);
     assert_eq!(back.first(), Some(&Tile::new(1, -1)));
@@ -857,9 +856,7 @@ fn a_guest_comes_into_sight_at_the_end_of_the_pavement_and_walks_briskly_to_the_
             assert_eq!((now.hunger, now.energy), (hunger, energy), "the visit has not begun");
         }
     });
-    // The plot begins half a tile before the centre of its border tile: 23.5 tiles on the
-    // street at 2.4 x 1.5 tiles a second, and 9.5 tiles on the plot at 2.4.
-    let expected_outside = (23.5 / (2.4 * STREET_PACE) * HZ as f32) as i32;
+    let expected_outside = ((walk.len() as f32 - 0.5) / (2.4 * STREET_PACE) * HZ as f32) as i32;
     let expected_inside = (9.5 / 2.4 * HZ as f32) as i32;
     assert!((outside_ticks - expected_outside).abs() <= 3, "{outside_ticks} ticks on the street");
     assert!((inside_ticks - expected_inside).abs() <= 3, "{inside_ticks} ticks on the plot");
@@ -1051,4 +1048,131 @@ fn a_layout_change_plans_the_way_home_again_for_a_guest_on_the_plot() {
     });
     assert!(run.arcade.crowd.get(id).is_none());
     assert_eq!(last, far);
+}
+
+#[test]
+fn waiting_guest_on_two_slot_item_with_one_walled_slot_does_not_thrash() {
+    let mut run = Run::new();
+    run.arcade.level = 10;
+    run.arcade.cash = 100_000;
+    run.tuning.arrivals_per_appeal = 0.0;
+    // Air Hockey at (22, 35) rot 0 has slots at (21, 35) and (24, 35). Wall off the west slot.
+    run.place("air_hockey", 22, 35, 0);
+    run.apply(Command::SetInteriorWall {
+        edge: Edge::new(22, 35, arcade_empire_logic::grid::Side::West),
+        present: true,
+    });
+    let first = run.guest(|c| c.budget = 500);
+    let second = run.guest(|c| c.budget = 500);
+    let mut waited_ticks = 0;
+    let mut flip_flops = 0;
+    let mut was_waiting = false;
+    run.watch(12, |run| {
+        if let Some(g) = run.arcade.crowd.get(second) {
+            let waiting = matches!(g.activity, Activity::Waiting { .. });
+            if waiting {
+                waited_ticks += 1;
+            }
+            if was_waiting && matches!(g.activity, Activity::Choosing { .. }) {
+                if run.arcade.crowd.get(first).is_some_and(|f| matches!(f.activity, Activity::Using { .. })) {
+                    flip_flops += 1;
+                }
+            }
+            was_waiting = waiting;
+        }
+    });
+    assert!(waited_ticks > 60, "second guest waited for slot 0 ({waited_ticks} ticks)");
+    assert_eq!(flip_flops, 0, "blocked slot 1 must not wake the waiter while slot 0 is busy");
+}
+
+#[test]
+fn opening_an_earlier_sorting_entrance_keeps_arriving_street_guests_on_course() {
+    let mut run = Run::new();
+    let before = guest_on_the_street(&mut run);
+    // Open a second entrance at column 22 (sorts before START_DOOR at column 24).
+    run.apply(Command::SetDoor {
+        edge: Edge::new(22, 39, arcade_empire_logic::grid::Side::North),
+        open: true,
+    });
+    run.tick();
+    let after = run.arcade.crowd.get(before.id).unwrap();
+    assert_eq!(
+        after.activity,
+        Activity::Arriving,
+        "opening another door must not turn away guests walking to the original door"
+    );
+}
+
+#[test]
+fn side_street_guest_past_corner_walks_back_when_entrance_moves() {
+    let mut run = Run::new();
+    run.arcade.cash = 100_000;
+    let side_door = Edge::new(27, 35, arcade_empire_logic::grid::Side::West);
+    run.apply(Command::SetDoor {
+        edge: side_door,
+        open: true,
+    });
+    run.apply(Command::SetDoor {
+        edge: Arcade::START_DOOR,
+        open: false,
+    });
+    run.place("cabinet_retro", 22, 34, 0);
+    // Place an arriving guest on the side street south of y == 48 (near the intersection corner).
+    let id = 1u32;
+    let border = Tile::new(47, 35);
+    let mut walk = sidewalk_leg(&run.arcade.plot, border, side_door, true);
+    let far = *walk.last().unwrap();
+    let corner_idx = walk.iter().position(|t| *t == Tile::new(49, 52)).unwrap();
+    let spawn = walk[corner_idx];
+    walk.truncate(corner_idx);
+    walk.reverse();
+    walk.push(border);
+    run.arcade.crowd.last_id = id;
+    run.arcade.crowd.customers.push(Customer {
+        id,
+        x: spawn.x as f32 + 0.5,
+        y: spawn.y as f32 + 0.5,
+        path: walk,
+        activity: Activity::Arriving,
+        budget: 100,
+        ..Customer::default()
+    });
+    // Move the entrance back to the front street so the side entrance disappears.
+    run.apply(Command::SetDoor {
+        edge: Arcade::START_DOOR,
+        open: true,
+    });
+    run.apply(Command::SetDoor {
+        edge: side_door,
+        open: false,
+    });
+    run.tick();
+    let after = run
+        .arcade
+        .crowd
+        .get(id)
+        .expect("side-street guest past y >= 48 must walk back, not vanish");
+    assert_eq!(after.activity, Activity::Leaving);
+    assert_eq!(after.path.last(), Some(&far));
+}
+
+#[test]
+fn bankrupt_minute_with_zero_cash_does_not_count_as_profit_minute() {
+    let mut run = Run::new();
+    run.tuning.arrivals_per_appeal = 0.0;
+    run.arcade.level = 10;
+    run.arcade.cash = 1_000_000;
+    // Two Dance Stages cost $870/min upkeep; Operations rank 7 is ProfitMinutes(600).
+    run.place("dance_stage", 21, 33, 0);
+    run.place("dance_stage", 24, 33, 0);
+    run.arcade.board.lanes[2].rank = 7;
+    run.arcade.board.lanes[2].banked = 0;
+    run.arcade.board.unsettled = false;
+    run.arcade.cash = 0;
+    run.arcade.ledger.minute_operating_income = 700;
+    run.seconds(60);
+    assert_eq!(
+        run.arcade.board.lanes[2].banked, 0,
+        "a minute with $700 income and $870 upkeep due is not profitable even at $0 cash"
+    );
 }

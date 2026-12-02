@@ -15,6 +15,9 @@ use exact_game::{math, Data};
 pub const COPY_GROWTH_ARCADE: f32 = 1.18;
 pub const COPY_GROWTH_SERVICE: f32 = 1.12;
 pub const COPY_GROWTH_DECOR: f32 = 1.06;
+/// The most interior walls and doors a plot holds, keeping every save under Exact's 16 KB cap.
+pub const MAX_INTERIOR_WALLS: u32 = 180;
+pub const MAX_DOORS: u32 = 32;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Command {
@@ -103,6 +106,8 @@ pub enum Refusal {
     GoalNotReady,
     AllGoalsDone,
     TooManyItems { most: u32 },
+    TooManyWalls { most: u32 },
+    TooManyDoors { most: u32 },
     NotFailing,
     NoLevels,
     NoSuchPop,
@@ -145,6 +150,8 @@ impl Refusal {
             Self::GoalNotReady => "Finish the contract first.".into(),
             Self::AllGoalsDone => "All contracts are complete.".into(),
             Self::TooManyItems { most } => format!("The arcade holds {most} items."),
+            Self::TooManyWalls { most } => format!("The arcade holds {most} interior walls."),
+            Self::TooManyDoors { most } => format!("The arcade holds {most} doors."),
             Self::NotFailing => "Only a failing machine needs a quick fix.".into(),
             Self::NoLevels => "This item has no levels.".into(),
             Self::NoSuchPop => "That jackpot is gone.".into(),
@@ -410,24 +417,42 @@ impl Arcade {
         for edge in &changed {
             plot.set_interior_wall(*edge, present);
         }
+        if present && plot.interior_wall_count() > MAX_INTERIOR_WALLS as usize {
+            return Err(Refusal::TooManyWalls {
+                most: MAX_INTERIOR_WALLS,
+            });
+        }
         let covered = self.objects.covered(catalog, None);
         let mut door = None;
         if present && auto_door {
             let was = reach_on(&self.plot, &covered).count();
             let now = reach_on(&plot, &covered).count();
             if now < was {
-                // Whether the doorway keeps every item in reach, the tiles it opens, and
-                // the edge. The first edge that opens everything ends the search.
-                let mut best: Option<(bool, usize, Edge)> = None;
+                struct DoorCandidate {
+                    keeps_items: bool,
+                    opened: usize,
+                    edge: Edge,
+                }
+                let mut best: Option<DoorCandidate> = None;
                 for edge in middle_out(&changed) {
                     plot.set_door(edge, true);
                     let opened = reach_on(&plot, &covered).count();
                     if opened >= was {
-                        best = Some((true, opened, edge));
+                        best = Some(DoorCandidate {
+                            keeps_items: true,
+                            opened,
+                            edge,
+                        });
                     } else if opened > now {
-                        let keeps = self.items_reachable(catalog, &self.plot, &plot).is_ok();
-                        if best.is_none_or(|(kept, most, _)| (keeps, opened) > (kept, most)) {
-                            best = Some((keeps, opened, edge));
+                        let keeps_items = self.items_reachable(catalog, &self.plot, &plot).is_ok();
+                        if best.as_ref().is_none_or(|b| {
+                            (keeps_items, opened) > (b.keeps_items, b.opened)
+                        }) {
+                            best = Some(DoorCandidate {
+                                keeps_items,
+                                opened,
+                                edge,
+                            });
                         }
                     }
                     plot.set_door(edge, false);
@@ -435,8 +460,11 @@ impl Arcade {
                         break;
                     }
                 }
-                door = best.map(|(_, _, edge)| edge);
+                door = best.map(|candidate| candidate.edge);
                 if let Some(edge) = door {
+                    if plot.door_count() >= MAX_DOORS as usize {
+                        return Err(Refusal::TooManyDoors { most: MAX_DOORS });
+                    }
                     plot.set_door(edge, true);
                 }
             }
@@ -708,18 +736,8 @@ impl Arcade {
                 Ok(price)
             }
             Command::SetInteriorWall { edge, present } => {
-                if (self.plot.wall(edge) == Some(Wall::Interior)) == present {
-                    return Err(Refusal::NothingToChange);
-                }
-                let mut plot = self.plot.clone();
-                if !plot.set_interior_wall(edge, present) {
-                    return Err(Refusal::NeedsFloorOnBothSides);
-                }
-                let kept = std::mem::replace(&mut self.plot, plot);
-                if let Err(refusal) = self.still_reachable(catalog, &kept) {
-                    self.plot = kept;
-                    return Err(refusal);
-                }
+                let (_, plot) = self.wall_plan(catalog, &[edge], present, false)?;
+                self.plot = plot;
                 Ok(0)
             }
             Command::SetInteriorWalls {
@@ -732,11 +750,14 @@ impl Arcade {
                 Ok(0)
             }
             Command::SetDoor { edge, open } => {
-                if self.plot.wall(edge).is_none() {
+                let Some(wall) = self.plot.wall(edge) else {
                     return Err(Refusal::NoWall);
-                }
+                };
                 if self.plot.has_door(edge) == open {
                     return Err(Refusal::NothingToChange);
+                }
+                if open && self.plot.door_count() >= MAX_DOORS as usize {
+                    return Err(Refusal::TooManyDoors { most: MAX_DOORS });
                 }
                 let mut plot = self.plot.clone();
                 plot.set_door(edge, open);
@@ -744,7 +765,13 @@ impl Arcade {
                     return Err(Refusal::LastEntrance);
                 }
                 let covered = self.objects.covered(catalog, None);
-                if open && covered.binary_search(&inner_tile(&plot, edge)).is_ok() {
+                let blocked = if wall == Wall::Interior {
+                    covered.binary_search(&edge.near()).is_ok()
+                        || covered.binary_search(&edge.far()).is_ok()
+                } else {
+                    covered.binary_search(&inner_tile(&plot, edge)).is_ok()
+                };
+                if open && blocked {
                     return Err(Refusal::Occupied);
                 }
                 let kept = std::mem::replace(&mut self.plot, plot);

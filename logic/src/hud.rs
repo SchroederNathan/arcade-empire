@@ -528,7 +528,7 @@ pub fn snapshot(
     Hud {
         cash: arcade.cash,
         income: (arcade.ledger.last_operating_income - arcade.ledger.last_operating_expense) * 60,
-        customers: arcade.crowd.customers.len() as u32,
+        customers: arcade.guests_here() as u32,
         satisfaction: arcade.crowd.satisfaction.round() as u32,
         level: arcade.level,
         xp: arcade.xp.floor() as u32,

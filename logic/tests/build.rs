@@ -542,6 +542,9 @@ fn every_refusal_has_a_sentence_for_the_player() {
         Refusal::LastEntrance,
         Refusal::NothingToChange,
         Refusal::NothingToUndo,
+        Refusal::TooManyItems { most: 400 },
+        Refusal::TooManyWalls { most: 180 },
+        Refusal::TooManyDoors { most: 32 },
     ];
     for refusal in refusals {
         let message = refusal.message();
@@ -848,6 +851,107 @@ fn a_two_sided_machine_with_one_walled_side_only_uses_the_open_side() {
         game.apply(walls(vec![east_wall], true, true)),
         Err(Refusal::Unreachable {
             item: "Air Hockey Table".into()
+        })
+    );
+}
+
+#[test]
+fn single_wall_command_refuses_splitting_a_multi_tile_item_and_respects_wall_limit() {
+    let mut game = Game::new();
+    game.arcade.level = 10;
+    game.arcade.cash = 50_000_000;
+    game.place("skee_ball", 22, 34, 0).unwrap();
+    let split = Edge::new(22, 35, Side::North);
+    assert_eq!(
+        game.apply(Command::SetInteriorWall {
+            edge: split,
+            present: true,
+        }),
+        Err(Refusal::Occupied)
+    );
+    // Expand the whole plot so we can hit MAX_INTERIOR_WALLS cleanly.
+    game.apply(Command::ExpandFloor {
+        from: Tile::new(0, 0),
+        to: Tile::new(47, 47),
+        style: Arcade::START_FLOOR.into(),
+    })
+    .unwrap();
+    let limit = arcade_empire_logic::build::MAX_INTERIOR_WALLS as usize;
+    let mut placed = 0;
+    for y in (2..46).step_by(2) {
+        for x in (2..46).step_by(2) {
+            if placed >= limit {
+                break;
+            }
+            let edge = Edge::new(x, y, Side::North);
+            if game
+                .apply(Command::SetInteriorWall {
+                    edge,
+                    present: true,
+                })
+                .is_ok()
+            {
+                placed += 1;
+            }
+        }
+    }
+    assert_eq!(placed, limit);
+    assert_eq!(
+        game.apply(Command::SetInteriorWall {
+            edge: Edge::new(45, 45, Side::North),
+            present: true,
+        }),
+        Err(Refusal::TooManyWalls {
+            most: arcade_empire_logic::build::MAX_INTERIOR_WALLS,
+        })
+    );
+}
+
+#[test]
+fn interior_door_refuses_an_item_on_either_side_and_respects_door_limit() {
+    let mut game = Game::new();
+    game.arcade.level = 10;
+    game.arcade.cash = 50_000_000;
+    let wall = Edge::new(23, 35, Side::North);
+    game.apply(Command::SetInteriorWall {
+        edge: wall,
+        present: true,
+    })
+    .unwrap();
+    // Place a plant on the far side (23, 34): opening an interior doorway on wall must refuse.
+    game.place("plant_palm", 23, 34, 0).unwrap();
+    assert_eq!(
+        game.apply(Command::SetDoor {
+            edge: wall,
+            open: true,
+        }),
+        Err(Refusal::Occupied)
+    );
+    // Expanding floor gives enough exterior walls to test MAX_DOORS cleanly.
+    game.apply(Command::ExpandFloor {
+        from: Tile::new(0, 0),
+        to: Tile::new(47, 47),
+        style: Arcade::START_FLOOR.into(),
+    })
+    .unwrap();
+    let limit = arcade_empire_logic::build::MAX_DOORS as usize;
+    for x in 1..47 {
+        if game.arcade.plot.door_count() >= limit {
+            break;
+        }
+        let _ = game.apply(Command::SetDoor {
+            edge: Edge::new(x, 0, Side::North),
+            open: true,
+        });
+    }
+    assert_eq!(game.arcade.plot.door_count(), limit);
+    assert_eq!(
+        game.apply(Command::SetDoor {
+            edge: Edge::new(0, 10, Side::West),
+            open: true,
+        }),
+        Err(Refusal::TooManyDoors {
+            most: arcade_empire_logic::build::MAX_DOORS,
         })
     );
 }

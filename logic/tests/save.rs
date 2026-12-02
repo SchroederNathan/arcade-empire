@@ -717,3 +717,25 @@ fn a_version_3_save_keeps_its_goal_step_as_a_chapter() {
     assert_eq!(back.plot, arcade.plot);
     assert_eq!(back.board.chapter(), 1);
 }
+
+#[test]
+fn legacy_save_with_machine_facing_interior_wall_opens_the_wall_on_restore() {
+    let rules = common::rules();
+    let mut arcade = Arcade::starter(&rules.tuning);
+    // In v4 layouts, a cabinet at (22, 34) facing south could have an interior wall on (22, 35, North).
+    let wall = Edge::new(22, 35, Side::North);
+    arcade.plot.set_interior_wall(wall, true);
+    arcade
+        .objects
+        .add("cabinet_retro", Tile::new(22, 34), Rotation::new(0));
+    let old = common::save_v4(&arcade, 10.0);
+    let upgraded = decode(&exact_game::json::to_string(&old).unwrap()).unwrap();
+    let restored = restore(&upgraded, &rules.catalog, &rules.perks).unwrap();
+    assert!(
+        !restored.plot.is_interior_wall(wall),
+        "blocking interior wall is opened so the restored cabinet stays usable"
+    );
+    assert!(restored
+        .plot
+        .open_to(&[Tile::new(22, 34)], Tile::new(22, 35)));
+}

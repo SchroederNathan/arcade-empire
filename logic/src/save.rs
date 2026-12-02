@@ -691,7 +691,6 @@ fn write(arcade: &Arcade, saved_at_ms: f64, renumber: bool) -> String {
         let known = items.iter().position(|known| *known == placed.item);
         let index = match known {
             Some(index) => index,
-            // A record names 128 kinds of item. The catalogue has far fewer.
             None if items.len() >= MOST_ITEM_KINDS => continue,
             None => {
                 items.push(placed.item.clone());
@@ -978,6 +977,44 @@ pub fn restore(save: &Save, catalog: &Catalog, perks: &Perks) -> Result<Arcade, 
         );
     }
     arcade.objects.set_last_id(save.last_object_id);
+    // Older saves did not check walls against item footprints or play sides; open any interior
+    // wall that splits a restored item or blocks every play tile of a machine.
+    for placed in arcade.objects.iter() {
+        let Some(def) = catalog.item(&placed.item) else {
+            continue;
+        };
+        let body: Vec<Tile> = def.tiles(placed.at, placed.rotation).collect();
+        if body.len() > 1 {
+            for a in &body {
+                for b in &body {
+                    if let Some(edge) = Edge::between(*a, *b) {
+                        if arcade.plot.is_interior_wall(edge) {
+                            arcade.plot.set_interior_wall(edge, false);
+                        }
+                    }
+                }
+            }
+        }
+        if def.behavior() == Some(crate::catalog::Behavior::Decoration) {
+            continue;
+        }
+        let spots = def.interaction_tiles(placed.at, placed.rotation);
+        if spots.iter().any(|spot| arcade.plot.open_to(&body, *spot)) {
+            continue;
+        }
+        for spot in spots {
+            if !arcade.plot.has_floor(spot) {
+                continue;
+            }
+            for tile in &body {
+                if let Some(edge) = Edge::between(*tile, spot) {
+                    if arcade.plot.is_interior_wall(edge) {
+                        arcade.plot.set_interior_wall(edge, false);
+                    }
+                }
+            }
+        }
+    }
     // A save from before the first whole minute, or from an older format with a loss, has no
     // rate to pay an absence with. The rate that the placed items would earn stands in.
     arcade.ledger.base_income_per_minute = if save.income_per_minute > 0 {
