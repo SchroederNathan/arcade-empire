@@ -65,13 +65,16 @@ test('an EAS upload carries the icon, pixel UI assets, and no credentials', () =
   const ignored = text('.easignore').split('\n');
   expect(ignored).toContain('!/assets/icon-1024.png');
   // eas-cli checks directory paths without a trailing slash in fs.cp before descending.
+  expect(ignored).toContain('!/assets/brand');
+  expect(ignored).toContain('!/assets/brand/**');
   expect(ignored).toContain('!/assets/ui');
   expect(ignored).toContain('!/assets/ui/**');
   expect(ignored).toContain('!/assets/thumbs');
   expect(ignored).toContain('!/assets/thumbs/**');
+  expect(ignored).not.toContain('!/assets/brand/');
   expect(ignored).not.toContain('!/assets/ui/');
   expect(ignored).not.toContain('!/assets/thumbs/');
-  for (const required of ['art/atlas.png', 'art/atlas2.png', 'art/textures/glow.png', 'combos.json']) {
+  for (const required of ['art/atlas.png', 'art/atlas2.png', 'art/textures/glow.png', 'combos.json', 'assets/brand/logo-wordmark.png', 'assets/brand/logo-marquee.png']) {
     expect(existsSync(resolve(root, required))).toBe(true);
     expect(ignored).not.toContain(`/${required}`);
   }
