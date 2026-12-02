@@ -4,7 +4,9 @@ use arcade_empire_logic::build::Command;
 use arcade_empire_logic::grid::{Edge, Rotation, Side, Tile};
 use arcade_empire_logic::manage::Order;
 use arcade_empire_logic::perks::Owned;
-use arcade_empire_logic::save::{away, decode, encode, restore, Save, SaveV1, SaveV2, VERSION};
+use arcade_empire_logic::save::{
+    away, decode, encode, restore, Save, SaveV1, SaveV2, OBJECT_FIELDS, VERSION,
+};
 use arcade_empire_logic::Arcade;
 
 /// An arcade with two floor styles, an interior wall with a door, items and takings.
@@ -12,7 +14,7 @@ fn busy_arcade() -> Arcade {
     let (catalog, tuning) = (common::catalog(), common::tuning());
     let mut arcade = Arcade::starter(&tuning);
     arcade.level = 5;
-    arcade.cash = 9_000;
+    arcade.cash = 50_000;
     let mut apply = |command: Command| arcade.apply(&catalog, &tuning, command).unwrap();
     apply(Command::BuildFloor {
         from: Tile::new(15, 9),
@@ -54,8 +56,7 @@ fn busy_arcade() -> Arcade {
     arcade.xp = 12.5;
     arcade.crowd.satisfaction = 71.0;
     arcade.crowd.served = 40;
-    arcade.last_income = 90;
-    arcade.last_expense = 6;
+    arcade.ledger.base_income_per_minute = 84;
     arcade.goal_step = 3;
     arcade
 }
@@ -116,10 +117,28 @@ fn a_new_item_after_a_reload_gets_an_id_that_was_never_used() {
     )
     .unwrap();
     let newest = back.objects.iter().map(|placed| placed.id).max().unwrap();
-    assert!(newest >= last, "id {newest} after {last}");
+    assert!(newest > last, "id {newest} after {last}");
     let mut ids: Vec<u32> = back.objects.iter().map(|placed| placed.id).collect();
     ids.dedup();
     assert_eq!(ids.len(), back.objects.len());
+
+    for id in ids {
+        back.apply(&catalog, &tuning, Command::Sell { id }).unwrap();
+    }
+    let mut empty_back = reloaded(&back);
+    empty_back
+        .apply(
+            &catalog,
+            &tuning,
+            Command::Place {
+                item: "bench".into(),
+                at: Tile::new(14, 14),
+                rotation: Rotation::new(2),
+            },
+        )
+        .unwrap();
+    let after_empty = empty_back.objects.iter().next().unwrap().id;
+    assert!(after_empty > newest, "id {after_empty} after {newest}");
 }
 
 #[test]
@@ -176,9 +195,9 @@ fn a_damaged_save_loses_only_the_items_that_no_longer_fit() {
     let mut save: Save = decode(&encode(&arcade, 0.0)).unwrap();
     save.objects[2] = 2;
     save.objects[3] = 2;
-    let second = 9;
-    save.objects[second + 2] = save.objects[2 * 9 + 2];
-    save.objects[second + 3] = save.objects[2 * 9 + 3];
+    let second = OBJECT_FIELDS;
+    save.objects[second + 2] = save.objects[2 * OBJECT_FIELDS + 2];
+    save.objects[second + 3] = save.objects[2 * OBJECT_FIELDS + 3];
     let back = restore(&save, &common::catalog(), &common::perks()).unwrap();
     assert_eq!(
         back.objects.len(),
@@ -262,7 +281,10 @@ fn an_absence_earns_half_the_income_rate_for_at_most_eight_hours() {
     assert_eq!(save.income_per_minute, 84);
     let hour = 3_600_000.0;
     let gone =
-        |save: &Save, hours: f64| away(save, 1_000_000.0 + hours * hour, &tuning, &perks, &[]);
+        |save: &Save, hours: f64| {
+            let rate = save.income_per_minute;
+            away(save, rate, 1_000_000.0 + hours * hour, &tuning, &perks, &[])
+        };
     assert_eq!(
         (gone(&save, 1.0).seconds, gone(&save, 1.0).earned),
         (3600.0, 84 * 60 / 2)
@@ -297,18 +319,19 @@ fn a_manager_and_a_night_safe_raise_what_an_absence_earns() {
         },
     ];
     let ten_hours = 36_000_000.0;
-    let earned = away(&save, ten_hours, &tuning, &perks, &owned).earned;
+    let earned = away(&save, save.income_per_minute, ten_hours, &tuning, &perks, &owned).earned;
     assert_eq!(earned, (84.0 * 60.0 * 10.0 * 0.9_f64).floor() as i64);
 }
 
 #[test]
 fn prices_staff_and_upgrades_are_saved() {
-    let (catalog, perks) = (common::catalog(), common::perks());
+    let (catalog, tuning, perks) = (common::catalog(), common::tuning(), common::perks());
     let mut arcade = busy_arcade();
     let first = arcade.objects.iter().next().unwrap().id;
     arcade
         .manage(
             &catalog,
+            &tuning,
             &perks,
             Order::StepPrice {
                 id: first,
@@ -319,6 +342,7 @@ fn prices_staff_and_upgrades_are_saved() {
     arcade
         .manage(
             &catalog,
+            &tuning,
             &perks,
             Order::Hire {
                 perk: "technician".into(),
@@ -328,6 +352,7 @@ fn prices_staff_and_upgrades_are_saved() {
     arcade
         .manage(
             &catalog,
+            &tuning,
             &perks,
             Order::Hire {
                 perk: "posters".into(),
@@ -337,6 +362,7 @@ fn prices_staff_and_upgrades_are_saved() {
     arcade
         .manage(
             &catalog,
+            &tuning,
             &perks,
             Order::Hire {
                 perk: "posters".into(),
@@ -394,7 +420,7 @@ fn a_version_1_save_loads_with_list_prices_and_no_perks() {
         items: now.items.clone(),
         objects: now
             .objects
-            .chunks_exact(9)
+            .chunks_exact(OBJECT_FIELDS)
             .flat_map(|object| object[..8].to_vec())
             .collect(),
         last_object_id: now.last_object_id,
@@ -433,7 +459,11 @@ fn a_version_2_save_loads_with_goal_step_zero() {
         walls: now.walls.clone(),
         doors: now.doors.clone(),
         items: now.items.clone(),
-        objects: now.objects.clone(),
+        objects: now
+            .objects
+            .chunks_exact(OBJECT_FIELDS)
+            .flat_map(|object| object[..9].to_vec())
+            .collect(),
         last_object_id: now.last_object_id,
         perks: now.perks.clone(),
         perk_levels: now.perk_levels.clone(),

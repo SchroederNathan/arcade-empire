@@ -3,7 +3,8 @@ use crate::arcade::Arcade;
 use crate::build::{Command, Refusal};
 use crate::catalog::Catalog;
 use crate::grid::{Edge, Rotation, Side, Tile};
-use crate::manage::Order;
+use crate::ledger::FEVER_NOW;
+use crate::manage::{Order, QUICK_FIX_BELOW};
 use crate::perks::Perks;
 use crate::plot::Wall;
 use crate::tuning::Tuning;
@@ -16,6 +17,11 @@ pub enum Feedback {
     Sold,
     Claimed { cash: i64 },
     Refused,
+    Collected { tile: Tile },
+    QuickFixed { tile: Tile, tip: i64 },
+    Upgraded { id: u32, tile: Tile, level: u32 },
+    Boosted,
+    Selected,
 }
 
 /// Everything a player action may read or change.
@@ -108,7 +114,7 @@ impl Table<'_> {
 
     /// Carries out a management order and tells the player when the arcade refuses it.
     fn manage(&mut self, order: Order) -> bool {
-        let result = self.arcade.manage(self.catalog, self.perks, order);
+        let result = self.arcade.manage(self.catalog, self.tuning, self.perks, order);
         if let Err(refusal) = &result {
             self.ui.say(refusal.message(), self.tick);
             self.feedback.push(Feedback::Refused);
@@ -145,7 +151,7 @@ impl Table<'_> {
     }
 
     pub fn message(&mut self, message: HudMessage) {
-        match message.clone() {
+        match message {
             HudMessage::Inspect => self.pick(Tool::Inspect),
             HudMessage::Place { item } => match self.catalog.item(&item) {
                 None => self.ui.say(Refusal::UnknownItem.message(), self.tick),
@@ -217,10 +223,13 @@ impl Table<'_> {
                     self.ui.say("Everything is repaired.", self.tick);
                 }
             }
-            HudMessage::PriceUp | HudMessage::PriceDown => {
+            HudMessage::PriceUp => {
                 let id = self.ui.selected;
-                let up = message == HudMessage::PriceUp;
-                self.manage(Order::StepPrice { id, up });
+                self.manage(Order::StepPrice { id, up: true });
+            }
+            HudMessage::PriceDown => {
+                let id = self.ui.selected;
+                self.manage(Order::StepPrice { id, up: false });
             }
             HudMessage::Hire { perk } => {
                 self.manage(Order::Hire { perk });
@@ -236,11 +245,107 @@ impl Table<'_> {
                     self.feedback.push(Feedback::Claimed { cash: reward });
                 }
             }
+            HudMessage::UpgradeSelected => {
+                let id = self.ui.selected;
+                if self.manage(Order::UpgradeMachine { id }) {
+                    if let Some(placed) = self.arcade.objects.get(id) {
+                        let (tile, level) = (placed.at, u32::from(placed.level));
+                        self.ui.say(format!("Upgraded to level {level}."), self.tick);
+                        self.feedback.push(Feedback::Upgraded { id, tile, level });
+                    }
+                }
+            }
+            HudMessage::QuickFixSelected => {
+                let id = self.ui.selected;
+                self.quick_fix(id);
+            }
+            HudMessage::UseBoost { kind } => {
+                if self.manage(Order::UseBoost { kind: kind.clone() }) {
+                    let text = if kind == FEVER_NOW {
+                        "Fever time!"
+                    } else {
+                        "Double income is on."
+                    };
+                    self.ui.say(text, self.tick);
+                    self.feedback.push(Feedback::Boosted);
+                }
+            }
+            HudMessage::Franchise => {
+                if self.manage(Order::Franchise) {
+                    let stars = self.arcade.franchise_stars;
+                    self.pick(Tool::Inspect);
+                    self.ui.say(
+                        format!("A new location opens. You hold {stars} franchise stars."),
+                        self.tick,
+                    );
+                }
+            }
+            HudMessage::Grant { id } => {
+                self.manage(Order::Grant { id });
+            }
+            HudMessage::DismissWelcome => self.ui.cheer.welcome.show = false,
             HudMessage::Start { .. }
             | HudMessage::Load { .. }
             | HudMessage::ZoomIn
             | HudMessage::ZoomOut
             | HudMessage::Recenter => {}
+        }
+    }
+
+    fn quick_fix(&mut self, id: u32) -> bool {
+        let cash = self.arcade.cash;
+        if !self.manage(Order::QuickFix { id }) {
+            return false;
+        }
+        let tip = self.arcade.cash - cash;
+        let tile = self.arcade.objects.get(id).map_or(self.focus, |placed| placed.at);
+        self.ui.selected = id;
+        self.ui.say(format!("Quick fix! +${tip} tip."), self.tick);
+        self.feedback.push(Feedback::QuickFixed { tile, tip });
+        true
+    }
+
+    fn collect_pop_at(&mut self, tile: Tile, machine: Option<u32>) -> bool {
+        let waiting = self
+            .arcade
+            .pops
+            .iter()
+            .find(|pop| pop.tile == tile || machine == Some(pop.object))
+            .map(|pop| (pop.id, pop.tile));
+        let Some((id, at)) = waiting else {
+            return false;
+        };
+        let cash = self.arcade.cash;
+        if !self.manage(Order::CollectPop { id }) {
+            return false;
+        }
+        let amount = self.arcade.cash - cash;
+        self.ui.say(format!("Jackpot! +${amount}."), self.tick);
+        self.feedback.push(Feedback::Collected { tile: at });
+        true
+    }
+
+    /// A tap with the inspect tool: a jackpot is collected, a failing machine is fixed, and
+    /// the item under the tap is selected.
+    fn inspect(&mut self, tile: Tile) {
+        let found = self.arcade.objects.covering(self.catalog, tile);
+        let failing = found.is_some_and(|placed| {
+            placed.condition < QUICK_FIX_BELOW
+                && self
+                    .catalog
+                    .item(&placed.item)
+                    .is_some_and(|def| def.repair_cost > 0 || def.wear_per_use > 0.0)
+        });
+        let found = found.map(|placed| placed.id);
+        if self.collect_pop_at(tile, found) {
+            return;
+        }
+        let before = self.ui.selected;
+        self.ui.selected = found.unwrap_or(0);
+        if let Some(id) = found.filter(|_| failing) {
+            self.quick_fix(id);
+        } else if found.is_some_and(|id| id != before) {
+            self.feedback.push(Feedback::Selected);
         }
     }
 
@@ -322,10 +427,7 @@ impl Table<'_> {
         self.ui.hover = tile;
         self.ui.hovering = true;
         match self.ui.tool.clone() {
-            Tool::Inspect => {
-                let found = self.arcade.objects.covering(self.catalog, tile);
-                self.ui.selected = found.map_or(0, |placed| placed.id);
-            }
+            Tool::Inspect => self.inspect(tile),
             Tool::Place { item, rotation } => {
                 let _ = self.order(Command::Place {
                     item,
@@ -425,7 +527,7 @@ pub fn ghost(arcade: &Arcade, ui: &Ui, catalog: &Catalog) -> Option<Ghost> {
         _ => return None,
     };
     let def = catalog.item(&item)?;
-    let affordable = moving.is_some() || i64::from(def.price) <= arcade.cash;
+    let affordable = moving.is_some() || arcade.item_price(def) <= arcade.cash;
     let allowed = affordable
         && arcade
             .can_place(catalog, &item, ui.hover, rotation, moving)

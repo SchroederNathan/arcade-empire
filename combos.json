@@ -1,0 +1,14 @@
+{
+ "combos": [
+  {"id": "retro_row", "name": "Retro Row", "riddle": "Three classics, shoulder to shoulder.", "radius": 2, "needs": [{"any": ["retro"], "count": 3}], "pay": 0.2, "jackpot": 0, "mood": 0, "ticket_value": 0, "hype": 0, "play_time": 0},
+  {"id": "claw_corner", "name": "Claw Corner", "riddle": "Two claws reach for a shelf of soft prizes.", "radius": 2, "needs": [{"any": ["claw"], "count": 2}, {"any": ["plush"], "count": 1}], "pay": 0.25, "jackpot": 0.01, "mood": 0, "ticket_value": 0, "hype": 0, "play_time": 0},
+  {"id": "snack_stop", "name": "Snack Stop", "riddle": "A drink, a bite and somewhere to sit.", "radius": 2, "needs": [{"any": ["drink"], "count": 1}, {"any": ["snack"], "count": 1}, {"any": ["seat"], "count": 1}], "pay": 0.25, "jackpot": 0, "mood": 5, "ticket_value": 0, "hype": 0, "play_time": 0},
+  {"id": "zen_garden", "name": "Zen Garden", "riddle": "A quiet puzzle among the leaves, with a seat to think.", "radius": 2, "needs": [{"any": ["puzzle"], "count": 1}, {"any": ["green"], "count": 2}, {"any": ["seat"], "count": 1}], "pay": 0.15, "jackpot": 0, "mood": 6, "ticket_value": 0, "hype": 0, "play_time": 0},
+  {"id": "winners_circle", "name": "Winner's Circle", "riddle": "Games of skill and prizes gather round the counter.", "radius": 3, "needs": [{"any": ["prize_counter"], "count": 1}, {"any": ["prizes", "skill"], "count": 2}], "pay": 0, "jackpot": 0, "mood": 0, "ticket_value": 0.3, "hype": 0, "play_time": 0},
+  {"id": "neon_lounge", "name": "Neon Lounge", "riddle": "Two glowing lights make any two machines the place to be.", "radius": 2, "needs": [{"any": ["neon"], "count": 2}, {"any": ["arcade"], "count": 2}], "pay": 0.15, "jackpot": 0, "mood": 0, "ticket_value": 0, "hype": 0.25, "play_time": 0},
+  {"id": "fight_night", "name": "Fight Night", "riddle": "Two action machines under the big sign.", "radius": 2, "needs": [{"any": ["action"], "count": 2}, {"any": ["arcade_sign"], "count": 1}], "pay": 0.2, "jackpot": 0, "mood": 0, "ticket_value": 0, "hype": 0, "play_time": 0},
+  {"id": "speedway", "name": "Speedway", "riddle": "Racers want a rival in the next lane.", "radius": 2, "needs": [{"any": ["racing"], "count": 2}], "pay": 0.25, "jackpot": 0, "mood": 0, "ticket_value": 0, "hype": 0, "play_time": -0.1},
+  {"id": "pinball_wizard", "name": "Pinball Wizard", "riddle": "A silver ball, a neon sign and an old favourite.", "radius": 2, "needs": [{"any": ["pinball"], "count": 1}, {"any": ["neon_sign"], "count": 1}, {"any": ["retro"], "count": 1}], "pay": 0.25, "jackpot": 0.02, "mood": 0, "ticket_value": 0, "hype": 0, "play_time": 0},
+  {"id": "rhythm_pit", "name": "Rhythm Pit", "riddle": "The dance floor needs two lights to come alive.", "radius": 3, "needs": [{"any": ["dance_stage"], "count": 1}, {"any": ["neon"], "count": 2}], "pay": 0.3, "jackpot": 0, "mood": 0, "ticket_value": 0, "hype": 1.0, "play_time": 0}
+ ]
+}

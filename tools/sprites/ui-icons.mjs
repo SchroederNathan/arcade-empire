@@ -536,6 +536,132 @@ const ICONS = {
     '..oooooooooooo..',
     '................',
   ],
+  ticket: [
+    '................',
+    '................',
+    '.oooooooooooooo.',
+    'oRRRRRRRRRRRRRRo',
+    'oRYYYYYYYYYYYYRo',
+    '.oYRRRRLLRRRRYo.',
+    '.oYRRRLWWLRRRYo.',
+    '.oYRRRLWWLRRRYo.',
+    '.oYRRRRLLRRRRYo.',
+    'oRYYYYYYYYYYYYRo',
+    'oRrrrrrrrrrrrrRo',
+    '.oooooooooooooo.',
+    '................',
+    '................',
+    '................',
+    '................',
+  ],
+  bolt: [
+    '................',
+    '.........oooo...',
+    '........oYYYo...',
+    '.......oYLYo....',
+    '......oYLYo.....',
+    '.....oYLYooooo..',
+    '....oYLLYYYYYo..',
+    '....oooooYLYo...',
+    '........oYLYo...',
+    '.......oYLYo....',
+    '......oYLYo.....',
+    '.....oYOYo......',
+    '.....oOOo.......',
+    '.....ooo........',
+    '................',
+    '................',
+  ],
+  sparkle: [
+    '................',
+    '.......oo.......',
+    '......oWWo......',
+    '......oWLo......',
+    '.....oWWLLo.....',
+    '.ooooWWWLLLoooo.',
+    'oWWWWWWWLLLLLLLo',
+    '.ooooWWLLLLoooo.',
+    '.....oWLLLo.....',
+    '......oLLo..oo..',
+    '......oLLo.oCCo.',
+    '.......oo.oCWCCo',
+    '...........oCCo.',
+    '............oo..',
+    '................',
+    '................',
+  ],
+  arrow_up: [
+    '................',
+    '.......oo.......',
+    '......oGGo......',
+    '.....oGGGGo.....',
+    '....oGGGGGGo....',
+    '...oGGGGGGGGo...',
+    '..oGGGGGGGGGGo..',
+    '..ooooGGGGoooo..',
+    '.....oGGGGo.....',
+    '.....oGGGGo.....',
+    '.....oGGgGo.....',
+    '.....oGGgGo.....',
+    '.....oGggGo.....',
+    '.....oggggo.....',
+    '.....oooooo.....',
+    '................',
+  ],
+  wrench_broken: [
+    '................',
+    '........ooo.....',
+    '.......oWWWo.oo.',
+    '......oWWSSooWWo',
+    '......oWWoooWWWo',
+    '......oWWooSWWWo',
+    '......oWWWWSSWo.',
+    '.....oWWWWSSoo..',
+    '....oWWSSSoo....',
+    '...oWWSSSooooo..',
+    '..oWWSSSooRRRRo.',
+    '.oWWSSSooRRWWRRo',
+    '.oWSSSo.oRRWWRRo',
+    '.oWSSo..oRRRRRRo',
+    '..ooo...oRRWWRRo',
+    '.........oooooo.',
+  ],
+  combo_link: [
+    '................',
+    '................',
+    '................',
+    '.oooooooo.......',
+    'oCCCCCCCCo......',
+    'oCoooooCCooooo..',
+    'oCo...oCCYYYYYo.',
+    'oCo...oCCooooYYo',
+    'oCCCCCCCCo..oYYo',
+    '.ooooooYYo..oYYo',
+    '......oYYooooYYo',
+    '......oYYYYYYYYo',
+    '.......oooooooo.',
+    '................',
+    '................',
+    '................',
+  ],
+  crown: [
+    '................',
+    '................',
+    '..oo...oo...oo..',
+    '.oRRo.oCCo.oRRo.',
+    '.oYYo.oYYo.oYYo.',
+    '.oYYYoYYYYoYYYo.',
+    '.oYLYYYLLYYYLYo.',
+    '.oYLLLLLLLLLLYo.',
+    '.oYYYYYYYYYYYYo.',
+    '.oYYRYYCCYYRYYo.',
+    '.oOOOOOOOOOOOOo.',
+    '..oooooooooooo..',
+    '................',
+    '................',
+    '................',
+    '................',
+  ],
 };
 
 function renderIcon(rows) {
@@ -573,16 +699,15 @@ function opaqueBounds(image) {
 }
 
 function composite(a, b) {
-  const out = new Uint8Array(a.pixels);
-  for (let i = 0; i < b.pixels.length; i += 4) {
-    if (b.pixels[i + 3] > 0) {
-      out[i] = b.pixels[i];
-      out[i + 1] = b.pixels[i + 1];
-      out[i + 2] = b.pixels[i + 2];
-      out[i + 3] = b.pixels[i + 3];
+  const out = new Canvas(a.width, a.height);
+  out.pixels.set(a.pixels);
+  for (let y = 0; y < b.height; y++) {
+    for (let x = 0; x < b.width; x++) {
+      const at = (y * b.width + x) * 4;
+      out.blend(x, y, [...b.pixels.subarray(at, at + 4)]);
     }
   }
-  return { width: a.width, height: a.height, pixels: out };
+  return out.image();
 }
 
 function fitThumbnail(image, size = THUMB_SIZE, pad = 4) {
@@ -618,7 +743,8 @@ export function buildAll(root = ROOT) {
   }
 
   for (const item of catalog.items) {
-    const src = decodePng(readFileSync(resolve(root, 'art-src', `${item.sprite}/idle.0.0.png`)));
+    const lit = resolve(root, 'art-src', `${item.sprite}/active.0.0.png`);
+    const src = decodePng(readFileSync(existsSync(lit) ? lit : resolve(root, 'art-src', `${item.sprite}/idle.0.0.png`)));
     files.set(`assets/thumbs/${item.id}.png`, encodePng(fitThumbnail(src)));
   }
 

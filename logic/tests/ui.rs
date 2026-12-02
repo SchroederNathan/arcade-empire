@@ -1,4 +1,4 @@
-use arcade_empire_logic::ui::{HudMessage, Tool};
+use arcade_empire_logic::ui::{Cheer, HudMessage, Tool, Welcome, BANNER_TICKS};
 
 #[test]
 fn hud_messages_parse_to_typed_messages() {
@@ -58,6 +58,11 @@ fn a_message_the_world_does_not_know_is_ignored() {
         "tool fly",
         "explode",
         "undo now",
+        "boost",
+        "grant",
+        "upgrade now",
+        "quickfix 3",
+        "franchise please",
     ] {
         assert_eq!(HudMessage::parse(text), None, "{text:?}");
     }
@@ -74,4 +79,90 @@ fn floor_erase_and_land_tools_take_a_one_finger_drag_from_the_camera() {
     }
     assert_eq!(floor.name(), "floor");
     assert_eq!(Tool::default().name(), "inspect");
+}
+
+#[test]
+fn the_messages_of_the_machine_the_boosts_and_the_franchise_parse() {
+    assert_eq!(
+        HudMessage::parse("upgrade"),
+        Some(HudMessage::UpgradeSelected)
+    );
+    assert_eq!(
+        HudMessage::parse("quickfix"),
+        Some(HudMessage::QuickFixSelected)
+    );
+    assert_eq!(
+        HudMessage::parse("boost income_2x"),
+        Some(HudMessage::UseBoost {
+            kind: "income_2x".into()
+        })
+    );
+    assert_eq!(
+        HudMessage::parse("boost fever_now"),
+        Some(HudMessage::UseBoost {
+            kind: "fever_now".into()
+        })
+    );
+    assert_eq!(HudMessage::parse("franchise"), Some(HudMessage::Franchise));
+    assert_eq!(
+        HudMessage::parse("grant welcome_tokens"),
+        Some(HudMessage::Grant {
+            id: "welcome_tokens".into()
+        })
+    );
+}
+
+#[test]
+fn dismiss_welcome_closes_the_panel_and_dismiss_with_a_role_lets_staff_go() {
+    assert_eq!(
+        HudMessage::parse("dismiss welcome"),
+        Some(HudMessage::DismissWelcome)
+    );
+    assert_eq!(
+        HudMessage::parse("dismiss cleaner"),
+        Some(HudMessage::Dismiss {
+            perk: "cleaner".into()
+        })
+    );
+}
+
+#[test]
+fn a_celebration_counts_up_and_shows_until_its_tick() {
+    let mut cheer = Cheer::default();
+    assert!(!cheer.level_up_shown(0) && !cheer.combo_shown(0));
+    cheer.level_up(3, "Fighter Cabinet".into(), 100);
+    assert!(cheer.level_up_shown(100) && cheer.level_up_shown(100 + BANNER_TICKS - 1));
+    assert!(!cheer.level_up_shown(100 + BANNER_TICKS));
+    cheer.level_up(4, String::new(), 400);
+    assert_eq!((cheer.level_up_seq, cheer.level_up_to), (2, 4));
+    cheer.combo("Speedway".into(), "+25% pay".into(), 50);
+    assert!(cheer.combo_shown(259) && !cheer.combo_shown(260));
+    cheer.gained(-5);
+    cheer.gained(0);
+    assert_eq!((cheer.gain, cheer.gain_seq), (0, 0));
+    cheer.gained(12);
+    cheer.gained(30);
+    assert_eq!((cheer.gain, cheer.gain_seq), (30, 2));
+}
+
+#[test]
+fn a_loaded_save_keeps_the_counts_and_drops_the_banners() {
+    let mut cheer = Cheer::default();
+    cheer.level_up(3, "Fighter Cabinet".into(), 100);
+    cheer.combo("Speedway".into(), "+25% pay".into(), 100);
+    cheer.gained(40);
+    cheer.welcome = Welcome {
+        show: true,
+        away_minutes: 5,
+        earned: 40,
+        tip: "Hire a manager.".into(),
+    };
+    let kept = cheer.counts_only();
+    assert_eq!(
+        (kept.level_up_seq, kept.combo_seq, kept.gain_seq),
+        (1, 1, 1)
+    );
+    assert!(!kept.level_up_shown(100) && !kept.combo_shown(100));
+    assert_eq!(kept.welcome, Welcome::default());
+    assert_eq!(kept.gain, 0);
 }

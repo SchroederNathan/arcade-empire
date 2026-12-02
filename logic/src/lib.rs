@@ -6,12 +6,16 @@ pub mod arcade;
 pub mod atlas;
 pub mod build;
 pub mod catalog;
+pub mod combos;
 pub mod crowd;
+pub mod franchise;
 pub mod gesture;
 pub mod goals;
 pub mod grid;
 pub mod hud;
+pub mod hype;
 pub mod iso;
+pub mod ledger;
 pub mod manage;
 pub mod objects;
 pub mod path;
@@ -21,12 +25,14 @@ pub mod plot;
 pub mod save;
 pub mod scene;
 pub mod sim;
+pub mod staff;
 pub mod tuning;
 pub mod ui;
 pub mod view;
 
 pub use arcade::Arcade;
 use catalog::Catalog;
+use combos::Combos;
 use exact_game::audio::{self, Synth};
 use exact_game::*;
 use gesture::{Contact, Gesture, Lift, Tracking};
@@ -34,7 +40,7 @@ use perks::Perks;
 use play::{DragPhase, Feedback};
 use sim::{Clock, Event};
 use tuning::Tuning;
-use ui::{HudMessage, Ui};
+use ui::{HudMessage, Ui, Welcome};
 use view::{PanMotion, View};
 
 #[derive(Default, Args)]
@@ -75,6 +81,72 @@ pub struct Session {
     pub saved_cash: i64,
     pub saved_revision: u32,
     pub saved_goal: u32,
+    /// The arcade's count of management orders at the last save.
+    pub saved_dirty: u32,
+}
+
+/// Ticks between two coin sounds, two ticket chimes and two pulses of the Fever.
+pub const COIN_GAP_TICKS: u64 = 6;
+pub const TICKET_GAP_TICKS: u64 = 12;
+pub const PULSE_GAP_TICKS: u64 = 30;
+
+/// The notes of a level, a new combo and a jackpot, as (sound, ticks after the first note).
+pub const LEVEL_FANFARE: [(&str, u64); 4] =
+    [("note_c5", 0), ("note_e5", 5), ("note_g5", 10), ("note_c6", 15)];
+pub const COMBO_FANFARE: [(&str, u64); 3] = [("note_c5", 0), ("note_e5", 4), ("note_g5", 8)];
+pub const JACKPOT_FANFARE: [(&str, u64); 3] = [("note_e5", 0), ("note_g5", 4), ("note_c6", 8)];
+
+/// Keeps the sounds apart: frequent sounds wait for their turn, and the notes of a fanfare
+/// play at their ticks.
+#[derive(Default, Resource)]
+pub struct AudioGate {
+    pub next_coin_tick: u64,
+    pub next_ticket_tick: u64,
+    pub next_pulse_tick: u64,
+    /// The notes still to play, as (tick, sound, pitch).
+    pub queue: Vec<(u64, String, f32)>,
+}
+
+impl AudioGate {
+    pub fn fanfare(&mut self, tick: u64, notes: &[(&str, u64)]) {
+        for (sound, after) in notes {
+            self.queue.push((tick + after, (*sound).to_owned(), 1.0));
+        }
+    }
+
+    /// Takes the notes whose tick has come, in the order they were asked for.
+    pub fn due(&mut self, tick: u64) -> Vec<(String, f32)> {
+        let (due, later): (Vec<_>, Vec<_>) = std::mem::take(&mut self.queue)
+            .into_iter()
+            .partition(|(at, _, _)| *at <= tick);
+        self.queue = later;
+        due.into_iter().map(|(_, sound, pitch)| (sound, pitch)).collect()
+    }
+
+    /// Whether a sound may play at this tick. A coin, a ticket and a pulse each wait for the
+    /// gap since the last one. A coin also waits while a fanfare note plays.
+    pub fn admits(&mut self, sound: &str, tick: u64, fanfare: bool) -> bool {
+        let (next, gap) = match sound {
+            "coin" if fanfare => return false,
+            "coin" => (&mut self.next_coin_tick, COIN_GAP_TICKS),
+            "ticket" => (&mut self.next_ticket_tick, TICKET_GAP_TICKS),
+            "fever_pulse" => (&mut self.next_pulse_tick, PULSE_GAP_TICKS),
+            _ => return true,
+        };
+        if tick < *next {
+            return false;
+        }
+        *next = tick + gap;
+        true
+    }
+}
+
+/// What one tick gives the player to hear and to count.
+#[derive(Default)]
+struct Beat {
+    cues: Vec<&'static str>,
+    /// Money that came in during the tick.
+    gain: i64,
 }
 
 /// Wheel movement that doubles the zoom.
@@ -86,12 +158,13 @@ pub struct ArcadeEmpire;
 impl Game for ArcadeEmpire {
     const ID: &'static str = "arcade-empire";
     const HZ: u32 = 60;
-    const ASSETS: &'static [&'static str] = &[atlas::TEXTURE];
+    const ASSETS: &'static [&'static str] = &[atlas::TEXTURE, atlas::TEXTURE2, atlas::GLOW_TEXTURE];
     const TABLES: &'static [asset::Table] = &[
         asset::Table::of::<atlas::Atlas>(atlas::TABLE),
         asset::Table::of::<Catalog>(catalog::TABLE),
         asset::Table::of::<Tuning>(tuning::TABLE),
         asset::Table::of::<Perks>(perks::TABLE),
+        asset::Table::of::<Combos>(combos::TABLE),
     ];
     type Args = Options;
 
@@ -109,77 +182,32 @@ impl Game for ArcadeEmpire {
         w.register::<scene::Cursor>();
         w.register::<scene::PopupSprite>();
         w.register::<scene::AlertBadge>();
+        w.register::<scene::Exterior>();
+        w.register::<scene::StaffWalker>();
+        w.register::<scene::EmoteBadge>();
+        w.register::<scene::GlowPool>();
+        w.register::<scene::ContactShadow>();
+        w.register::<scene::LevelPip>();
+        w.register::<scene::ComboMark>();
+        w.register::<scene::LitterSprite>();
+        w.register::<scene::JackpotSprite>();
+        w.register::<scene::Trouble>();
+        w.register::<scene::Sparkler>();
+        w.register_resource::<AudioGate>();
     }
 
     fn setup(w: &mut World, args: &Options) {
         w.reseed(args.seed);
-        w.sounds([
-            (
-                "place",
-                Synth::triangle(260.0)
-                    .slide(28.0)
-                    .decay(0.09)
-                    .seconds(0.11)
-                    .gain(0.28),
-            ),
-            (
-                "build",
-                Synth::sine(520.0)
-                    .slide(18.0)
-                    .decay(0.06)
-                    .seconds(0.07)
-                    .gain(0.22),
-            ),
-            (
-                "coin",
-                Synth::sine(988.0)
-                    .decay(0.09)
-                    .seconds(0.11)
-                    .gain(0.16)
-                    .layer(
-                        Synth::sine(1319.0)
-                            .attack(0.05)
-                            .decay(0.14)
-                            .seconds(0.20)
-                            .gain(0.14),
-                    ),
-            ),
-            (
-                "claim",
-                Synth::triangle(523.0)
-                    .slide(24.0)
-                    .decay(0.24)
-                    .seconds(0.30)
-                    .gain(0.26)
-                    .layer(
-                        Synth::sine(1046.0)
-                            .attack(0.06)
-                            .decay(0.24)
-                            .seconds(0.32)
-                            .gain(0.18),
-                    ),
-            ),
-            (
-                "sell",
-                Synth::sine(660.0)
-                    .slide(-12.0)
-                    .decay(0.12)
-                    .seconds(0.14)
-                    .gain(0.20),
-            ),
-            (
-                "error",
-                Synth::triangle(160.0)
-                    .slide(-10.0)
-                    .decay(0.08)
-                    .seconds(0.10)
-                    .gain(0.18),
-            ),
-        ]);
+        register_sounds(w);
         w.insert_resource(Environment {
-            background: Some(Color::hex("#1b2a22")),
+            background: Some(Color::hex("#141026")),
             fog: None,
-            bloom: None,
+            tone_mapping: ToneMapping::None,
+            bloom: Some(Bloom {
+                threshold: 1.0,
+                intensity: 0.16,
+                radius: 1.4,
+            }),
             ..Environment::default()
         });
         let arcade = match w.table::<Tuning>(tuning::TABLE) {
@@ -192,6 +220,7 @@ impl Game for ArcadeEmpire {
         w.insert_resource(Player::default());
         w.insert_resource(Session::default());
         w.insert_resource(scene::Effects::default());
+        w.insert_resource(AudioGate::default());
         w.insert_resource(Lens {
             view: View { centre, zoom: 1.0 },
             ..Lens::default()
@@ -207,6 +236,7 @@ impl Game for ArcadeEmpire {
                 },
             ),
         );
+        scene::spawn_sparklers(w);
         scene::sync(w);
         publish(w);
     }
@@ -218,8 +248,10 @@ impl Game for ArcadeEmpire {
     fn tick(w: &mut World, input: &Input, args: &Options) {
         let gestures = read_pointers(w, input);
         keep(w, input);
-        play(w, input, &gestures, args.muted);
-        simulate(w, args.muted);
+        let mut beat = Beat::default();
+        play(w, input, &gestures, &mut beat);
+        simulate(w, &mut beat);
+        sound(w, beat, args.muted);
         scene::sync(w);
         audio::step(w);
         publish(w);
@@ -228,6 +260,202 @@ impl Game for ArcadeEmpire {
     fn present(p: &mut Present<'_>, _: &Options) {
         scene::present(p);
     }
+}
+
+/// Names the game's sounds. Each one is a short chiptune voice.
+fn register_sounds(w: &mut World) {
+    let note = |hz: f32| {
+        Synth::square(hz)
+            .attack(0.002)
+            .decay(0.11)
+            .seconds(0.16)
+            .lowpass_hz(5200.0)
+            .gain(0.13)
+            .layer(
+                Synth::triangle(hz * 2.0)
+                    .attack(0.002)
+                    .decay(0.16)
+                    .seconds(0.22)
+                    .gain(0.12),
+            )
+    };
+    w.sounds([
+        (
+            "place",
+            Synth::triangle(260.0)
+                .slide(28.0)
+                .decay(0.09)
+                .seconds(0.11)
+                .gain(0.28)
+                .layer(
+                    Synth::square(130.0)
+                        .decay(0.05)
+                        .seconds(0.07)
+                        .lowpass_hz(1800.0)
+                        .gain(0.08),
+                ),
+        ),
+        (
+            "build",
+            Synth::sine(520.0)
+                .slide(18.0)
+                .decay(0.06)
+                .seconds(0.07)
+                .gain(0.22),
+        ),
+        (
+            "coin",
+            Synth::square(988.0)
+                .decay(0.05)
+                .seconds(0.06)
+                .lowpass_hz(6000.0)
+                .gain(0.07)
+                .layer(
+                    Synth::sine(1319.0)
+                        .attack(0.05)
+                        .decay(0.14)
+                        .seconds(0.20)
+                        .gain(0.13),
+                ),
+        ),
+        (
+            "claim",
+            Synth::triangle(523.0)
+                .slide(24.0)
+                .decay(0.24)
+                .seconds(0.30)
+                .gain(0.26)
+                .layer(
+                    Synth::sine(1046.0)
+                        .attack(0.06)
+                        .decay(0.24)
+                        .seconds(0.32)
+                        .gain(0.18),
+                ),
+        ),
+        (
+            "sell",
+            Synth::sine(660.0)
+                .slide(-12.0)
+                .decay(0.12)
+                .seconds(0.14)
+                .gain(0.20),
+        ),
+        (
+            "error",
+            Synth::square(150.0)
+                .slide(-10.0)
+                .decay(0.08)
+                .seconds(0.10)
+                .lowpass_hz(900.0)
+                .gain(0.14),
+        ),
+        (
+            "ticket",
+            Synth::triangle(1568.0)
+                .decay(0.07)
+                .seconds(0.09)
+                .gain(0.16)
+                .layer(
+                    Synth::triangle(2093.0)
+                        .attack(0.04)
+                        .decay(0.10)
+                        .seconds(0.16)
+                        .gain(0.12),
+                ),
+        ),
+        (
+            "upgrade",
+            Synth::square(392.0)
+                .slide(48.0)
+                .decay(0.20)
+                .seconds(0.26)
+                .lowpass_hz(4200.0)
+                .gain(0.12)
+                .layer(
+                    Synth::sine(784.0)
+                        .slide(48.0)
+                        .attack(0.03)
+                        .decay(0.24)
+                        .seconds(0.30)
+                        .gain(0.18),
+                ),
+        ),
+        (
+            "repair",
+            Synth::noise()
+                .highpass_hz(2400.0)
+                .decay(0.04)
+                .seconds(0.06)
+                .gain(0.16)
+                .layer(
+                    Synth::square(330.0)
+                        .slide(36.0)
+                        .attack(0.03)
+                        .decay(0.09)
+                        .seconds(0.14)
+                        .lowpass_hz(3000.0)
+                        .gain(0.12),
+                ),
+        ),
+        ("note_c5", note(523.25)),
+        ("note_e5", note(659.25)),
+        ("note_g5", note(783.99)),
+        ("note_c6", note(1046.5)),
+        (
+            "fever_start",
+            Synth::saw(220.0)
+                .slide(30.0)
+                .attack(0.02)
+                .decay(0.5)
+                .sustain(0.3)
+                .seconds(0.6)
+                .lowpass_hz(3600.0)
+                .gain(0.14)
+                .layer(
+                    Synth::square(440.0)
+                        .slide(30.0)
+                        .attack(0.1)
+                        .decay(0.4)
+                        .seconds(0.6)
+                        .lowpass_hz(5000.0)
+                        .gain(0.08),
+                ),
+        ),
+        (
+            "fever_pulse",
+            Synth::square(110.0)
+                .decay(0.06)
+                .seconds(0.08)
+                .lowpass_hz(700.0)
+                .gain(0.09),
+        ),
+        (
+            "vip",
+            Synth::triangle(1760.0)
+                .vibrato_hz(9.0)
+                .vibrato_depth(0.3)
+                .decay(0.35)
+                .seconds(0.45)
+                .gain(0.14)
+                .layer(
+                    Synth::sine(2637.0)
+                        .attack(0.08)
+                        .decay(0.35)
+                        .seconds(0.5)
+                        .gain(0.10),
+                ),
+        ),
+        (
+            "tap",
+            Synth::square(1200.0)
+                .decay(0.015)
+                .release(0.01)
+                .seconds(0.03)
+                .lowpass_hz(4000.0)
+                .gain(0.08),
+        ),
+    ]);
 }
 
 /// Reads the pointers, the wheel and the pan keys. Moves the view, and returns the gestures
@@ -426,21 +654,24 @@ fn keep(w: &mut World, input: &Input) {
         session.saved_cash = arcade.cash;
         session.saved_revision = arcade.revision;
         session.saved_goal = arcade.goal_step;
+        session.saved_dirty = arcade.dirty;
         let Some(text) = loaded else {
             continue;
         };
         let restored = save::decode(&text).and_then(|saved| {
-            let back = save::restore(&saved, catalog, perks)?;
-            let away = save::away(&saved, now_ms, tuning, perks, &back.perks);
+            let mut back = save::restore(&saved, catalog, perks)?;
+            let away = save::welcome_back(&mut back, &saved, now_ms, tuning, perks);
             Ok((back, away))
         });
         match restored {
             Ok((mut back, away)) => {
-                back.cash += away.earned;
                 back.revision = arcade.revision + 1;
                 back.paths_revision = back.revision;
                 *arcade = back;
-                player.ui = Ui::default();
+                player.ui = Ui {
+                    cheer: player.ui.cheer.counts_only(),
+                    ..Ui::default()
+                };
                 if away.earned > 0 {
                     let welcome = format!(
                         "Welcome back! You earned ${} while you were away.",
@@ -448,10 +679,20 @@ fn keep(w: &mut World, input: &Input) {
                     );
                     player.ui.say(welcome, tick);
                 }
+                if away.earned > 0 && away.seconds >= 60.0 {
+                    let minutes = (away.seconds / 60.0).floor().min(f64::from(u32::MAX));
+                    player.ui.cheer.welcome = Welcome {
+                        show: true,
+                        away_minutes: minutes as u32,
+                        earned: away.earned,
+                        tip: hud::welcome_tip(&arcade, catalog, perks),
+                    };
+                }
                 session.saved_tick = tick;
                 session.saved_cash = arcade.cash - away.earned;
                 session.saved_revision = arcade.revision;
                 session.saved_goal = arcade.goal_step;
+                session.saved_dirty = arcade.dirty;
             }
             Err(_) => {
                 w.emit("loadfailed");
@@ -466,7 +707,8 @@ fn keep(w: &mut World, input: &Input) {
         return;
     }
     let rebuilt = arcade.revision != session.saved_revision || arcade.goal_step != session.saved_goal;
-    let changed = rebuilt || arcade.cash != session.saved_cash;
+    let changed =
+        rebuilt || arcade.cash != session.saved_cash || arcade.dirty != session.saved_dirty;
     let wait = if rebuilt {
         hz
     } else {
@@ -479,11 +721,12 @@ fn keep(w: &mut World, input: &Input) {
         session.saved_cash = arcade.cash;
         session.saved_revision = arcade.revision;
         session.saved_goal = arcade.goal_step;
+        session.saved_dirty = arcade.dirty;
     }
 }
 
 /// Applies the HUD's messages, the shortcut keys and the pointer gestures to the arcade.
-fn play(w: &mut World, input: &Input, gestures: &[Gesture], muted: bool) {
+fn play(w: &mut World, input: &Input, gestures: &[Gesture], beat: &mut Beat) {
     let (Ok(catalog), Ok(tuning), Ok(perks)) = (
         w.table::<Catalog>(catalog::TABLE),
         w.table::<Tuning>(tuning::TABLE),
@@ -565,44 +808,54 @@ fn play(w: &mut World, input: &Input, gestures: &[Gesture], muted: bool) {
         }
         table.feedback
     };
-    let mut sfx: Vec<&'static str> = Vec::new();
-    {
-        let mut effects = w.resource_mut::<scene::Effects>();
-        for cue in feedback {
-            match cue {
-                Feedback::Placed { id, tile } => {
-                    effects.trigger_drop(id, tick);
-                    effects.spawn_popup(tile, "fx/sparkle", tick);
-                    sfx.push("place");
-                }
-                Feedback::Built { tile } => {
-                    effects.spawn_popup(tile, "fx/sparkle", tick);
-                    sfx.push("build");
-                }
-                Feedback::Sold => sfx.push("sell"),
-                Feedback::Claimed { .. } => {
-                    effects.spawn_popup(focus, "fx/sparkle", tick);
-                    sfx.push("claim");
-                }
-                Feedback::Refused => sfx.push("error"),
+    let mut effects = w.resource_mut::<scene::Effects>();
+    for cue in feedback {
+        match cue {
+            Feedback::Placed { id, tile } => {
+                effects.trigger_drop(id, tick);
+                effects.spawn_popup(tile, "fx/sparkle", tick);
+                effects.burst(tile, scene::SPARK_CYAN, 18);
+                beat.cues.push("place");
             }
-        }
-    }
-    if !muted {
-        for (i, name) in sfx.into_iter().enumerate() {
-            let step = (tick.wrapping_add(i as u64).wrapping_mul(37) % 11) as f32;
-            let pitch = 0.95 + step * 0.01;
-            w.play(name).ui().pitch(pitch).start();
+            Feedback::Built { tile } => {
+                effects.spawn_popup(tile, "fx/sparkle", tick);
+                beat.cues.push("build");
+            }
+            Feedback::Sold => beat.cues.push("sell"),
+            Feedback::Claimed { cash } => {
+                effects.spawn_popup(focus, "fx/sparkle", tick);
+                effects.burst(focus, scene::SPARK_GOLD, 24);
+                beat.gain += cash;
+                beat.cues.push("claim");
+            }
+            Feedback::Refused => beat.cues.push("error"),
+            Feedback::Collected { tile } => effects.spawn_popup(tile, "fx/sparkle", tick),
+            Feedback::QuickFixed { tile, tip } => {
+                effects.spawn_popup(tile, "fx/coin", tick);
+                beat.gain += tip;
+            }
+            Feedback::Upgraded { id, tile, level } => {
+                effects.trigger_drop(id, tick);
+                effects.spawn_popup(tile, "fx/sparkle", tick);
+                effects.burst(tile, scene::SPARK_GOLD, 24);
+                if level >= u32::from(objects::MAX_LEVEL) {
+                    effects.burst(tile, scene::SPARK_MAGENTA, 30);
+                }
+                beat.cues.push("upgrade");
+            }
+            Feedback::Boosted => beat.cues.push("claim"),
+            Feedback::Selected => beat.cues.push("tap"),
         }
     }
 }
 
 /// Runs the arcade for one tick and tells the player what happened.
-fn simulate(w: &mut World, muted: bool) {
-    let (Ok(catalog), Ok(tuning), Ok(perks)) = (
+fn simulate(w: &mut World, beat: &mut Beat) {
+    let (Ok(catalog), Ok(tuning), Ok(perks), Ok(combos)) = (
         w.table::<Catalog>(catalog::TABLE),
         w.table::<Tuning>(tuning::TABLE),
         w.table::<Perks>(perks::TABLE),
+        w.table::<Combos>(combos::TABLE),
     ) else {
         return;
     };
@@ -610,63 +863,181 @@ fn simulate(w: &mut World, muted: bool) {
         tick: w.tick(),
         hz: ArcadeEmpire::HZ,
     };
+    let tick = clock.tick;
+    let focus = play::tile_of(iso::to_floor(w.resource::<Lens>().view.centre));
     let mut arcade = w.resource_mut::<Arcade>();
     let mut dice = || w.rand(0.0f32..1.0);
-    let events = arcade.step(catalog, tuning, perks, clock, &mut dice);
+    let events = arcade.step(catalog, tuning, perks, combos, clock, &mut dice);
     let open = !arcade.crowd.customers.is_empty()
         || arcade.arrivals_per_minute(catalog, tuning, perks) > 0.0;
-    drop(arcade);
     if open {
         w.busy("the arcade is open: customers come and go");
     }
-    let mut sfx: Vec<&'static str> = Vec::new();
-    let mut coin_tiles = Vec::new();
-    {
-        let mut player = w.resource_mut::<Player>();
-        for event in events {
-            match event {
-                Event::LevelUp { level } => {
-                    player
-                        .ui
-                        .say(format!("Level {level}! New items in the shop."), clock.tick);
-                    sfx.push("claim");
+    if arcade.hype.in_fever() && tick % PULSE_GAP_TICKS == 0 {
+        beat.cues.push("fever_pulse");
+    }
+    let mut player = w.resource_mut::<Player>();
+    let mut effects = w.resource_mut::<scene::Effects>();
+    let mut gate = w.resource_mut::<AudioGate>();
+    let mut haptic = false;
+    for event in events {
+        match event {
+            Event::LevelUp { level } => {
+                player
+                    .ui
+                    .say(format!("Level {level}! New items in the shop."), tick);
+                let unlocks = hud::unlocks_at(catalog, perks, level);
+                player.ui.cheer.level_up(level, unlocks, tick);
+                gate.fanfare(tick, &LEVEL_FANFARE);
+                effects.burst(focus, scene::SPARK_GOLD, 36);
+                effects.burst(focus.offset(-1, 1), scene::SPARK_CYAN, 24);
+                effects.burst(focus.offset(1, -1), scene::SPARK_MAGENTA, 24);
+                effects.shake(tick, 2.5, 24);
+                haptic = true;
+            }
+            Event::Broke { name } => {
+                player.ui.say(format!("The {name} broke down."), tick);
+                beat.cues.push("error");
+            }
+            Event::Paid { tile, amount, .. } => {
+                effects.spawn_popup(tile, "fx/coin", tick);
+                beat.gain += amount;
+                beat.cues.push("coin");
+            }
+            Event::FeverStart => {
+                player.ui.say("Fever! Every play pays double.", tick);
+                effects.burst(focus, scene::SPARK_MAGENTA, 36);
+                effects.burst(focus.offset(-2, 0), scene::SPARK_CYAN, 24);
+                effects.burst(focus.offset(0, -2), scene::SPARK_GOLD, 24);
+                effects.shake(tick, 3.0, 30);
+                beat.cues.push("fever_start");
+                haptic = true;
+            }
+            Event::FeverEnd { earned } => {
+                player
+                    .ui
+                    .say(format!("The Fever is over. It earned ${earned}."), tick);
+            }
+            Event::ComboFound { id, name } => {
+                let bonus = combos.get(&id).map(hud::bonus_text).unwrap_or_default();
+                player.ui.say(format!("Combo found: {name}!"), tick);
+                player.ui.cheer.combo(name, bonus, tick);
+                gate.fanfare(tick, &COMBO_FANFARE);
+                let members = arcade
+                    .combos
+                    .active
+                    .iter()
+                    .find(|combo| combo.id == id)
+                    .map(|combo| combo.members.clone())
+                    .unwrap_or_default();
+                let tiles = members
+                    .iter()
+                    .filter_map(|member| arcade.objects.get(*member))
+                    .map(|placed| placed.at);
+                for (index, tile) in tiles.take(3).enumerate() {
+                    effects.burst(tile, [scene::SPARK_CYAN, scene::SPARK_MAGENTA][index % 2], 24);
                 }
-                Event::Broke { name } => {
-                    player.ui.say(format!("The {name} broke down."), clock.tick);
-                    sfx.push("error");
+                effects.shake(tick, 2.0, 20);
+                haptic = true;
+            }
+            Event::Fixed { tile, .. } => {
+                effects.spawn_popup(tile, "fx/sparkle", tick);
+                effects.burst(tile, scene::SPARK_CYAN, 18);
+                beat.cues.push("repair");
+            }
+            Event::TicketsRedeemed { tile, amount, .. } => {
+                effects.spawn_popup(tile, "fx/ticket", tick);
+                beat.gain += amount;
+                beat.cues.push("ticket");
+            }
+            Event::Jackpot { tile, .. } => {
+                effects.spawn_popup(tile, "fx/star", tick);
+                effects.burst(tile, scene::SPARK_GOLD, 24);
+                gate.fanfare(tick, &JACKPOT_FANFARE);
+            }
+            Event::PopCollected {
+                tile,
+                amount,
+                early,
+                ..
+            } => {
+                effects.spawn_popup(tile, "fx/coin", tick);
+                beat.gain += amount;
+                if early {
+                    effects.burst(tile, scene::SPARK_GOLD, 36);
+                    effects.shake(tick, 2.0, 18);
+                    gate.fanfare(tick, &JACKPOT_FANFARE);
+                    haptic = true;
+                } else {
+                    beat.cues.push("coin");
                 }
-                Event::Paid { tile, .. } => {
-                    coin_tiles.push(tile);
-                    sfx.push("coin");
-                }
+            }
+            Event::VipArrived { .. } => {
+                player
+                    .ui
+                    .say("A VIP is here. Serve the VIP for a big tip.", tick);
+                beat.cues.push("vip");
+            }
+            Event::VipServed { tile, tip } => {
+                player.ui.say(format!("The VIP left a ${tip} tip!"), tick);
+                effects.spawn_popup(tile, "fx/vip", tick);
+                effects.burst(tile, scene::SPARK_GOLD, 30);
+                beat.gain += tip;
+                beat.cues.push("vip");
+            }
+            Event::Franchised { .. } => {
+                gate.fanfare(tick, &LEVEL_FANFARE);
+                effects.burst(focus, scene::SPARK_GOLD, 36);
+                effects.burst(focus.offset(-1, 1), scene::SPARK_MAGENTA, 30);
             }
         }
     }
-    if !coin_tiles.is_empty() {
-        let mut effects = w.resource_mut::<scene::Effects>();
-        for tile in coin_tiles {
-            effects.spawn_popup(tile, "fx/coin", clock.tick);
-        }
+    if haptic {
+        w.emit("haptic success");
     }
-    if !muted {
-        let mut played: Vec<&'static str> = Vec::new();
-        for name in sfx {
-            if played.contains(&name) {
+}
+
+/// Plays the tick's sounds and counts its gain. Two fanfares that share a note at a tick play
+/// it once. A muted world plays nothing and keeps no notes for later.
+fn sound(w: &mut World, beat: Beat, muted: bool) {
+    let tick = w.tick();
+    if beat.gain > 0 {
+        w.resource_mut::<Player>().ui.cheer.gained(beat.gain);
+    }
+    let mut plays: Vec<(String, f32)> = Vec::new();
+    {
+        let mut gate = w.resource_mut::<AudioGate>();
+        let notes = gate.due(tick);
+        if muted {
+            return;
+        }
+        let fanfare = !notes.is_empty();
+        let mut heard: Vec<&'static str> = Vec::new();
+        for cue in beat.cues {
+            if heard.contains(&cue) || !gate.admits(cue, tick, fanfare) {
                 continue;
             }
-            let step = (clock.tick.wrapping_add(played.len() as u64).wrapping_mul(29) % 11) as f32;
-            let pitch = 0.96 + step * 0.01;
-            w.play(name).ui().pitch(pitch).start();
-            played.push(name);
+            let step = (tick.wrapping_add(heard.len() as u64).wrapping_mul(29) % 11) as f32;
+            plays.push((cue.to_owned(), 0.96 + step * 0.01));
+            heard.push(cue);
         }
+        for note in notes {
+            if !plays.iter().any(|(name, _)| *name == note.0) {
+                plays.push(note);
+            }
+        }
+    }
+    for (name, pitch) in plays {
+        w.play(&name).ui().pitch(pitch).start();
     }
 }
 
 fn publish(w: &World) {
-    let (Ok(catalog), Ok(tuning), Ok(perks)) = (
+    let (Ok(catalog), Ok(tuning), Ok(perks), Ok(combos)) = (
         w.table::<Catalog>(catalog::TABLE),
         w.table::<Tuning>(tuning::TABLE),
         w.table::<Perks>(perks::TABLE),
+        w.table::<Combos>(combos::TABLE),
     ) else {
         return;
     };
@@ -676,6 +1047,7 @@ fn publish(w: &World) {
         catalog,
         tuning,
         perks,
+        combos,
         w.tick(),
         ArcadeEmpire::HZ,
     );

@@ -33,6 +33,65 @@ impl Activity {
     }
 }
 
+/// The kind of guest. It sets how much money the guest brings and how the guest behaves.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Data)]
+pub enum Archetype {
+    #[default]
+    Casual,
+    /// Brings less money, loses patience sooner and wins more tickets.
+    Kid,
+    /// Brings more money and waits longer.
+    Pro,
+    /// A rare guest in gold. Serve a VIP a few plays within the visit for a large tip.
+    Vip,
+}
+
+impl Archetype {
+    /// What the guest's money is multiplied by.
+    pub fn budget_mult(self) -> f32 {
+        match self {
+            Self::Casual => 1.0,
+            Self::Kid => 0.6,
+            Self::Pro => 1.6,
+            Self::Vip => 6.0,
+        }
+    }
+
+    /// What the guest's loss of patience in a queue is multiplied by.
+    pub fn impatience(self) -> f32 {
+        match self {
+            Self::Kid => 1.4,
+            Self::Pro => 0.7,
+            Self::Casual | Self::Vip => 1.0,
+        }
+    }
+
+    /// What the guest's tickets are multiplied by.
+    pub fn ticket_mult(self) -> f32 {
+        match self {
+            Self::Kid => 1.25,
+            _ => 1.0,
+        }
+    }
+}
+
+/// What a guest shows above the head for a moment.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Data)]
+pub enum Emote {
+    #[default]
+    Heart,
+    Hungry,
+    Tired,
+    Angry,
+    Vip,
+    /// The guest has tickets and found no prize counter.
+    NoPrizes,
+    Ticket,
+}
+
+/// Seconds that an emote stays.
+pub const EMOTE_SECONDS: f32 = 2.5;
+
 #[derive(Clone, Debug, Default, PartialEq, Data)]
 pub struct Customer {
     pub id: u32,
@@ -58,6 +117,15 @@ pub struct Customer {
     pub mood: f32,
     /// Items used during the visit.
     pub plays: u32,
+    pub archetype: Archetype,
+    /// Tickets won and not yet traded at a prize counter.
+    pub tickets: u32,
+    /// The emote that the guest shows, and the tick when it ends.
+    pub emote: Option<(Emote, u64)>,
+    /// The tick when the guest goes home whatever happens. Zero for a guest with no limit.
+    pub leave_by: u64,
+    /// A VIP who has paid the tip.
+    pub tipped: bool,
 }
 
 impl Customer {
@@ -81,8 +149,27 @@ impl Customer {
 pub const INTERESTS: [&str; 8] = [
     "retro", "action", "prizes", "skill", "racing", "rhythm", "puzzle", "sport",
 ];
-/// The number of customer sprites in the atlas.
+/// The number of customer sprites in the atlas. The last `VIP_LOOKS` are the golden VIPs.
 pub const LOOKS: u32 = 12;
+pub const VIP_LOOKS: u32 = 2;
+/// The most customers that walk the floor at once, whatever the size of the arcade. Guests
+/// beyond it pay a share of a visit without a walker.
+pub const MAX_WALKERS: usize = 48;
+
+/// How far the next arrival has come while the arcade is closed. A guest waits at the door, so
+/// the first one walks in soon after the first machine stands.
+pub const FIRST_GUEST: f32 = 0.8;
+
+/// A jackpot that waits on the floor. It pays `amount` when its time ends, and more when the
+/// player collects it first.
+#[derive(Clone, Debug, Default, PartialEq, Data)]
+pub struct Pop {
+    pub id: u32,
+    pub object: u32,
+    pub tile: Tile,
+    pub amount: i64,
+    pub until_tick: u64,
+}
 
 #[derive(Clone, Debug, Default, PartialEq, Data)]
 pub struct Crowd {
@@ -94,12 +181,15 @@ pub struct Crowd {
     pub satisfaction: f32,
     /// Customers who have left since the game began.
     pub served: u32,
+    /// The tick when the next VIP arrives. Zero while none is planned.
+    pub next_vip_tick: u64,
 }
 
 impl Crowd {
     pub fn new() -> Self {
         Self {
             satisfaction: 50.0,
+            arrival_progress: FIRST_GUEST,
             ..Self::default()
         }
     }
@@ -151,6 +241,12 @@ impl Crowd {
             .collect();
         waiting.sort_unstable();
         waiting.into_iter().map(|(_, id)| id).collect()
+    }
+
+    pub fn has_vip(&self) -> bool {
+        self.customers
+            .iter()
+            .any(|customer| customer.archetype == Archetype::Vip)
     }
 
     /// The tiles where a customer stands still, in order.

@@ -60,3 +60,28 @@ test('a front face shows on the +y wall at rotation 0 and on the +x wall at rota
   expect(red(1)).toEqual({ left: 0, right: 0 });
   expect(red(2)).toEqual({ left: 0, right: 0 });
 });
+
+test('topological 3D box sort draws an interior claw below the top canopy', () => {
+  const claw = { x: 0.42, y: 0.44, z: 36, w: 0.16, d: 0.16, h: 16, colour: '#cccccc' };
+  const canopy = { x: 0.12, y: 0.12, z: 54, w: 0.76, d: 0.76, h: 10, colour: '#ff4fd8' };
+  const canvas = new IsoCanvas([1, 1], 72);
+  drawParts(canvas, [1, 1], 0, [claw, canopy]);
+  const [cx, cy] = canvas.project(0.5, 0.5, 58);
+  const pixel = canvas.get(Math.round(cx), Math.round(cy));
+  expect(pixel[0]).toBeGreaterThan(180);
+  expect(pixel[1]).toBeLessThan(170);
+});
+
+test('glass chamber leaves interior props visible through tinted panes', () => {
+  const canvas = new IsoCanvas([1, 1], 80);
+  canvas.glass({
+    x: 0.14, y: 0.14, z: 24, w: 0.72, d: 0.72, h: 36,
+    tint: '#9fe8ff', back: '#16233f', floor: '#ffd6ec',
+    props: [{ x: 0.35, y: 0.35, z: 24, w: 0.3, d: 0.3, h: 14, colour: '#ff2255' }],
+  });
+  const [px, py] = canvas.project(0.5, 0.5, 31);
+  const [r, g, b, a] = canvas.get(Math.round(px), Math.round(py));
+  expect(a).toBe(255);
+  expect(r).toBeGreaterThan(140);
+  expect(b).toBeGreaterThan(60);
+});

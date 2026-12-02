@@ -1,6 +1,7 @@
 #![allow(dead_code)]
 use arcade_empire_logic::atlas::Atlas;
 use arcade_empire_logic::catalog::Catalog;
+use arcade_empire_logic::combos::Combos;
 use arcade_empire_logic::perks::Perks;
 use arcade_empire_logic::scene::Layout;
 use arcade_empire_logic::tuning::Tuning;
@@ -13,6 +14,7 @@ const ATLAS: &str = include_str!("../../../atlas.json");
 const ITEMS: &str = include_str!("../../../items.json");
 const TUNING: &str = include_str!("../../../tuning.json");
 const PERKS: &str = include_str!("../../../perks.json");
+const COMBOS: &str = include_str!("../../../combos.json");
 
 pub fn atlas() -> Atlas {
     exact_game::json::from_str(ATLAS).unwrap()
@@ -24,6 +26,10 @@ pub fn catalog() -> Catalog {
 
 pub fn perks() -> Perks {
     exact_game::json::from_str(PERKS).unwrap()
+}
+
+pub fn combos() -> Combos {
+    exact_game::json::from_str(COMBOS).unwrap()
 }
 
 pub fn tuning() -> Tuning {
@@ -44,6 +50,7 @@ pub fn start_at(viewport: Vec2) -> Sim<ArcadeEmpire> {
         ("items.json".to_owned(), ITEMS.to_owned()),
         ("tuning.json".to_owned(), TUNING.to_owned()),
         ("perks.json".to_owned(), PERKS.to_owned()),
+        ("combos.json".to_owned(), COMBOS.to_owned()),
     ]);
     let tables = exact_game::json::to_string(&tables).unwrap().into_bytes();
     let mut game = Sim::with_assets(Options::default(), |name: &str| {
@@ -146,4 +153,43 @@ pub fn published_text(game: &Sim<ArcadeEmpire>, name: &str) -> String {
         .unwrap_or_else(|| panic!("{name} is not text: {json}"));
     assert_eq!(value, exact_game::Value::str(text));
     text.to_owned()
+}
+
+/// The four tables that the rules read.
+pub struct Rules {
+    pub catalog: Catalog,
+    pub tuning: Tuning,
+    pub perks: Perks,
+    pub combos: Combos,
+}
+
+pub fn rules() -> Rules {
+    Rules {
+        catalog: catalog(),
+        tuning: tuning(),
+        perks: perks(),
+        combos: combos(),
+    }
+}
+
+/// A small seeded generator for the hostless rules tests.
+pub struct Lcg(pub u64);
+
+impl arcade_empire_logic::sim::Dice for Lcg {
+    fn roll(&mut self) -> f32 {
+        self.0 = self
+            .0
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        (self.0 >> 40) as f32 / (1u64 << 24) as f32
+    }
+}
+
+/// A die that always shows the same face.
+pub struct Loaded(pub f32);
+
+impl arcade_empire_logic::sim::Dice for Loaded {
+    fn roll(&mut self) -> f32 {
+        self.0
+    }
 }

@@ -2,7 +2,7 @@
 
 Arcade Empire is an isometric pixel-art tycoon game built on [Exact](https://github.com/expo/exact). You start with an empty 6 by 6 room, buy arcade machines, and guests arrive to play them. Their money pays for more machines, more land, staff, and upgrades.
 
-The world is Rust in `logic/`. The HUD is Contract in `app.contract`. The same source builds for the web, iOS, Android, and macOS. The HUD tests pass on those four hosts. Windows and Linux are not tested.
+The world is Rust in `logic/`. The HUD is Contract in `app.contract`. The same source builds for the web, iOS, Android, and macOS. Web HUD tests pass on the current branch; native iOS, Android, and macOS runs were verified before the idle tycoon overhaul and have not been re-run since. Windows and Linux are not tested.
 
 ## Run the game
 
@@ -35,10 +35,12 @@ bun run check
 `bun run check` runs these steps in order and stops at the first failure.
 
 1. `tools/check-exact.mjs` compares the Exact checkout with `EXACT2_COMMIT`.
-2. `tools/sprites/pack.mjs --check` compares `art/atlas.png` and `atlas.json` with `art-src/`.
-3. `bun test tools/` tests the sprite tools.
-4. `bun exact.mjs test-rust` runs the hostless Rust tests in `logic/tests/` and the determinism lints.
-5. `bun exact.mjs test web` builds the web game and runs `app.test.contract` in a browser.
+2. `tools/sprites/glow.mjs --check` checks `art/textures/glow.png`.
+3. `tools/sprites/pack.mjs --check` compares `art/atlas.png`, `art/atlas2.png`, and `atlas.json` with `art-src/`.
+4. `tools/sprites/ui-icons.mjs --check` checks the UI icons and shop thumbnails in `assets/ui/` and `assets/thumbs/`.
+5. `bun test tools/` tests the sprite and release tools.
+6. `bun exact.mjs test-rust` runs the hostless Rust tests in `logic/tests/` and the determinism lints.
+7. `bun exact.mjs test web` builds the web game and runs `app.test.contract` in a browser.
 
 To run the HUD tests on another host, use `bun exact.mjs test ios --sim <udid>`, `bun exact.mjs test macos`, or `bun exact.mjs test android`.
 
@@ -116,16 +118,17 @@ The shop, placement, the customers, the economy, and the renderer all read the s
 | Light | From the top left |
 | Filtering | Nearest neighbour |
 
-`bun tools/sprites/placeholders.mjs` regenerates the placeholder sprites. Final art replaces the files in `art-src/` one for one.
+`bun run sprites` regenerates all 886 pixel sprites, the radial glow texture, both 2048 by 2048 atlas pages, and the UI icons and thumbnails. Custom hand-drawn art replaces files in `art-src/` one for one.
 
 ## Change the balance
 
 | File | Holds |
 | --- | --- |
-| `items.json` | Items, floor styles, and wall styles |
+| `items.json` | Items, floor styles, wall styles, tags, ticket payouts, and glow colors |
 | `perks.json` | Staff and upgrades |
-| `tuning.json` | Cash, land prices, customers, experience, offline earnings |
-| `atlas.json` | Sprite rectangles. `pack.mjs` writes this file. |
+| `combos.json` | Adjacency combo recipes and codex bonuses |
+| `tuning.json` | Cash, land prices, machine upgrades, hype and Fever, customers, experience, goals, franchise prestige, offline earnings |
+| `atlas.json` | Two-page sprite rectangles. `pack.mjs` writes this file. |
 
 The web dev loop applies a table edit to the running game without a rebuild.
 
@@ -145,28 +148,27 @@ bun run exact:pin
 | --- | --- |
 | `logic/src/grid.rs`, `plot.rs`, `objects.rs` | Tiles, rotations, floor, walls, doors, placed items |
 | `logic/src/build.rs`, `manage.rs` | Construction commands with undo, and management orders |
-| `logic/src/crowd.rs`, `sim.rs`, `path.rs` | Customers, the simulation tick, A* paths |
-| `logic/src/save.rs` | The versioned save and offline earnings |
+| `logic/src/ledger.rs`, `hype.rs`, `combos.rs`, `franchise.rs` | Cash and Golden Token ledger, Hype and Fever Rush, adjacency combos, Franchise prestige |
+| `logic/src/crowd.rs`, `staff.rs`, `sim.rs`, `path.rs`, `goals.rs` | Customers, visible walking staff, simulation tick, A* paths, chapter goals |
+| `logic/src/save.rs` | Versioned saves (v1 through v4) and offline earnings |
 | `logic/src/iso.rs`, `view.rs`, `gesture.rs` | Projection, camera, taps, drags, and pinches |
-| `logic/src/scene.rs`, `hud.rs`, `lib.rs` | Sprites, the HUD record, and the game tick |
-| `logic/tests/` | Hostless tests for each module and for the whole world |
-| `app.contract`, `app.test.contract` | The HUD and its tests |
-| `tools/sprites/` | The placeholder generator, the atlas packer, and their tests |
+| `logic/src/scene.rs`, `hud.rs`, `lib.rs` | Sprites, bloom light pools, particles, chiptune audio, the HUD record, and the game tick |
+| `logic/tests/` | Hostless tests for each module, 30-minute bot economy pacing, and the whole world |
+| `app.contract`, `app.test.contract` | The 8-bit HUD, animations, and its tests |
+| `tools/sprites/` | Procedural pixel-art generators, two-page atlas packer, icon generator, and tests |
 | `decisions.tsv` | The decisions made while the game was built, with evidence |
 
 The rules modules do not use the engine's world. `lib.rs` and `scene.rs` connect them to it, so most tests run without a host.
 
 ## Saves
 
-The world sends a save to the HUD after each construction change and every 10 seconds while money changes. The HUD keeps the save text in one persisted string. A save holds the layout, the items, the money, the progress, the staff, and the upgrades. It does not hold the customers or the undo history.
+The world sends a save to the HUD after each construction change and every 10 seconds while money changes. The HUD keeps the save text in one persisted string. A save holds the layout, the items (including per-machine levels), the money, Golden Tokens, progress, combos, franchise stars, staff, upgrades, and entitlements. It does not hold the customers, active staff walkers, or undo history.
 
-The save format has a version number. `logic/src/save.rs` reads version 1 and version 2 and upgrades version 1 on load. To change the format, add a new record type and a conversion from the previous one.
+The save format has a version number. `logic/src/save.rs` reads versions 1 through 4 and upgrades older saves forward on load. To change the format, add a new record type and a conversion from the previous one.
 
 ## Known limits
 
-- The art is generated placeholder art.
-- Staff change the numbers but are not drawn in the arcade.
-- The plot is 24 by 24 tiles. A larger plot needs file storage for the save, because a persisted string holds 16 KB.
-- No sound.
+- The plot is 24 by 24 tiles. A larger plot needs file storage for the save, because a persisted string holds 16 KB (a densest 24 by 24 save is currently 12,026 bytes).
 - `pins.json` has no baseline. `bun proof.mjs web` passes its checks, and `bun exact.mjs prove` fails in the proof tooling before the game runs.
+- Web HUD tests and proof checks pass after the idle tycoon overhaul; native iOS, Android, macOS, Windows, and Linux runs have not been re-run since the overhaul.
 - No physical phone has run the game.

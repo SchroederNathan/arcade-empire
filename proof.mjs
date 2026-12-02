@@ -79,7 +79,7 @@ if (import.meta.main) await proof(import.meta, async ({open, check, out, host, p
   await s.tap('shop-cabinet_retro');
   await game.run(100);
   tree = await s.tree();
-  check('choosing an item closes the shop and shows the tool hint', !node(tree, 'shop') && node(tree, 'tool-hint')?.props.text === 'Tap a tile to place');
+  check('choosing an item closes the shop and shows the tool hint', !node(tree, 'shop') && node(tree, 'tool-hint')?.props.text === 'Drag ghost or tap a tile to place');
   await s.tap('world');
   await game.run(200);
   const placed = await game.snapshot({all: true});

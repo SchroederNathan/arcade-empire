@@ -40,10 +40,10 @@ fn every_sprite_lies_inside_the_atlas() {
 fn an_animation_lists_its_frames_in_order_and_stops_at_the_first_missing_one() {
     let atlas = atlas();
     let active = atlas.frames("machines/cabinet_retro", "active", 0);
-    assert_eq!(active.len(), 2);
+    assert_eq!(active.len(), 4);
     assert_eq!(active[0].name, "machines/cabinet_retro/active.0.0");
     assert_eq!(active[1].name, "machines/cabinet_retro/active.0.1");
-    assert_eq!(atlas.frames("machines/cabinet_retro", "idle", 3).len(), 1);
+    assert_eq!(atlas.frames("machines/cabinet_retro", "idle", 3).len(), 2);
     assert!(atlas
         .frames("machines/cabinet_retro", "explode", 0)
         .is_empty());

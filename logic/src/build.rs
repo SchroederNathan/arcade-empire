@@ -1,13 +1,20 @@
 //! Construction: every change to the land, the floor, the walls and the placed items is one
 //! `Command`. `Arcade::apply` checks a command, charges for it, and records how to undo it.
 use crate::arcade::Arcade;
-use crate::catalog::{Behavior, Catalog};
+use crate::catalog::{Behavior, Catalog, ItemDef};
 use crate::grid::{Edge, Rotation, Tile};
+use crate::ledger::LedgerReason;
 use crate::objects::Objects;
 use crate::path::Ground;
 use crate::plot::{Plot, Wall};
 use crate::tuning::Tuning;
-use exact_game::Data;
+use exact_game::{math, Data};
+
+/// Each copy of an item costs this many times the copy before: machines, food and services,
+/// and decorations.
+pub const COPY_GROWTH_ARCADE: f32 = 1.15;
+pub const COPY_GROWTH_SERVICE: f32 = 1.12;
+pub const COPY_GROWTH_DECOR: f32 = 1.06;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Command {
@@ -88,6 +95,16 @@ pub enum Refusal {
     PriceLimit,
     GoalNotReady,
     AllGoalsDone,
+    TooManyItems { most: u32 },
+    NotFailing,
+    NoLevels,
+    NoSuchPop,
+    UnknownBoost,
+    NotEnoughTokens { price: u32 },
+    FeverRunning,
+    AlreadyGranted,
+    FranchiseLocked,
+    NoStarsYet,
 }
 
 impl Refusal {
@@ -120,6 +137,16 @@ impl Refusal {
             Self::PriceLimit => "The price cannot go further.".into(),
             Self::GoalNotReady => "Finish the current goal first.".into(),
             Self::AllGoalsDone => "All goals are complete.".into(),
+            Self::TooManyItems { most } => format!("The arcade holds {most} items."),
+            Self::NotFailing => "Only a failing machine needs a quick fix.".into(),
+            Self::NoLevels => "This item has no levels.".into(),
+            Self::NoSuchPop => "That jackpot is gone.".into(),
+            Self::UnknownBoost => "That boost is not on the list.".into(),
+            Self::NotEnoughTokens { price } => format!("You need {price} Golden Tokens."),
+            Self::FeverRunning => "A Fever is already running.".into(),
+            Self::AlreadyGranted => "You already have this.".into(),
+            Self::FranchiseLocked => "A franchise opens at level 10.".into(),
+            Self::NoStarsYet => "Earn more before you franchise.".into(),
         }
     }
 }
@@ -148,21 +175,54 @@ impl ExpandQuote {
 }
 
 impl Arcade {
-    /// The price of the next land tile.
-    pub fn land_price(&self, tuning: &Tuning) -> i64 {
+    /// The land tiles bought so far.
+    fn land_bought(&self) -> i64 {
         let (a, b) = Self::START_LAND;
         let start = ((b.x - a.x + 1) * (b.y - a.y + 1)) as i64;
-        let bought = (self.plot.owned_count() as i64 - start).max(0);
-        tuning.land_base_price + tuning.land_price_step * bought
+        (self.plot.owned_count() as i64 - start).max(0)
     }
 
+    /// The price of the next land tile: each tile costs a little more than the tile before.
+    pub fn land_price(&self, tuning: &Tuning) -> i64 {
+        land_price_at(tuning, self.land_bought())
+    }
+
+    /// The price of the next `count` land tiles.
     pub fn land_batch_price(&self, tuning: &Tuning, count: usize) -> i64 {
-        let n = count as i64;
-        if n <= 0 {
-            return 0;
+        let bought = self.land_bought();
+        (0..count as i64)
+            .map(|extra| land_price_at(tuning, bought + extra))
+            .sum()
+    }
+
+    /// The price of one more of an item: the list price for the first, and more for each copy
+    /// that already stands in the arcade.
+    pub fn item_price(&self, def: &ItemDef) -> i64 {
+        let copies = self.objects.copies(&def.id);
+        if copies == 0 {
+            return i64::from(def.price);
         }
-        let first = self.land_price(tuning);
-        n * first + tuning.land_price_step * (n * (n - 1) / 2)
+        (def.price as f32 * math::powf(Self::copy_growth(def), copies as f32)).round() as i64
+    }
+
+    /// What each copy of an item costs more than the copy before, by the item's category.
+    pub fn copy_growth(def: &ItemDef) -> f32 {
+        match def.category.as_str() {
+            "arcade" => COPY_GROWTH_ARCADE,
+            "decor" => COPY_GROWTH_DECOR,
+            _ => COPY_GROWTH_SERVICE,
+        }
+    }
+
+    /// What a sale of a placed item returns: a share of its list price and of the list price of
+    /// its levels.
+    pub fn sell_value(&self, catalog: &Catalog, tuning: &Tuning, id: u32) -> i64 {
+        let Some(placed) = self.objects.get(id) else {
+            return 0;
+        };
+        let price = catalog.item(&placed.item).map_or(0, |def| def.price);
+        (price as f32 * tuning.sell_refund).floor() as i64
+            + (placed.invested(price) as f32 * tuning.sell_refund).floor() as i64
     }
 
     pub fn land_rect_quote(
@@ -362,7 +422,6 @@ impl Arcade {
         ground.reachable(starts)
     }
 
-    /// Applies a command. On a refusal nothing changes.
     pub fn apply(
         &mut self,
         catalog: &Catalog,
@@ -370,15 +429,19 @@ impl Arcade {
         command: Command,
     ) -> Result<(), Refusal> {
         if command == Command::Undo {
-            return self.undo_last(tuning);
+            return self.undo_last();
         }
         let before = UndoEntry {
             plot: self.plot.clone(),
             objects: self.objects.clone(),
             refund: 0,
         };
+        let reason = match command {
+            Command::BuyLand { .. } | Command::BuyLandRect { .. } => LedgerReason::Land,
+            _ => LedgerReason::Purchase,
+        };
         let cost = self.change(catalog, tuning, command)?;
-        self.cash -= cost;
+        self.settle(reason, cost);
         self.revision += 1;
         self.undo.push(UndoEntry {
             refund: cost,
@@ -484,8 +547,13 @@ impl Arcade {
                         level: def.unlock_level,
                     });
                 }
+                if self.objects.len() >= tuning.max_items as usize {
+                    return Err(Refusal::TooManyItems {
+                        most: tuning.max_items,
+                    });
+                }
                 self.can_place(catalog, &item, at, rotation, None)?;
-                let price = self.afford(i64::from(def.price))?;
+                let price = self.afford(self.item_price(def))?;
                 self.objects.add(&item, at, rotation);
                 Ok(price)
             }
@@ -502,10 +570,12 @@ impl Arcade {
                 Ok(0)
             }
             Command::Sell { id } => {
-                let placed = self.objects.get(id).ok_or(Refusal::NoSuchObject)?;
-                let price = catalog.item(&placed.item).map_or(0, |def| def.price);
+                if self.objects.get(id).is_none() {
+                    return Err(Refusal::NoSuchObject);
+                }
+                let refund = self.sell_value(catalog, tuning, id);
                 self.objects.remove(id);
-                Ok(-((price as f32 * tuning.sell_refund).floor() as i64))
+                Ok(-refund)
             }
             Command::SetWallStyle { style } => {
                 let wall = catalog.wall(&style).ok_or(Refusal::UnknownStyle)?;
@@ -597,7 +667,7 @@ impl Arcade {
         Ok(())
     }
 
-    fn undo_last(&mut self, _: &Tuning) -> Result<(), Refusal> {
+    fn undo_last(&mut self) -> Result<(), Refusal> {
         let entry = self.undo.last().ok_or(Refusal::NothingToUndo)?;
         if self.cash + entry.refund < 0 {
             return Err(Refusal::CannotAfford {
@@ -607,10 +677,16 @@ impl Arcade {
         let entry = self.undo.pop().ok_or(Refusal::NothingToUndo)?;
         self.plot = entry.plot;
         self.objects.rewind_to(&entry.objects);
-        self.cash += entry.refund;
+        self.settle(LedgerReason::Refund, -entry.refund);
         self.revision += 1;
         Ok(())
     }
+}
+
+/// The price of a land tile after `bought` tiles.
+fn land_price_at(tuning: &Tuning, bought: i64) -> i64 {
+    (tuning.land_base_price as f32 * math::powf(tuning.land_price_growth, bought as f32)).round()
+        as i64
 }
 
 /// The floor tile on the inside of an exterior door.

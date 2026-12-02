@@ -81,10 +81,11 @@ fn a_customer_nearer_to_the_viewer_is_drawn_in_front() {
 fn a_machine_shows_its_active_frames_only_while_a_customer_plays() {
     let mut game = open_with_cabinets(1);
     let atlas = atlas();
-    let idle = atlas
-        .find("machines/cabinet_retro/idle.0.0")
-        .unwrap()
-        .frame();
+    let idle: Vec<[u16; 4]> = atlas
+        .frames("machines/cabinet_retro", "idle", 0)
+        .iter()
+        .map(|frame| frame.frame())
+        .collect();
     let active: Vec<[u16; 4]> = atlas
         .frames("machines/cabinet_retro", "active", 0)
         .iter()
@@ -99,7 +100,7 @@ fn a_machine_shows_its_active_frames_only_while_a_customer_plays() {
             assert!(active.contains(&frame));
             lit += 1;
         } else {
-            assert_eq!(frame, idle);
+            assert!(idle.contains(&frame));
             dark += 1;
         }
     }
@@ -110,7 +111,7 @@ fn a_machine_shows_its_active_frames_only_while_a_customer_plays() {
 fn the_hud_shows_income_satisfaction_and_experience() {
     let mut game = open_with_cabinets(2);
     assert_eq!(published_number(&game, "satisfaction"), 50.0);
-    assert_eq!(published_number(&game, "xp_next"), 30.0);
+    assert_eq!(published_number(&game, "xp_next"), 20.0);
     game.run(125_000.0);
     assert!(published_number(&game, "income") > 0.0);
     assert!(published_number(&game, "xp") + published_number(&game, "level") > 1.0);
