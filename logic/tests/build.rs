@@ -556,3 +556,238 @@ fn every_refusal_has_a_sentence_for_the_player() {
         "You need $120."
     );
 }
+
+/// The north edges of row `y` from column `from` to column `to`: a wall along x.
+fn row(y: i32, from: i32, to: i32) -> Vec<Edge> {
+    (from..=to).map(|x| Edge::new(x, y, Side::North)).collect()
+}
+
+fn walls(edges: Vec<Edge>, present: bool, auto_door: bool) -> Command {
+    Command::SetInteriorWalls {
+        edges,
+        present,
+        auto_door,
+    }
+}
+
+fn interior_walls(game: &Game) -> Vec<Edge> {
+    let all = game.arcade.plot.walls().into_iter();
+    all.filter(|(_, wall, _)| *wall == Wall::Interior)
+        .map(|(edge, _, _)| edge)
+        .collect()
+}
+
+#[test]
+fn a_run_of_walls_is_built_in_one_step_and_one_undo_takes_it_back() {
+    let mut game = Game::new();
+    let (revision, undo) = (game.arcade.revision, game.arcade.undo.len());
+    game.apply(walls(row(35, 21, 24), true, false)).unwrap();
+    assert_eq!(interior_walls(&game), row(35, 21, 24));
+    assert_eq!(game.arcade.revision, revision + 1);
+    assert_eq!(game.arcade.undo.len(), undo + 1);
+    assert_eq!(game.arcade.cash, common::tuning().starting_cash, "walls are free");
+    // A second run that overlaps the first builds the edges that are new.
+    game.apply(walls(row(35, 23, 26), true, false)).unwrap();
+    assert_eq!(interior_walls(&game), row(35, 21, 26));
+    game.apply(Command::Undo).unwrap();
+    assert_eq!(interior_walls(&game), row(35, 21, 24));
+    game.apply(Command::Undo).unwrap();
+    assert!(interior_walls(&game).is_empty());
+}
+
+#[test]
+fn a_wall_quote_leaves_out_edges_without_floor_and_edges_that_are_as_asked() {
+    let mut game = Game::new();
+    // The room is 6 tiles wide. The run starts 2 tiles left of it and ends 2 tiles right.
+    let run = row(35, 19, 28);
+    let plan = game.arcade.wall_quote(&game.catalog, &run, true, false).unwrap();
+    assert_eq!(plan.edges, row(35, 21, 26));
+    assert_eq!(plan.door, None);
+    assert!(interior_walls(&game).is_empty(), "a quote changes nothing");
+    game.apply(walls(row(35, 21, 22), true, false)).unwrap();
+    let plan = game.arcade.wall_quote(&game.catalog, &run, true, false).unwrap();
+    assert_eq!(plan.edges, row(35, 23, 26));
+    // An edge that is asked for twice is built once.
+    let twice = [row(35, 23, 24), row(35, 23, 24)].concat();
+    let plan = game.arcade.wall_quote(&game.catalog, &twice, true, false).unwrap();
+    assert_eq!(plan.edges, row(35, 23, 24));
+    // To remove, the quote holds the edges that have a wall.
+    let plan = game.arcade.wall_quote(&game.catalog, &run, false, false).unwrap();
+    assert_eq!(plan.edges, row(35, 21, 22));
+}
+
+#[test]
+fn a_run_with_nothing_to_build_or_to_remove_is_refused() {
+    let mut game = Game::new();
+    let before = game.fingerprint();
+    let outside = row(31, 19, 28);
+    assert_eq!(
+        game.apply(walls(outside.clone(), true, true)),
+        Err(Refusal::NeedsFloorOnBothSides)
+    );
+    // The back wall of the room has floor on one side.
+    assert_eq!(
+        game.apply(walls(row(33, 21, 26), true, true)),
+        Err(Refusal::NeedsFloorOnBothSides)
+    );
+    assert_eq!(
+        game.apply(walls(Vec::new(), true, true)),
+        Err(Refusal::NeedsFloorOnBothSides)
+    );
+    assert_eq!(
+        game.apply(walls(row(35, 21, 24), false, false)),
+        Err(Refusal::NothingToChange)
+    );
+    assert_eq!(game.fingerprint(), before);
+    game.apply(walls(row(35, 21, 24), true, false)).unwrap();
+    assert_eq!(
+        game.apply(walls(row(35, 21, 24), true, false)),
+        Err(Refusal::NothingToChange)
+    );
+    assert_eq!(
+        game.arcade.wall_quote(&game.catalog, &outside, false, false),
+        Err(Refusal::NeedsFloorOnBothSides)
+    );
+}
+
+#[test]
+fn a_wall_cannot_split_the_two_tiles_of_one_item() {
+    let mut game = Game::new();
+    game.arcade.level = 10;
+    game.arcade.cash = 100_000;
+    // A skee-ball lane covers (22, 34) and (22, 35).
+    game.place("skee_ball", 22, 34, 0).unwrap();
+    game.place("plant_palm", 24, 34, 0).unwrap();
+    let before = game.fingerprint();
+    assert_eq!(
+        game.apply(walls(row(35, 21, 26), true, true)),
+        Err(Refusal::Occupied),
+        "the run crosses the lane"
+    );
+    assert_eq!(
+        game.apply(walls(row(35, 22, 22), true, false)),
+        Err(Refusal::Occupied)
+    );
+    assert_eq!(
+        game.arcade.wall_quote(&game.catalog, &row(35, 22, 22), true, true),
+        Err(Refusal::Occupied)
+    );
+    assert_eq!(game.fingerprint(), before);
+    // A wall along the side of the lane, behind it or beside a palm splits nothing.
+    let beside = vec![
+        Edge::new(23, 34, Side::West),
+        Edge::new(23, 35, Side::West),
+        Edge::new(22, 34, Side::North),
+        Edge::new(24, 35, Side::North),
+        Edge::new(24, 34, Side::North),
+    ];
+    game.apply(walls(beside.clone(), true, true)).unwrap();
+    let mut built = interior_walls(&game);
+    built.sort_unstable();
+    let mut wanted = beside;
+    wanted.sort_unstable();
+    assert_eq!(built, wanted);
+    // To remove a wall is never refused for the item.
+    game.apply(walls(row(35, 24, 24), false, false)).unwrap();
+}
+
+#[test]
+fn walls_that_close_a_room_get_a_doorway_in_the_middle_of_the_run() {
+    let mut game = Game::new();
+    game.place("cabinet_retro", 21, 33, 0).unwrap();
+    let run = row(35, 21, 26);
+    assert_eq!(
+        game.apply(walls(run.clone(), true, false)),
+        Err(Refusal::Unreachable {
+            item: "Retro Cabinet".into()
+        }),
+        "without a doorway the walls cut the cabinet off"
+    );
+    let plan = game.arcade.wall_quote(&game.catalog, &run, true, true).unwrap();
+    let middle = Edge::new(23, 35, Side::North);
+    assert_eq!((plan.edges.clone(), plan.door), (run.clone(), Some(middle)));
+    game.apply(walls(run.clone(), true, true)).unwrap();
+    assert_eq!(interior_walls(&game), run);
+    let doors: Vec<Edge> = run.iter().copied().filter(|edge| game.arcade.plot.has_door(*edge)).collect();
+    assert_eq!(doors, [middle]);
+    assert!(game.arcade.plot.passable(Tile::new(23, 35), Tile::new(23, 34)));
+    assert!(!game.arcade.plot.passable(Tile::new(22, 35), Tile::new(22, 34)));
+    // The room behind the walls still takes a machine, because guests can walk in.
+    game.place("cabinet_retro", 25, 33, 0).unwrap();
+    // One undo takes the walls and the doorway back.
+    game.apply(Command::Undo).unwrap();
+    game.apply(Command::Undo).unwrap();
+    assert!(interior_walls(&game).is_empty());
+    assert!(!game.arcade.plot.has_door(middle));
+}
+
+#[test]
+fn walls_that_close_no_room_get_no_doorway() {
+    let mut game = Game::new();
+    game.place("cabinet_retro", 21, 33, 0).unwrap();
+    let plan = game.arcade.wall_quote(&game.catalog, &row(35, 21, 25), true, true).unwrap();
+    assert_eq!(plan.door, None, "guests walk around the end of the wall");
+    game.apply(walls(row(35, 21, 25), true, true)).unwrap();
+    assert!(row(35, 21, 25).iter().all(|edge| !game.arcade.plot.has_door(*edge)));
+    // The last edge closes the room, and it is the only new edge: it becomes the doorway.
+    let last = Edge::new(26, 35, Side::North);
+    game.apply(walls(vec![last], true, true)).unwrap();
+    assert!(game.arcade.plot.is_interior_wall(last) && game.arcade.plot.has_door(last));
+}
+
+#[test]
+fn the_doorway_moves_from_the_middle_to_the_nearest_edge_that_opens_the_room() {
+    let mut game = Game::new();
+    game.arcade.level = 10;
+    game.place("cabinet_retro", 21, 33, 0).unwrap();
+    // A palm stands behind the middle edge, and a palm in front of the next edge.
+    game.place("plant_palm", 23, 34, 0).unwrap();
+    game.place("plant_palm", 22, 35, 0).unwrap();
+    let plan = game.arcade.wall_quote(&game.catalog, &row(35, 21, 26), true, true).unwrap();
+    assert_eq!(plan.door, Some(Edge::new(24, 35, Side::North)));
+    game.apply(walls(row(35, 21, 26), true, true)).unwrap();
+    assert!(game.arcade.plot.has_door(Edge::new(24, 35, Side::North)));
+}
+
+#[test]
+fn a_run_that_closes_two_rooms_is_refused_when_one_doorway_leaves_a_machine_cut_off() {
+    let mut game = Game::new();
+    // A wall from the back wall to row 35 parts the back of the room in two.
+    let divider = vec![Edge::new(24, 33, Side::West), Edge::new(24, 34, Side::West)];
+    game.apply(walls(divider, true, true)).unwrap();
+    game.place("cabinet_retro", 21, 33, 0).unwrap();
+    let run = row(35, 21, 26);
+    // With an empty right half, one doorway to the left half keeps the cabinet in reach.
+    let plan = game.arcade.wall_quote(&game.catalog, &run, true, true).unwrap();
+    assert_eq!(plan.door, Some(Edge::new(23, 35, Side::North)));
+    game.place("cabinet_retro", 26, 33, 0).unwrap();
+    let before = game.fingerprint();
+    assert_eq!(
+        game.apply(walls(run.clone(), true, true)),
+        Err(Refusal::Unreachable {
+            item: "Retro Cabinet".into()
+        })
+    );
+    assert_eq!(game.fingerprint(), before);
+    // Two shorter runs give each half its own doorway.
+    game.apply(walls(row(35, 21, 23), true, true)).unwrap();
+    game.apply(walls(row(35, 24, 26), true, true)).unwrap();
+    let doors: Vec<Edge> = run.into_iter().filter(|edge| game.arcade.plot.has_door(*edge)).collect();
+    assert_eq!(doors, [Edge::new(22, 35, Side::North), Edge::new(25, 35, Side::North)]);
+}
+
+#[test]
+fn removing_a_run_of_walls_takes_their_doorways_with_them() {
+    let mut game = Game::new();
+    game.place("cabinet_retro", 21, 33, 0).unwrap();
+    game.apply(walls(row(35, 21, 26), true, true)).unwrap();
+    let middle = Edge::new(23, 35, Side::North);
+    assert!(game.arcade.plot.has_door(middle));
+    game.apply(walls(row(35, 22, 25), false, true)).unwrap();
+    assert_eq!(
+        interior_walls(&game),
+        [Edge::new(21, 35, Side::North), Edge::new(26, 35, Side::North)]
+    );
+    assert!(!game.arcade.plot.has_door(middle));
+    assert!(game.arcade.plot.passable(Tile::new(23, 35), Tile::new(23, 34)));
+}

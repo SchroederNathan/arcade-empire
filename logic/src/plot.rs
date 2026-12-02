@@ -180,6 +180,11 @@ impl Plot {
         }
     }
 
+    /// Whether the player built a wall on the edge.
+    pub fn is_interior_wall(&self, edge: Edge) -> bool {
+        self.wall(edge) == Some(Wall::Interior)
+    }
+
     /// Builds or removes an interior wall. Returns false when the edge is not between two
     /// floor tiles.
     pub fn set_interior_wall(&mut self, edge: Edge, present: bool) -> bool {
