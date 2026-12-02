@@ -2,6 +2,7 @@
 use crate::arcade::Arcade;
 use crate::build::{Command, Refusal};
 use crate::catalog::Catalog;
+use crate::goals;
 use crate::grid::{Edge, Rotation, Side, Tile};
 use crate::ledger::FEVER_NOW;
 use crate::manage::{Order, QUICK_FIX_BELOW};
@@ -234,9 +235,12 @@ impl Table<'_> {
             HudMessage::Dismiss { perk } => {
                 self.manage(Order::Dismiss { perk });
             }
-            HudMessage::ClaimGoal => {
+            HudMessage::ClaimGoal { lane } => {
+                let lane = lane.unwrap_or_else(|| {
+                    goals::featured(self.arcade, self.catalog, self.perks) as u32
+                });
                 let before = self.arcade.cash;
-                if self.manage(Order::ClaimGoal) {
+                if self.manage(Order::ClaimGoal { lane }) {
                     let reward = self.arcade.cash - before;
                     self.ui.say(format!("Goal complete! +${reward}."), self.tick);
                     self.feedback.push(Feedback::Claimed { cash: reward });

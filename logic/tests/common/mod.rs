@@ -193,3 +193,106 @@ impl arcade_empire_logic::sim::Dice for Loaded {
         self.0
     }
 }
+
+/// The arcade as a format 4 save wrote it on the plot of 24 by 24 tiles: every tile, edge and
+/// item stands 12 tiles to the left and 24 tiles to the back of its place now. The arcade must
+/// lie on the part of the plot that the old plot moved to.
+pub fn save_v4(arcade: &arcade_empire_logic::Arcade, saved_at_ms: f64) -> arcade_empire_logic::save::SaveV4 {
+    use arcade_empire_logic::grid::{Side, Tile};
+    use arcade_empire_logic::plot::Wall;
+    const SIZE: i32 = 24;
+    const MOVED: (i32, i32) = (12, 24);
+    let plot = &arcade.plot;
+    for tile in plot.tiles().filter(|tile| plot.is_owned(*tile)) {
+        let old = (tile.x - MOVED.0, tile.y - MOVED.1);
+        assert!(
+            (0..SIZE).contains(&old.0) && (0..SIZE).contains(&old.1),
+            "{tile:?} is not on the old plot"
+        );
+    }
+    let mut floors: Vec<String> = Vec::new();
+    let mut tiles = String::new();
+    for tile in Tile::rectangle(Tile::new(0, 0), Tile::new(SIZE - 1, SIZE - 1)) {
+        let now = tile.offset(MOVED.0, MOVED.1);
+        tiles.push(match plot.floor(now) {
+            Some(style) => {
+                let index = floors.iter().position(|known| known == style).unwrap_or_else(|| {
+                    floors.push(style.to_owned());
+                    floors.len() - 1
+                });
+                (b'a' + index as u8) as char
+            }
+            None if plot.is_owned(now) => '_',
+            None => '.',
+        });
+    }
+    let edges = |wanted: &dyn Fn(Wall, bool) -> bool| -> Vec<i32> {
+        plot.walls()
+            .into_iter()
+            .filter(|(_, wall, door)| wanted(*wall, *door))
+            .flat_map(|(edge, _, _)| {
+                [edge.x - MOVED.0, edge.y - MOVED.1, i32::from(edge.side == Side::West)]
+            })
+            .collect()
+    };
+    let mut items: Vec<String> = Vec::new();
+    let mut objects = Vec::new();
+    for placed in arcade.objects.iter() {
+        let index = items.iter().position(|known| *known == placed.item).unwrap_or_else(|| {
+            items.push(placed.item.clone());
+            items.len() - 1
+        });
+        objects.extend([
+            i64::from(placed.id),
+            index as i64,
+            i64::from(placed.at.x - MOVED.0),
+            i64::from(placed.at.y - MOVED.1),
+            i64::from(placed.rotation.quarter_turns()),
+            (placed.condition * 1000.0).round() as i64,
+            i64::from(placed.uses),
+            placed.earned,
+            i64::from(placed.price_step),
+            i64::from(placed.level.max(1)),
+        ]);
+    }
+    let ledger = &arcade.ledger;
+    arcade_empire_logic::save::SaveV4 {
+        version: 4,
+        saved_at_ms,
+        cash: arcade.cash,
+        level: arcade.level,
+        xp: arcade.xp,
+        goal_step: 0,
+        satisfaction: arcade.crowd.satisfaction,
+        served: arcade.crowd.served,
+        income_per_minute: ledger.base_income_per_minute,
+        plot_size: SIZE,
+        wall_style: plot.wall_style.clone(),
+        floors,
+        tiles,
+        walls: edges(&|wall, _| wall == Wall::Interior),
+        doors: edges(&|_, door| door),
+        items,
+        objects,
+        last_object_id: arcade.objects.last_id(),
+        perks: arcade.perks.iter().map(|perk| perk.id.clone()).collect(),
+        perk_levels: arcade.perks.iter().map(|perk| perk.level).collect(),
+        lifetime_earned: ledger.lifetime_earned,
+        jackpots: arcade.jackpots,
+        fevers: arcade.hype.fevers_triggered,
+        tickets_redeemed: arcade.tickets_redeemed,
+        vips: arcade.vips_served,
+        fixes: arcade.quick_fixes,
+        hype: arcade.hype.charge.round() as u32,
+        combos: arcade.discovered_combos.iter().cloned().collect(),
+        golden_tokens: arcade.golden_tokens,
+        franchise_stars: arcade.franchise_stars,
+        stars_awarded: arcade.stars_awarded,
+        location: arcade.location,
+        boosts: ledger.boosts.iter().map(|boost| boost.kind.clone()).collect(),
+        boost_seconds: ledger.boosts.iter().map(|boost| boost.remaining_seconds).collect(),
+        cosmetics: arcade.cosmetics.clone(),
+        equipped: arcade.equipped.clone(),
+        entitlements: ledger.entitlements.clone(),
+    }
+}

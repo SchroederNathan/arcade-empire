@@ -85,13 +85,13 @@ fn sounds(game: &Sim<ArcadeEmpire>, name: &str) -> usize {
 }
 
 #[test]
-fn a_new_game_draws_a_6_by_6_room_on_10_by_10_owned_land_in_a_24_by_24_plot() {
+fn a_new_game_draws_a_6_by_6_room_on_10_by_10_owned_land_in_a_48_by_48_plot() {
     let game = start();
     assert_eq!(floor(&game, "checker_purple").len(), 36);
     let walkway = drawn(&game, "ground/paver").len();
     assert_eq!(walkway, 9, "a path runs from the door to the street");
     assert_eq!(drawn(&game, "ground/lot").len(), 100 - 36 - 2);
-    assert_eq!(drawn_any(&game, &grass()).len(), 24 * 24 - 100 - 7);
+    assert_eq!(drawn_any(&game, &grass()).len(), 48 * 48 - 100 - 7);
 }
 
 #[test]
@@ -118,22 +118,22 @@ fn a_mat_lies_outside_the_entrance() {
     let game = start();
     let mat = drawn(&game, "world/mat");
     assert_eq!(mat.len(), 1);
-    assert_eq!(mat[0].truncate(), iso::to_world(13.0, 16.0));
+    assert_eq!(mat[0].truncate(), iso::to_world(25.0, 40.0));
     let ground = drawn(&game, "ground/paver");
     assert!(ground.iter().all(|at| mat[0].z > at.z));
     assert!(ground
         .iter()
-        .any(|at| at.truncate() == iso::to_world(13.0, 24.0)));
+        .any(|at| at.truncate() == iso::to_world(25.0, 48.0)));
 }
 
 #[test]
 fn a_floor_tile_is_drawn_with_its_south_corner_where_the_projection_puts_it() {
     let game = start();
     let floor = floor(&game, "checker_purple");
-    let south_of_9_9 = iso::to_world(10.0, 10.0);
-    assert!(floor.iter().any(|at| at.truncate() == south_of_9_9));
+    let south_of_the_first_tile = iso::to_world(22.0, 34.0);
+    assert!(floor.iter().any(|at| at.truncate() == south_of_the_first_tile));
     let lowest = floor.iter().map(|at| at.y).fold(f32::INFINITY, f32::min);
-    assert_eq!(lowest, iso::to_world(15.0, 15.0).y);
+    assert_eq!(lowest, iso::to_world(27.0, 39.0).y);
 }
 
 #[test]
@@ -145,7 +145,7 @@ fn the_room_has_full_walls_at_the_back_curbs_at_the_front_and_one_gate() {
     assert_eq!(drawn(&game, "walls/brick/curb_s").len(), 5);
     let gate = drawn(&game, "walls/brick/gate_s");
     assert_eq!(gate.len(), 1);
-    assert_eq!(gate[0].truncate(), iso::to_world(13.0, 15.0));
+    assert_eq!(gate[0].truncate(), iso::to_world(25.0, 39.0));
 }
 
 #[test]
@@ -164,7 +164,7 @@ fn a_wall_is_drawn_in_front_of_the_floor_and_a_nearer_wall_in_front_of_a_farther
 #[test]
 fn the_camera_starts_over_the_middle_of_the_room() {
     let game = start();
-    assert_eq!(camera(&game).truncate(), iso::to_world(12.0, 12.0));
+    assert_eq!(camera(&game).truncate(), iso::to_world(24.0, 36.0));
 }
 
 #[test]
@@ -243,7 +243,7 @@ fn the_camera_cannot_leave_the_plot() {
         drag(&mut game, (40.0, 100.0), (380.0, 800.0));
     }
     let at = camera(&game);
-    assert_eq!(at.x, iso::to_world(0.0, 24.0).x);
+    assert_eq!(at.x, iso::to_world(0.0, 48.0).x);
     assert_eq!(at.y, 0.0);
 }
 
@@ -275,16 +275,16 @@ fn streets_pavements_and_gardens_surround_the_plot() {
         ])
         .map(|name| outside(&game, name).len())
         .sum();
-    assert_eq!(ground, side * side - 24 * 24, "one ground sprite a tile");
+    assert_eq!(ground, side * side - 48 * 48, "one ground sprite a tile");
     assert_eq!(outside(&game, "ground/crosswalk_x").len(), 3);
     assert_eq!(outside(&game, "ground/crosswalk_y").len(), 3);
     let dashes = outside(&game, "ground/road_dash_x");
     assert_eq!(dashes.len(), side - 5);
     assert!(dashes
         .iter()
-        .any(|at| at.truncate() == iso::to_world(11.0, 28.0)));
+        .any(|at| at.truncate() == iso::to_world(11.0, 52.0)));
     assert_eq!(outside(&game, "ground/road_dash_y").len(), side - 5);
-    assert_eq!(outside(&game, "world/lamp").len(), 12);
+    assert_eq!(outside(&game, "world/lamp").len(), 24, "one every 4 tiles along both streets");
     assert_eq!(outside(&game, "world/car_red_x").len(), 2);
     assert_eq!(outside(&game, "world/car_blue_x").len(), 1);
     assert_eq!(outside(&game, "world/car_gold_y").len(), 2);
@@ -296,26 +296,31 @@ fn streets_pavements_and_gardens_surround_the_plot() {
 
 #[test]
 fn the_street_plan_puts_roads_crossings_and_props_where_the_design_says() {
-    assert_eq!(scene::exterior_ground(5, 24), "ground/paver");
-    assert_eq!(scene::exterior_ground(5, 26), "ground/asphalt");
-    assert_eq!(scene::exterior_ground(5, 27), "ground/road_dash_x");
-    assert_eq!(scene::exterior_ground(5, 29), "ground/grass");
-    assert_eq!(scene::exterior_ground(24, 5), "ground/paver");
-    assert_eq!(scene::exterior_ground(27, 5), "ground/road_dash_y");
-    assert_eq!(scene::exterior_ground(29, 5), "ground/grass");
-    for (x, y) in [(26, 26), (27, 27), (28, 28)] {
-        assert_eq!(scene::exterior_ground(x, y), "ground/asphalt");
+    // The pavement is the first two rows outside the plot, and the road the next three.
+    let edge = Arcade::PLOT_SIZE;
+    assert_eq!(edge, 48);
+    assert_eq!(scene::EXTERIOR_MAX, edge + 6);
+    assert_eq!(scene::exterior_ground(5, edge), "ground/paver");
+    assert_eq!(scene::exterior_ground(5, edge + 1), "ground/paver");
+    assert_eq!(scene::exterior_ground(5, edge + 2), "ground/asphalt");
+    assert_eq!(scene::exterior_ground(5, edge + 3), "ground/road_dash_x");
+    assert_eq!(scene::exterior_ground(5, edge + 5), "ground/grass");
+    assert_eq!(scene::exterior_ground(edge, 5), "ground/paver");
+    assert_eq!(scene::exterior_ground(edge + 3, 5), "ground/road_dash_y");
+    assert_eq!(scene::exterior_ground(edge + 5, 5), "ground/grass");
+    for step in 2..=4 {
+        assert_eq!(scene::exterior_ground(edge + step, edge + step), "ground/asphalt");
     }
-    assert_eq!(scene::exterior_ground(25, 27), "ground/crosswalk_x");
-    assert_eq!(scene::exterior_ground(27, 25), "ground/crosswalk_y");
+    assert_eq!(scene::exterior_ground(edge + 1, edge + 3), "ground/crosswalk_x");
+    assert_eq!(scene::exterior_ground(edge + 3, edge + 1), "ground/crosswalk_y");
     assert_eq!(scene::exterior_ground(-3, -3), "ground/grass");
-    assert_eq!(scene::exterior_prop(6, 24), Some(("world/lamp", 1, 1)));
-    assert_eq!(scene::exterior_prop(24, 10), Some(("world/lamp", 1, 1)));
-    assert_eq!(scene::exterior_prop(9, 26), Some(("world/car_blue_x", 2, 1)));
-    assert_eq!(scene::exterior_prop(26, 16), Some(("world/car_gold_y", 1, 2)));
-    assert_eq!(scene::exterior_prop(10, 30), Some(("world/hedge", 1, 1)));
-    assert_eq!(scene::exterior_prop(27, 30), None, "the road stays open");
-    for along in scene::EXTERIOR_MIN..24 {
+    assert_eq!(scene::exterior_prop(6, edge), Some(("world/lamp", 1, 1)));
+    assert_eq!(scene::exterior_prop(edge, 10), Some(("world/lamp", 1, 1)));
+    assert_eq!(scene::exterior_prop(9, edge + 2), Some(("world/car_blue_x", 2, 1)));
+    assert_eq!(scene::exterior_prop(edge + 2, 16), Some(("world/car_gold_y", 1, 2)));
+    assert_eq!(scene::exterior_prop(10, edge + 6), Some(("world/hedge", 1, 1)));
+    assert_eq!(scene::exterior_prop(edge + 3, edge + 6), None, "the road stays open");
+    for along in scene::EXTERIOR_MIN..edge {
         assert_eq!(scene::exterior_prop(-1, along), None, "clear of the plot");
         assert_eq!(scene::exterior_prop(along, -1), None, "clear of the plot");
     }
@@ -350,9 +355,9 @@ fn a_layout_change_leaves_the_neighbourhood_alone() {
     };
     let before = ring(&game);
     assert!(before.len() > 800);
-    place(&mut game, "cabinet_retro", &[(10, 10)]);
+    place(&mut game, "cabinet_retro", &[(22, 34)]);
     post(&mut game, "tool floor checker_purple");
-    tap_tile(&mut game, 15, 9);
+    tap_tile(&mut game, 27, 33);
     assert_eq!(ring(&game), before);
 }
 
@@ -360,15 +365,15 @@ fn a_layout_change_leaves_the_neighbourhood_alone() {
 fn a_glowing_machine_lights_the_floor_and_every_item_casts_a_shadow() {
     let mut game = start();
     assert_eq!((count::<GlowPool>(&game), count::<ContactShadow>(&game)), (0, 0));
-    place(&mut game, "cabinet_retro", &[(10, 10)]);
-    place(&mut game, "plant_palm", &[(12, 12)]);
+    place(&mut game, "cabinet_retro", &[(22, 34)]);
+    place(&mut game, "plant_palm", &[(24, 36)]);
     assert_eq!(count::<GlowPool>(&game), 1, "a palm does not glow");
     assert_eq!(count::<ContactShadow>(&game), 2);
     let pool = game.world().query::<(&GlowPool, &Transform, &Sprite)>().iter().next().map(
         |(_, (_, transform, sprite))| (transform.position, sprite.size, sprite.color.0),
     );
     let (at, size, color) = pool.unwrap();
-    assert_eq!(at.truncate(), iso::to_world(10.5, 10.5));
+    assert_eq!(at.truncate(), iso::to_world(22.5, 34.5));
     assert_eq!(size, Vec2::new(88.0, 44.0));
     assert_eq!(color[3], 0.38);
     assert!(at.z > -10.0 && at.z < -9.0);
@@ -392,7 +397,7 @@ fn a_glowing_machine_lights_the_floor_and_every_item_casts_a_shadow() {
 #[test]
 fn a_broken_machine_goes_dark_smokes_and_loses_its_light() {
     let mut game = start();
-    place(&mut game, "cabinet_retro", &[(10, 10)]);
+    place(&mut game, "cabinet_retro", &[(22, 34)]);
     assert_eq!(count::<Trouble>(&game), 0);
     let wear = |game: &mut Sim<ArcadeEmpire>, condition: f32| {
         game.world_mut()
@@ -430,8 +435,8 @@ fn a_broken_machine_goes_dark_smokes_and_loses_its_light() {
 #[test]
 fn a_machine_shows_a_star_for_each_level_above_the_first_and_a_crown_at_the_top() {
     let mut game = start();
-    place(&mut game, "cabinet_retro", &[(10, 10)]);
-    place(&mut game, "plant_palm", &[(12, 12)]);
+    place(&mut game, "cabinet_retro", &[(22, 34)]);
+    place(&mut game, "plant_palm", &[(24, 36)]);
     assert_eq!(count::<LevelPip>(&game), 0);
     let level = |game: &mut Sim<ArcadeEmpire>, id: u32, level: u8| {
         game.world_mut()
@@ -465,10 +470,11 @@ fn the_first_retro_row_is_celebrated_with_marks_notes_sparkles_and_a_banner() {
     game.take_messages();
     // At the top level the combo's experience starts no level fanfare.
     game.world_mut().resource_mut::<Arcade>().level = common::tuning().max_level;
-    place(&mut game, "cabinet_retro", &[(9, 9), (10, 9)]);
+    game.world_mut().resource_mut::<Arcade>().cash = 5_000;
+    place(&mut game, "cabinet_retro", &[(21, 33), (22, 33)]);
     assert_eq!(count::<ComboMark>(&game), 0);
     assert_eq!(published_number(&game, "combo_seq"), 0.0);
-    place(&mut game, "cabinet_retro", &[(11, 9)]);
+    place(&mut game, "cabinet_retro", &[(23, 33)]);
     assert_eq!(count::<ComboMark>(&game), 3);
     assert_eq!(published_text(&game, "combo_name"), "Retro Row");
     assert_eq!(published_text(&game, "combo_bonus"), "+20% pay");
@@ -477,9 +483,25 @@ fn the_first_retro_row_is_celebrated_with_marks_notes_sparkles_and_a_banner() {
     assert_eq!(published_number(&game, "golden_tokens"), 2.0);
     assert!(game.take_messages().contains(&"haptic success".to_owned()));
     game.run(300.0);
-    for note in ["note_c5", "note_e5", "note_g5"] {
-        assert_eq!(sounds(&game, note), 1, "{note}");
-    }
+    // The combo's three notes play 4 ticks apart. The first plays in the tick of the layout
+    // change, where the scene draws the whole plot again: those lines fill the journal, so the
+    // first note is not read from it.
+    let note_ticks: Vec<u64> = ["note_e5", "note_g5"]
+        .iter()
+        .map(|note| {
+            assert_eq!(sounds(&game, note), 1, "{note}");
+            let journal = game.world().journal();
+            let line = journal
+                .iter()
+                .find(|event| event.line.contains(&format!("sfx {note} ")));
+            line.unwrap().tick
+        })
+        .collect();
+    assert_eq!(note_ticks[1] - note_ticks[0], 4);
+    assert_eq!(
+        arcade_empire_logic::COMBO_FANFARE,
+        [("note_c5", 0), ("note_e5", 4), ("note_g5", 8)]
+    );
     assert_eq!(sounds(&game, "note_c6"), 0);
     let sparkles: u64 = game
         .world()
@@ -510,7 +532,7 @@ fn the_sparkle_emitters_are_ambient_and_wait_without_emitting() {
 #[test]
 fn hired_staff_walk_the_floor_and_leave_when_dismissed() {
     let mut game = start();
-    place(&mut game, "cabinet_retro", &[(10, 10)]);
+    place(&mut game, "cabinet_retro", &[(22, 34)]);
     {
         let mut arcade = game.world_mut().resource_mut::<Arcade>();
         arcade.level = 3;
@@ -543,10 +565,11 @@ fn hired_staff_walk_the_floor_and_leave_when_dismissed() {
 #[test]
 fn a_technician_at_work_shows_the_work_frames() {
     let mut game = start();
-    place(&mut game, "cabinet_retro", &[(10, 10)]);
+    place(&mut game, "cabinet_retro", &[(22, 34)]);
     {
         let mut arcade = game.world_mut().resource_mut::<Arcade>();
         arcade.level = 2;
+        arcade.cash = 5_000;
         arcade.objects.get_mut(1).unwrap().condition = 0.5;
     }
     post(&mut game, "hire technician");
@@ -573,17 +596,17 @@ fn a_technician_at_work_shows_the_work_frames() {
 #[test]
 fn litter_and_waiting_jackpots_are_drawn_and_a_tap_takes_the_jackpot() {
     let mut game = start();
-    place(&mut game, "cabinet_retro", &[(10, 10)]);
+    place(&mut game, "cabinet_retro", &[(22, 34)]);
     {
         let until_tick = game.world().tick() + 6_000;
         let mut arcade = game.world_mut().resource_mut::<Arcade>();
-        arcade.staff.drop_litter(Tile::new(12, 12), 10);
-        arcade.staff.drop_litter(Tile::new(13, 12), 10);
+        arcade.staff.drop_litter(Tile::new(24, 36), 10);
+        arcade.staff.drop_litter(Tile::new(25, 36), 10);
         arcade.last_pop_id = 1;
         arcade.pops.push(Pop {
             id: 1,
             object: 1,
-            tile: Tile::new(10, 11),
+            tile: Tile::new(22, 35),
             amount: 100,
             until_tick,
         });
@@ -596,7 +619,7 @@ fn litter_and_waiting_jackpots_are_drawn_and_a_tap_takes_the_jackpot() {
     let above = game.world().require::<Transform>("jackpot-1").position;
     let machine = game.world().require::<Transform>("object-1").position;
     assert!(above.y > machine.y + 40.0 && above.z > machine.z);
-    tap_tile(&mut game, 10, 10);
+    tap_tile(&mut game, 22, 34);
     assert_eq!(count::<JackpotSprite>(&game), 0);
     game.run(300.0);
     for note in ["note_e5", "note_g5", "note_c6"] {
@@ -608,7 +631,7 @@ fn litter_and_waiting_jackpots_are_drawn_and_a_tap_takes_the_jackpot() {
 #[test]
 fn a_customer_with_an_emote_has_it_above_the_head() {
     let mut game = start();
-    place(&mut game, "cabinet_retro", &[(9, 9), (11, 9)]);
+    place(&mut game, "cabinet_retro", &[(21, 33), (23, 33)]);
     let mut seen = 0;
     for _ in 0..90 {
         game.run(1_000.0);
@@ -687,7 +710,7 @@ fn coins_tickets_and_pulses_wait_for_their_turn_and_a_fanfare_silences_a_coin() 
 #[test]
 fn coin_sounds_in_an_open_arcade_are_at_least_six_ticks_apart() {
     let mut game = start();
-    place(&mut game, "cabinet_retro", &[(9, 9), (11, 9), (13, 9), (9, 12)]);
+    place(&mut game, "cabinet_retro", &[(21, 33), (23, 33), (25, 33), (21, 36)]);
     game.run(120_000.0);
     let coins: Vec<u64> = game
         .world()
@@ -703,7 +726,7 @@ fn coin_sounds_in_an_open_arcade_are_at_least_six_ticks_apart() {
 #[test]
 fn a_new_level_plays_four_notes_five_ticks_apart_and_shows_what_it_unlocks() {
     let mut game = start();
-    place(&mut game, "cabinet_retro", &[(9, 9), (11, 9)]);
+    place(&mut game, "cabinet_retro", &[(21, 33), (23, 33)]);
     let mut level = 1.0;
     for _ in 0..300 {
         game.run(1_000.0);
@@ -738,8 +761,9 @@ fn a_new_level_plays_four_notes_five_ticks_apart_and_shows_what_it_unlocks() {
 #[test]
 fn a_busy_arcade_with_staff_litter_levels_and_a_jackpot_restores_in_a_fresh_process() {
     let mut game = start();
-    place(&mut game, "cabinet_retro", &[(9, 9), (10, 9), (11, 9)]);
-    place(&mut game, "vending_soda", &[(13, 9)]);
+    game.world_mut().resource_mut::<Arcade>().cash = 5_000;
+    place(&mut game, "cabinet_retro", &[(21, 33), (22, 33), (23, 33)]);
+    place(&mut game, "vending_soda", &[(25, 33)]);
     {
         let until_tick = game.world().tick() + 900;
         let mut arcade = game.world_mut().resource_mut::<Arcade>();
@@ -748,12 +772,12 @@ fn a_busy_arcade_with_staff_litter_levels_and_a_jackpot_restores_in_a_fresh_proc
         arcade.objects.get_mut(1).unwrap().level = 3;
         arcade.objects.get_mut(2).unwrap().condition = 0.0;
         arcade.objects.get_mut(3).unwrap().condition = 0.2;
-        arcade.staff.drop_litter(Tile::new(12, 12), 10);
+        arcade.staff.drop_litter(Tile::new(24, 36), 10);
         arcade.last_pop_id = 1;
         arcade.pops.push(Pop {
             id: 1,
             object: 1,
-            tile: Tile::new(9, 10),
+            tile: Tile::new(21, 34),
             amount: 80,
             until_tick,
         });
@@ -780,7 +804,7 @@ fn a_busy_arcade_with_staff_litter_levels_and_a_jackpot_restores_in_a_fresh_proc
 fn the_same_seed_and_the_same_taps_give_the_same_world() {
     let run = || {
         let mut game = start();
-        place(&mut game, "cabinet_retro", &[(9, 9), (10, 9), (11, 9)]);
+        place(&mut game, "cabinet_retro", &[(21, 33), (22, 33), (23, 33)]);
         game.world_mut()
             .resource_mut::<Arcade>()
             .hype
@@ -796,7 +820,7 @@ fn an_hour_away_opens_the_welcome_panel_with_the_money_and_a_tip() {
     let noon = 1_795_996_112_395.0_f64;
     let mut first = start();
     post(&mut first, &format!("start {noon}"));
-    place(&mut first, "cabinet_retro", &[(10, 10)]);
+    place(&mut first, "cabinet_retro", &[(22, 34)]);
     first.run(125_000.0);
     let messages = first.take_messages();
     let text = messages

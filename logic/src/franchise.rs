@@ -1,5 +1,8 @@
 use crate::arcade::Arcade;
 use crate::build::Refusal;
+use crate::catalog::Catalog;
+use crate::goals;
+use crate::perks::Perks;
 use crate::sim::Event;
 use crate::tuning::Tuning;
 
@@ -15,8 +18,9 @@ pub fn stars_for(lifetime_earned: i64) -> u32 {
 }
 
 impl Arcade {
+    /// A franchise needs both the level and the earnings.
     pub fn franchise_unlocked(&self) -> bool {
-        self.level >= UNLOCK_LEVEL || self.ledger.lifetime_earned >= UNLOCK_EARNED
+        self.level >= UNLOCK_LEVEL && self.ledger.lifetime_earned >= UNLOCK_EARNED
     }
 
     pub fn stars_available(&self) -> u32 {
@@ -27,7 +31,12 @@ impl Arcade {
         1.0 + PAY_PER_STAR * self.franchise_stars as f32
     }
 
-    pub(crate) fn franchise(&mut self, tuning: &Tuning) -> Result<u32, Refusal> {
+    pub(crate) fn franchise(
+        &mut self,
+        catalog: &Catalog,
+        tuning: &Tuning,
+        perks: &Perks,
+    ) -> Result<u32, Refusal> {
         if !self.franchise_unlocked() {
             return Err(Refusal::FranchiseLocked);
         }
@@ -44,6 +53,7 @@ impl Arcade {
         self.cosmetics = old.cosmetics;
         self.equipped = old.equipped;
         self.ledger.lifetime_earned = old.ledger.lifetime_earned;
+        self.ledger.lifetime_takings = old.ledger.lifetime_takings;
         self.ledger.tokens_earned = old.ledger.tokens_earned;
         self.ledger.tokens_spent = old.ledger.tokens_spent;
         self.ledger.entitlements = old.ledger.entitlements;
@@ -52,6 +62,8 @@ impl Arcade {
         self.paths_revision = self.revision;
         self.dirty = old.dirty;
         self.outbox = old.outbox;
+        // The lifetime totals continue, so each lane counts from what they read now.
+        goals::activate_all(self, catalog, perks);
         self.outbox.push(Event::Franchised { stars });
         Ok(stars)
     }

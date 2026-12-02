@@ -20,8 +20,10 @@ pub const CAMERA_Z: f32 = 1000.0;
 /// The camera's view height in art pixels before the host reports its canvas size.
 pub const DEFAULT_VIEW_HEIGHT: f32 = 844.0;
 /// The first and last tile of the neighbourhood around the plot, along each axis.
-pub const EXTERIOR_MIN: i32 = -6;
-pub const EXTERIOR_MAX: i32 = 30;
+pub const EXTERIOR_MIN: i32 = crate::sim::EXTERIOR_MIN;
+pub const EXTERIOR_MAX: i32 = EDGE + 6;
+/// The first row and column outside the plot on its street sides.
+const EDGE: i32 = Arcade::PLOT_SIZE;
 
 const GROUND_Z: f32 = -10.0;
 const DECAL_Z: f32 = GROUND_Z + 0.3;
@@ -1326,24 +1328,30 @@ fn prop_sprite(
 /// The ground of a tile outside the plot: the front street along x, the side street along y,
 /// their pavements, and grass.
 pub fn exterior_ground(x: i32, y: i32) -> &'static str {
-    let on_front_road = (26..=28).contains(&y);
-    let on_side_road = (26..=28).contains(&x);
-    let near_crossing = |along: i32| (24..=28).contains(&along);
+    let road = EDGE + 2..=EDGE + 4;
+    let on_front_road = road.contains(&y);
+    let on_side_road = road.contains(&x);
+    let near_crossing = |along: i32| (EDGE..=EDGE + 4).contains(&along);
+    let (kerb, middle) = (EDGE + 1, EDGE + 3);
     if on_front_road && on_side_road {
         "ground/asphalt"
     } else if on_front_road {
-        match (x, y) {
-            (25, _) => "ground/crosswalk_x",
-            (_, 27) if !near_crossing(x) => "ground/road_dash_x",
-            _ => "ground/asphalt",
+        if x == kerb {
+            "ground/crosswalk_x"
+        } else if y == middle && !near_crossing(x) {
+            "ground/road_dash_x"
+        } else {
+            "ground/asphalt"
         }
     } else if on_side_road {
-        match (x, y) {
-            (_, 25) => "ground/crosswalk_y",
-            (27, _) if !near_crossing(y) => "ground/road_dash_y",
-            _ => "ground/asphalt",
+        if y == kerb {
+            "ground/crosswalk_y"
+        } else if x == middle && !near_crossing(y) {
+            "ground/road_dash_y"
+        } else {
+            "ground/asphalt"
         }
-    } else if (24..=25).contains(&x) || (24..=25).contains(&y) {
+    } else if (EDGE..=kerb).contains(&x) || (EDGE..=kerb).contains(&y) {
         "ground/paver"
     } else {
         "ground/grass"
@@ -1354,31 +1362,42 @@ pub fn exterior_ground(x: i32, y: i32) -> &'static str {
 /// have trees, hedges and planters. The streets in front have lamps, benches, planters and
 /// parked cars, and a hedge closes the far side.
 pub fn exterior_prop(x: i32, y: i32) -> Option<(&'static str, i32, i32)> {
-    let lamp_spot = |along: i32| (2..24).contains(&along) && along % 4 == 2;
-    match (x, y) {
-        (x, 24) if lamp_spot(x) => Some(("world/lamp", 1, 1)),
-        (24, y) if lamp_spot(y) => Some(("world/lamp", 1, 1)),
-        (3 | 17, 26) => Some(("world/car_red_x", 2, 1)),
-        (9, 26) => Some(("world/car_blue_x", 2, 1)),
-        (26, 5 | 16) => Some(("world/car_gold_y", 1, 2)),
-        (4 | 20, 25) | (25, 4 | 20) => Some(("world/bench_out", 1, 1)),
-        (0 | 23, 25) | (25, 0 | 23) => Some(("world/planter", 1, 1)),
-        (x, EXTERIOR_MAX) if !(24..=28).contains(&x) => Some(("world/hedge", 1, 1)),
-        (EXTERIOR_MAX, y) if !(24..=28).contains(&y) => Some(("world/hedge", 1, 1)),
-        _ => {
-            let garden = (x < 0 || y < 0) && x < 24 && y < 24;
-            let clear = x != -1 && y != -1 && x + y >= NEAREST_PROP_DEPTH;
-            if !garden || !clear || tile_hash(x, y, 7) % 5 != 0 {
-                return None;
-            }
-            Some(match tile_hash(x, y, 11) % 4 {
-                0 => ("world/tree_a", 1, 1),
-                1 => ("world/tree_b", 1, 1),
-                2 => ("world/hedge", 1, 1),
-                _ => ("world/planter", 1, 1),
-            })
-        }
+    let lamp_spot = |along: i32| (2..EDGE).contains(&along) && along % 4 == 2;
+    let (kerb, lane) = (EDGE + 1, EDGE + 2);
+    let last = EDGE - 1;
+    let open = |along: i32| (EDGE..=EDGE + 4).contains(&along);
+    if (y == EDGE && lamp_spot(x)) || (x == EDGE && lamp_spot(y)) {
+        return Some(("world/lamp", 1, 1));
     }
+    if y == lane && matches!(x, 3 | 17) {
+        return Some(("world/car_red_x", 2, 1));
+    }
+    if (x, y) == (9, lane) {
+        return Some(("world/car_blue_x", 2, 1));
+    }
+    if x == lane && matches!(y, 5 | 16) {
+        return Some(("world/car_gold_y", 1, 2));
+    }
+    if (y == kerb && matches!(x, 4 | 20)) || (x == kerb && matches!(y, 4 | 20)) {
+        return Some(("world/bench_out", 1, 1));
+    }
+    if (y == kerb && (x == 0 || x == last)) || (x == kerb && (y == 0 || y == last)) {
+        return Some(("world/planter", 1, 1));
+    }
+    if (y == EXTERIOR_MAX && !open(x)) || (x == EXTERIOR_MAX && !open(y)) {
+        return Some(("world/hedge", 1, 1));
+    }
+    let garden = (x < 0 || y < 0) && x < EDGE && y < EDGE;
+    let clear = x != -1 && y != -1 && x + y >= NEAREST_PROP_DEPTH;
+    if !garden || !clear || tile_hash(x, y, 7) % 5 != 0 {
+        return None;
+    }
+    Some(match tile_hash(x, y, 11) % 4 {
+        0 => ("world/tree_a", 1, 1),
+        1 => ("world/tree_b", 1, 1),
+        2 => ("world/hedge", 1, 1),
+        _ => ("world/planter", 1, 1),
+    })
 }
 
 /// The sprites of the neighbourhood around the plot. They are made once.
@@ -1488,12 +1507,19 @@ fn lamp_lights(tile: Tile, transform: &Transform, sprite: &Sprite) -> [(Transfor
     ]
 }
 
+/// What stands on a tile of the plot that the player does not own. The lamps, planters, hedges
+/// and benches near the first lot are placed by their step from its far corner.
 fn yard_prop(tile: Tile) -> Option<&'static str> {
-    match (tile.x, tile.y) {
+    let corner = Arcade::START_LAND.0;
+    let near_front = EDGE - 6;
+    match (tile.x - corner.x + 7, tile.y - corner.y + 7) {
         (11, 17) | (13, 17) | (11, 21) | (13, 21) => Some("world/lamp"),
         (6, 8) | (8, 6) | (14, 6) | (6, 14) => Some("world/planter"),
         (17, 10) | (17, 14) | (9, 17) | (15, 17) => Some("world/hedge"),
         (10, 19) | (14, 19) => Some("world/bench_out"),
+        _ => None,
+    }
+    .or(match (tile.x, tile.y) {
         (x, y) if (x <= 5 || y <= 5) && tile_hash(x, y, 17) % 9 == 0 => Some(
             match tile_hash(x, y, 23) % 4 {
                 0 => "world/tree_a",
@@ -1502,15 +1528,15 @@ fn yard_prop(tile: Tile) -> Option<&'static str> {
                 _ => "world/planter",
             },
         ),
-        (x, y) if (x >= 18 || y >= 18) && tile_hash(x, y, 29) % 14 == 0 => Some(
-            match tile_hash(x, y, 31) % 3 {
+        (x, y) if (x >= near_front || y >= near_front) && tile_hash(x, y, 29) % 14 == 0 => {
+            Some(match tile_hash(x, y, 31) % 3 {
                 0 => "world/hedge",
                 1 => "world/planter",
                 _ => "world/bench_out",
-            },
-        ),
+            })
+        }
         _ => None,
-    }
+    })
 }
 
 fn layout_sprites(w: &World) -> Vec<(Transform, Sprite, Layout)> {

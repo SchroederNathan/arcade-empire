@@ -20,7 +20,7 @@ impl Default for View {
 }
 
 impl View {
-    pub const MIN_ZOOM: f32 = 0.5;
+    pub const MIN_ZOOM: f32 = 0.25;
     pub const MAX_ZOOM: f32 = 4.0;
 
     /// The world position under a screen point. Screen y is down and world y is up.

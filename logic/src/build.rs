@@ -12,7 +12,7 @@ use exact_game::{math, Data};
 
 /// Each copy of an item costs this many times the copy before: machines, food and services,
 /// and decorations.
-pub const COPY_GROWTH_ARCADE: f32 = 1.15;
+pub const COPY_GROWTH_ARCADE: f32 = 1.18;
 pub const COPY_GROWTH_SERVICE: f32 = 1.12;
 pub const COPY_GROWTH_DECOR: f32 = 1.06;
 
@@ -135,8 +135,8 @@ impl Refusal {
             Self::MaxLevel => "That is at its top level.".into(),
             Self::NoneHired => "Nobody to dismiss.".into(),
             Self::PriceLimit => "The price cannot go further.".into(),
-            Self::GoalNotReady => "Finish the current goal first.".into(),
-            Self::AllGoalsDone => "All goals are complete.".into(),
+            Self::GoalNotReady => "Finish the contract first.".into(),
+            Self::AllGoalsDone => "All contracts are complete.".into(),
             Self::TooManyItems { most } => format!("The arcade holds {most} items."),
             Self::NotFailing => "Only a failing machine needs a quick fix.".into(),
             Self::NoLevels => "This item has no levels.".into(),
@@ -145,7 +145,7 @@ impl Refusal {
             Self::NotEnoughTokens { price } => format!("You need {price} Golden Tokens."),
             Self::FeverRunning => "A Fever is already running.".into(),
             Self::AlreadyGranted => "You already have this.".into(),
-            Self::FranchiseLocked => "A franchise opens at level 10.".into(),
+            Self::FranchiseLocked => "A franchise opens at level 10 with $150,000 earned.".into(),
             Self::NoStarsYet => "Earn more before you franchise.".into(),
         }
     }
@@ -182,7 +182,7 @@ impl Arcade {
         (self.plot.owned_count() as i64 - start).max(0)
     }
 
-    /// The price of the next land tile: each tile costs a little more than the tile before.
+    /// The price of the next land tile: each tile costs more than the tile before.
     pub fn land_price(&self, tuning: &Tuning) -> i64 {
         land_price_at(tuning, self.land_bought())
     }
@@ -683,10 +683,11 @@ impl Arcade {
     }
 }
 
-/// The price of a land tile after `bought` tiles.
+/// The price of a land tile after `bought` tiles. The price rises as a power of the tiles
+/// bought, so the last tile of a large plot stays a price that a player can reach.
 fn land_price_at(tuning: &Tuning, bought: i64) -> i64 {
-    (tuning.land_base_price as f32 * math::powf(tuning.land_price_growth, bought as f32)).round()
-        as i64
+    let grown = 1.0 + bought.max(0) as f32 / tuning.land_price_tiles.max(1.0);
+    (tuning.land_base_price as f32 * math::powf(grown, tuning.land_price_power)).round() as i64
 }
 
 /// The floor tile on the inside of an exterior door.

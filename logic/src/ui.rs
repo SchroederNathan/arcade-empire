@@ -1,4 +1,5 @@
 //! What the player is doing: the active tool, the selection, and the messages from the HUD.
+use crate::goals::LANES;
 use crate::grid::{Rotation, Tile};
 use exact_game::Data;
 
@@ -76,7 +77,10 @@ pub enum HudMessage {
     Dismiss {
         perk: String,
     },
-    ClaimGoal,
+    /// Claims a contract. Without a lane it is the featured contract.
+    ClaimGoal {
+        lane: Option<u32>,
+    },
     /// Buys the next level of the selected machine.
     UpgradeSelected,
     /// Repairs the selected machine for free when it is close to failing.
@@ -148,7 +152,10 @@ impl HudMessage {
             ["dismiss", perk] => Self::Dismiss {
                 perk: (*perk).to_owned(),
             },
-            ["claim", "goal"] => Self::ClaimGoal,
+            ["claim", "goal"] => Self::ClaimGoal { lane: None },
+            ["claim", "goal", lane] => Self::ClaimGoal {
+                lane: Some(lane.parse().ok().filter(|lane| (*lane as usize) < LANES)?),
+            },
             ["upgrade"] => Self::UpgradeSelected,
             ["quickfix"] => Self::QuickFixSelected,
             ["boost", kind] => Self::UseBoost {

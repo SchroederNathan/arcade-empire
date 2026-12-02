@@ -3,12 +3,12 @@ use exact_game::Data;
 pub const FULL: f32 = 100.0;
 pub const FEVER_SECONDS: u32 = 25;
 pub const COOLDOWN_SECONDS: u32 = 20;
-pub const FEVER_PAY: f32 = 2.0;
+pub const FEVER_PAY: f32 = 1.5;
 pub const FEVER_TICKETS: f32 = 2.0;
 pub const FEVER_ARRIVALS: f32 = 2.0;
 pub const FEVER_PLAY_TIME: f32 = 0.8;
 pub const MIN_PLAYS_TO_FILL: f32 = 24.0;
-pub const MINUTES_TO_FILL: f32 = 2.2;
+pub const MINUTES_TO_FILL: f32 = 3.0;
 pub const IDLE_SECONDS: u32 = 20;
 pub const IDLE_DECAY_PER_SECOND: f32 = 2.0;
 

@@ -166,3 +166,21 @@ fn a_loaded_save_keeps_the_counts_and_drops_the_banners() {
     assert_eq!(kept.welcome, Welcome::default());
     assert_eq!(kept.gain, 0);
 }
+
+#[test]
+fn a_claim_names_a_lane_or_leaves_the_choice_to_the_world() {
+    assert_eq!(
+        HudMessage::parse("claim goal"),
+        Some(HudMessage::ClaimGoal { lane: None })
+    );
+    for lane in 0..3 {
+        assert_eq!(
+            HudMessage::parse(&format!("claim goal {lane}")),
+            Some(HudMessage::ClaimGoal { lane: Some(lane) })
+        );
+    }
+    assert_eq!(HudMessage::parse("claim goal 3"), None, "the board has three lanes");
+    assert_eq!(HudMessage::parse("claim goal growth"), None);
+    assert_eq!(HudMessage::parse("claim goal -1"), None);
+    assert_eq!(HudMessage::parse("claim"), None);
+}

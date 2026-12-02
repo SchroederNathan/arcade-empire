@@ -66,6 +66,11 @@ fn the_zoom_stops_at_its_limits() {
     assert_eq!(view.zoom, View::MAX_ZOOM);
     view.zoom_about(PHONE, PHONE / 2.0, 0.0001);
     assert_eq!(view.zoom, View::MIN_ZOOM);
+    assert_eq!(
+        (View::MIN_ZOOM, View::MAX_ZOOM),
+        (0.25, 4.0),
+        "the far zoom shows a large part of the 48 by 48 plot"
+    );
 }
 
 #[test]

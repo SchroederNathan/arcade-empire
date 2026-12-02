@@ -653,7 +653,7 @@ fn keep(w: &mut World, input: &Input) {
         session.saved_tick = tick;
         session.saved_cash = arcade.cash;
         session.saved_revision = arcade.revision;
-        session.saved_goal = arcade.goal_step;
+        session.saved_goal = arcade.board.claimed();
         session.saved_dirty = arcade.dirty;
         let Some(text) = loaded else {
             continue;
@@ -691,7 +691,7 @@ fn keep(w: &mut World, input: &Input) {
                 session.saved_tick = tick;
                 session.saved_cash = arcade.cash - away.earned;
                 session.saved_revision = arcade.revision;
-                session.saved_goal = arcade.goal_step;
+                session.saved_goal = arcade.board.claimed();
                 session.saved_dirty = arcade.dirty;
             }
             Err(_) => {
@@ -706,7 +706,7 @@ fn keep(w: &mut World, input: &Input) {
         }
         return;
     }
-    let rebuilt = arcade.revision != session.saved_revision || arcade.goal_step != session.saved_goal;
+    let rebuilt = arcade.revision != session.saved_revision || arcade.board.claimed() != session.saved_goal;
     let changed =
         rebuilt || arcade.cash != session.saved_cash || arcade.dirty != session.saved_dirty;
     let wait = if rebuilt {
@@ -720,7 +720,7 @@ fn keep(w: &mut World, input: &Input) {
         session.saved_tick = tick;
         session.saved_cash = arcade.cash;
         session.saved_revision = arcade.revision;
-        session.saved_goal = arcade.goal_step;
+        session.saved_goal = arcade.board.claimed();
         session.saved_dirty = arcade.dirty;
     }
 }
@@ -905,7 +905,7 @@ fn simulate(w: &mut World, beat: &mut Beat) {
                 beat.cues.push("coin");
             }
             Event::FeverStart => {
-                player.ui.say("Fever! Every play pays double.", tick);
+                player.ui.say("Fever! Every play pays half more.", tick);
                 effects.burst(focus, scene::SPARK_MAGENTA, 36);
                 effects.burst(focus.offset(-2, 0), scene::SPARK_CYAN, 24);
                 effects.burst(focus.offset(0, -2), scene::SPARK_GOLD, 24);

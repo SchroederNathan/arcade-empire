@@ -2,6 +2,7 @@
 use crate::build::UndoEntry;
 use crate::combos::{ComboState, Discovered};
 use crate::crowd::{Crowd, Pop};
+use crate::goals::Board;
 use crate::grid::{Edge, Side, Tile};
 use crate::hype::HypeState;
 use crate::ledger::Ledger;
@@ -30,7 +31,8 @@ pub struct Arcade {
     pub cash: i64,
     pub level: u32,
     pub xp: f32,
-    pub goal_step: u32,
+    /// The contract board: the active contract of each lane.
+    pub board: Board,
     pub ledger: Ledger,
     pub hype: HypeState,
     pub staff: Staff,
@@ -49,6 +51,11 @@ pub struct Arcade {
     pub tickets_redeemed: u32,
     pub vips_served: u32,
     pub quick_fixes: u32,
+    /// Machines repaired since the first game: by the player, for money or as a quick fix, and
+    /// by a technician.
+    pub repairs: u32,
+    /// Jackpots that the player collected before their time ended.
+    pub early_pops: u32,
     pub decor: Decor,
     /// Counts the management orders that a save must record. The cash and the layout have
     /// their own signs of a change.
@@ -62,10 +69,13 @@ pub struct Arcade {
 }
 
 impl Arcade {
-    pub const PLOT_SIZE: i32 = 24;
-    pub const START_LAND: (Tile, Tile) = (Tile::new(7, 7), Tile::new(16, 16));
-    pub const START_ROOM: (Tile, Tile) = (Tile::new(9, 9), Tile::new(14, 14));
-    pub const START_DOOR: Edge = Edge::new(12, 15, Side::North);
+    pub const PLOT_SIZE: i32 = 48;
+    /// The first lot stands at the front of the plot, in the middle of the street side. The
+    /// walk from its door to the street is 9 tiles, and the plot has room to grow to the left,
+    /// to the right and to the back.
+    pub const START_LAND: (Tile, Tile) = (Tile::new(19, 31), Tile::new(28, 40));
+    pub const START_ROOM: (Tile, Tile) = (Tile::new(21, 33), Tile::new(26, 38));
+    pub const START_DOOR: Edge = Edge::new(24, 39, Side::North);
     pub const START_FLOOR: &'static str = "checker_purple";
 
     /// An empty 6 by 6 room with one entrance, on 10 by 10 tiles of owned land.
@@ -83,6 +93,9 @@ impl Arcade {
             objects: Objects::default(),
             crowd: Crowd::new(),
             cash: tuning.starting_cash,
+            // An empty arcade reads zero for the first contract of each lane, so the fresh
+            // board is what `goals::activate_all` would give.
+            board: Board::fresh(),
             level: 1,
             revision: 1,
             paths_revision: 1,

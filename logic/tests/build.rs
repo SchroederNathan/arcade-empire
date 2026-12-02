@@ -57,12 +57,12 @@ fn placing_an_item_charges_its_price_and_stands_it_in_perfect_condition() {
     let mut game = Game::new();
     let cash = game.arcade.cash;
     let revision = game.arcade.revision;
-    game.place("cabinet_retro", 10, 10, 0).unwrap();
+    game.place("cabinet_retro", 22, 34, 0).unwrap();
     assert_eq!(game.arcade.cash, cash - game.price("cabinet_retro"));
     let placed = game.arcade.objects.iter().next().unwrap();
     assert_eq!(
         (placed.item.as_str(), placed.at),
-        ("cabinet_retro", Tile::new(10, 10))
+        ("cabinet_retro", Tile::new(22, 34))
     );
     assert_eq!((placed.condition, placed.uses, placed.earned), (1.0, 0, 0));
     assert!(game.arcade.revision > revision);
@@ -71,27 +71,27 @@ fn placing_an_item_charges_its_price_and_stands_it_in_perfect_condition() {
 #[test]
 fn a_refused_placement_says_why_and_changes_nothing() {
     let mut game = Game::new();
-    game.place("cabinet_retro", 10, 10, 0).unwrap();
+    game.place("cabinet_retro", 22, 34, 0).unwrap();
     let before = game.fingerprint();
-    assert_eq!(game.place("cabinet_retro", 3, 3, 0), Err(Refusal::NoFloor));
+    assert_eq!(game.place("cabinet_retro", 15, 27, 0), Err(Refusal::NoFloor));
     assert_eq!(
-        game.place("cabinet_retro", 40, 3, 0),
+        game.place("cabinet_retro", 52, 27, 0),
         Err(Refusal::OutsidePlot)
     );
-    assert_eq!(game.place("plant_palm", 10, 10, 0), Err(Refusal::Occupied));
+    assert_eq!(game.place("plant_palm", 22, 34, 0), Err(Refusal::Occupied));
     assert_eq!(
-        game.place("hoverboard", 11, 11, 0),
+        game.place("hoverboard", 23, 35, 0),
         Err(Refusal::UnknownItem)
     );
     assert_eq!(
-        game.place("cabinet_fighter", 11, 11, 0),
+        game.place("cabinet_fighter", 23, 35, 0),
         Err(Refusal::Locked { level: 3 })
     );
-    game.arcade.cash = 172;
+    game.arcade.cash = 235;
     assert_eq!(
-        game.place("cabinet_retro", 12, 10, 0),
-        Err(Refusal::CannotAfford { price: 173 }),
-        "the second copy of an item costs 15 percent more"
+        game.place("cabinet_retro", 24, 34, 0),
+        Err(Refusal::CannotAfford { price: 236 }),
+        "the second copy of a machine costs 18 percent more"
     );
     game.arcade.cash = before.0;
     assert_eq!(game.fingerprint(), before);
@@ -102,58 +102,58 @@ fn a_two_tile_item_needs_floor_under_every_tile() {
     let mut game = Game::new();
     game.arcade.level = 10;
     game.arcade.cash = 10_000;
-    assert_eq!(game.place("skee_ball", 9, 14, 0), Err(Refusal::NoFloor));
-    assert_eq!(game.place("skee_ball", 14, 13, 1), Err(Refusal::NoFloor));
-    game.place("skee_ball", 9, 12, 0).unwrap();
-    assert_eq!(game.place("plant_palm", 9, 13, 0), Err(Refusal::Occupied));
+    assert_eq!(game.place("skee_ball", 21, 38, 0), Err(Refusal::NoFloor));
+    assert_eq!(game.place("skee_ball", 26, 37, 1), Err(Refusal::NoFloor));
+    game.place("skee_ball", 21, 36, 0).unwrap();
+    assert_eq!(game.place("plant_palm", 21, 37, 0), Err(Refusal::Occupied));
 }
 
 #[test]
 fn an_item_that_customers_cannot_stand_in_front_of_is_refused() {
     let mut game = Game::new();
-    let facing_the_back_wall = game.place("cabinet_retro", 9, 9, 2);
+    let facing_the_back_wall = game.place("cabinet_retro", 21, 33, 2);
     assert_eq!(
         facing_the_back_wall,
         Err(Refusal::Unreachable {
             item: "Retro Cabinet".into()
         })
     );
-    game.place("cabinet_retro", 9, 9, 0).unwrap();
+    game.place("cabinet_retro", 21, 33, 0).unwrap();
 }
 
 #[test]
 fn an_item_that_would_cut_customers_off_from_another_item_is_refused() {
     let mut game = Game::new();
-    game.place("cabinet_retro", 9, 9, 0).unwrap();
+    game.place("cabinet_retro", 21, 33, 0).unwrap();
     assert_eq!(
-        game.place("plant_palm", 9, 10, 0),
+        game.place("plant_palm", 21, 34, 0),
         Err(Refusal::Unreachable {
             item: "Retro Cabinet".into()
         })
     );
-    game.place("plant_palm", 10, 9, 0).unwrap();
+    game.place("plant_palm", 22, 33, 0).unwrap();
 }
 
 #[test]
 fn an_item_cannot_stand_on_the_tile_inside_the_entrance() {
     let mut game = Game::new();
     assert_eq!(
-        game.place("plant_palm", 12, 14, 0),
+        game.place("plant_palm", 24, 38, 0),
         Err(Refusal::BlocksEntrance)
     );
-    game.place("plant_palm", 11, 14, 0).unwrap();
+    game.place("plant_palm", 23, 38, 0).unwrap();
 }
 
 #[test]
 fn a_row_of_items_cannot_seal_the_room_off_from_the_entrance() {
     let mut game = Game::new();
     game.arcade.cash = 10_000;
-    game.place("cabinet_retro", 9, 9, 0).unwrap();
-    for x in 9..14 {
-        game.place("plant_palm", x, 13, 0).unwrap();
+    game.place("cabinet_retro", 21, 33, 0).unwrap();
+    for x in 21..26 {
+        game.place("plant_palm", x, 37, 0).unwrap();
     }
     assert_eq!(
-        game.place("plant_palm", 14, 13, 0),
+        game.place("plant_palm", 26, 37, 0),
         Err(Refusal::Unreachable {
             item: "Retro Cabinet".into()
         })
@@ -165,21 +165,21 @@ fn moving_an_item_is_free_and_it_may_overlap_its_old_place() {
     let mut game = Game::new();
     game.arcade.level = 10;
     game.arcade.cash = 10_000;
-    game.place("skee_ball", 10, 10, 0).unwrap();
+    game.place("skee_ball", 22, 34, 0).unwrap();
     let id = game.arcade.objects.iter().next().unwrap().id;
     let cash = game.arcade.cash;
     game.apply(Command::Move {
         id,
-        at: Tile::new(10, 11),
+        at: Tile::new(22, 35),
         rotation: Rotation::new(0),
     })
     .unwrap();
     assert_eq!(game.arcade.cash, cash);
-    assert_eq!(game.arcade.objects.get(id).unwrap().at, Tile::new(10, 11));
+    assert_eq!(game.arcade.objects.get(id).unwrap().at, Tile::new(22, 35));
     assert_eq!(
         game.apply(Command::Move {
             id,
-            at: Tile::new(10, 11),
+            at: Tile::new(22, 35),
             rotation: Rotation::new(0)
         }),
         Err(Refusal::NothingToChange)
@@ -187,7 +187,7 @@ fn moving_an_item_is_free_and_it_may_overlap_its_old_place() {
     assert_eq!(
         game.apply(Command::Move {
             id: 99,
-            at: Tile::new(10, 11),
+            at: Tile::new(22, 35),
             rotation: Rotation::new(0)
         }),
         Err(Refusal::NoSuchObject)
@@ -197,11 +197,11 @@ fn moving_an_item_is_free_and_it_may_overlap_its_old_place() {
 #[test]
 fn selling_an_item_returns_half_its_price() {
     let mut game = Game::new();
-    game.place("cabinet_retro", 10, 10, 0).unwrap();
+    game.place("cabinet_retro", 22, 34, 0).unwrap();
     let id = game.arcade.objects.iter().next().unwrap().id;
     let cash = game.arcade.cash;
     game.apply(Command::Sell { id }).unwrap();
-    assert_eq!(game.arcade.cash, cash + 75);
+    assert_eq!(game.arcade.cash, cash + 100);
     assert!(game.arcade.objects.is_empty());
     assert_eq!(game.apply(Command::Sell { id }), Err(Refusal::NoSuchObject));
 }
@@ -210,7 +210,7 @@ fn selling_an_item_returns_half_its_price() {
 fn undo_takes_back_a_placement_for_its_full_price() {
     let mut game = Game::new();
     let cash = game.arcade.cash;
-    game.place("cabinet_retro", 10, 10, 0).unwrap();
+    game.place("cabinet_retro", 22, 34, 0).unwrap();
     game.apply(Command::Undo).unwrap();
     assert_eq!(game.arcade.cash, cash);
     assert!(game.arcade.objects.is_empty());
@@ -220,7 +220,7 @@ fn undo_takes_back_a_placement_for_its_full_price() {
 #[test]
 fn undo_brings_back_a_sold_item_with_its_wear_and_takes_back_the_refund() {
     let mut game = Game::new();
-    game.place("cabinet_retro", 10, 10, 0).unwrap();
+    game.place("cabinet_retro", 22, 34, 0).unwrap();
     let id = game.arcade.objects.iter().next().unwrap().id;
     game.arcade.objects.get_mut(id).unwrap().condition = 0.4;
     game.arcade.objects.get_mut(id).unwrap().uses = 12;
@@ -235,9 +235,9 @@ fn undo_brings_back_a_sold_item_with_its_wear_and_takes_back_the_refund() {
 #[test]
 fn undo_does_not_repair_an_item_that_wore_down_after_the_change() {
     let mut game = Game::new();
-    game.place("cabinet_retro", 10, 10, 0).unwrap();
+    game.place("cabinet_retro", 22, 34, 0).unwrap();
     let id = game.arcade.objects.iter().next().unwrap().id;
-    game.place("plant_palm", 13, 10, 0).unwrap();
+    game.place("plant_palm", 25, 34, 0).unwrap();
     game.arcade.objects.get_mut(id).unwrap().condition = 0.2;
     game.apply(Command::Undo).unwrap();
     assert_eq!(game.arcade.objects.len(), 1);
@@ -247,13 +247,13 @@ fn undo_does_not_repair_an_item_that_wore_down_after_the_change() {
 #[test]
 fn a_sale_cannot_be_undone_after_its_refund_is_spent() {
     let mut game = Game::new();
-    game.place("cabinet_retro", 10, 10, 0).unwrap();
+    game.place("cabinet_retro", 22, 34, 0).unwrap();
     let id = game.arcade.objects.iter().next().unwrap().id;
     game.apply(Command::Sell { id }).unwrap();
     game.arcade.cash = 10;
     assert_eq!(
         game.apply(Command::Undo),
-        Err(Refusal::CannotAfford { price: 75 })
+        Err(Refusal::CannotAfford { price: 100 })
     );
     assert_eq!(game.arcade.undo.len(), 2);
 }
@@ -265,7 +265,7 @@ fn only_the_most_recent_changes_can_be_undone() {
     let limit = game.tuning.undo_limit as usize;
     for i in 0..limit + 5 {
         let id = i as i32;
-        game.place("plant_palm", 9 + id % 5, 9 + id / 5, 0).unwrap();
+        game.place("plant_palm", 21 + id % 5, 33 + id / 5, 0).unwrap();
     }
     let mut undone = 0;
     while game.apply(Command::Undo).is_ok() {
@@ -283,41 +283,41 @@ fn land_is_bought_next_to_owned_land_and_each_tile_costs_more() {
     assert_eq!(first, game.tuning.land_base_price);
     assert_eq!(
         game.apply(Command::BuyLand {
-            tile: Tile::new(2, 2)
+            tile: Tile::new(14, 26)
         }),
         Err(Refusal::LandNotAdjacent)
     );
     assert_eq!(
         game.apply(Command::BuyLand {
-            tile: Tile::new(8, 8)
+            tile: Tile::new(20, 32)
         }),
         Err(Refusal::LandAlreadyOwned)
     );
     assert_eq!(
         game.apply(Command::BuyLand {
-            tile: Tile::new(24, 8)
+            tile: Tile::new(48, 32)
         }),
         Err(Refusal::OutsidePlot)
     );
     game.apply(Command::BuyLand {
-        tile: Tile::new(17, 10),
+        tile: Tile::new(29, 34),
     })
     .unwrap();
     assert_eq!(game.arcade.cash, 10_000 - first);
-    assert!(game.arcade.plot.is_owned(Tile::new(17, 10)));
+    assert!(game.arcade.plot.is_owned(Tile::new(29, 34)));
     assert_eq!(
         game.arcade.land_price(&game.tuning),
-        61,
-        "each tile costs 1.2 percent more than the tile before"
+        122,
+        "each tile costs more than the tile before"
     );
     game.apply(Command::BuyLand {
-        tile: Tile::new(18, 10),
+        tile: Tile::new(30, 34),
     })
     .unwrap();
     game.arcade.cash = 0;
     assert!(matches!(
         game.apply(Command::BuyLand {
-            tile: Tile::new(19, 10)
+            tile: Tile::new(31, 34)
         }),
         Err(Refusal::CannotAfford { .. })
     ));
@@ -328,18 +328,18 @@ fn a_land_rectangle_buys_connected_unowned_tiles_with_progressive_pricing() {
     let mut game = Game::new();
     game.arcade.cash = 5_000;
     let before = game.arcade.plot.owned_count();
-    let expected = 60 + 61 + 61 + 62;
+    let expected = 120 + 122 + 124 + 127;
     game.apply(Command::BuyLandRect {
-        from: Tile::new(16, 9),
-        to: Tile::new(18, 10),
+        from: Tile::new(28, 33),
+        to: Tile::new(30, 34),
     })
     .unwrap();
     assert_eq!(game.arcade.plot.owned_count(), before + 4);
     assert_eq!(game.arcade.cash, 5_000 - expected);
     assert_eq!(
         game.apply(Command::BuyLandRect {
-            from: Tile::new(0, 0),
-            to: Tile::new(1, 1),
+            from: Tile::new(12, 24),
+            to: Tile::new(13, 25),
         }),
         Err(Refusal::LandNotAdjacent)
     );
@@ -352,14 +352,14 @@ fn expand_floor_buys_adjacent_land_and_lays_floor_in_one_undoable_step() {
     let owned_before = game.arcade.plot.owned_count();
     let floor_before = game.arcade.plot.floor_count();
     game.apply(Command::ExpandFloor {
-        from: Tile::new(15, 9),
-        to: Tile::new(17, 10),
+        from: Tile::new(27, 33),
+        to: Tile::new(29, 34),
         style: "checker_purple".into(),
     })
     .unwrap();
     assert_eq!(game.arcade.plot.owned_count(), owned_before + 2);
     assert_eq!(game.arcade.plot.floor_count(), floor_before + 6);
-    assert_eq!(game.arcade.cash, 5_000 - (60 + 61) - 6 * 10);
+    assert_eq!(game.arcade.cash, 5_000 - (120 + 122) - 6 * 10);
     game.apply(Command::Undo).unwrap();
     assert_eq!(game.arcade.plot.owned_count(), owned_before);
     assert_eq!(game.arcade.plot.floor_count(), floor_before);
@@ -375,29 +375,29 @@ fn a_dragged_rectangle_builds_floor_and_charges_only_for_tiles_that_change() {
         to: Tile::new(to.0, to.1),
         style: style.into(),
     };
-    game.apply(build((14, 9), (16, 10), "checker_purple"))
+    game.apply(build((26, 33), (28, 34), "checker_purple"))
         .unwrap();
     assert_eq!(game.arcade.plot.floor_count(), 36 + 4);
     assert_eq!(game.arcade.cash, cash - 4 * 10);
-    assert_eq!(game.arcade.plot.wall(Edge::new(15, 9, Side::West)), None);
+    assert_eq!(game.arcade.plot.wall(Edge::new(27, 33, Side::West)), None);
     assert_eq!(
-        game.arcade.plot.wall(Edge::new(17, 9, Side::West)),
+        game.arcade.plot.wall(Edge::new(29, 33, Side::West)),
         Some(Wall::Exterior)
     );
     assert_eq!(
-        game.apply(build((14, 9), (16, 10), "checker_purple")),
+        game.apply(build((26, 33), (28, 34), "checker_purple")),
         Err(Refusal::NothingToChange)
     );
     assert_eq!(
-        game.apply(build((16, 9), (18, 9), "checker_purple")),
+        game.apply(build((28, 33), (30, 33), "checker_purple")),
         Err(Refusal::LandNotOwned)
     );
     assert_eq!(
-        game.apply(build((9, 9), (9, 9), "lava")),
+        game.apply(build((21, 33), (21, 33), "lava")),
         Err(Refusal::UnknownStyle)
     );
     assert_eq!(
-        game.apply(build((9, 9), (9, 9), "marble")),
+        game.apply(build((21, 33), (21, 33), "marble")),
         Err(Refusal::Locked { level: 8 })
     );
 }
@@ -406,8 +406,8 @@ fn a_dragged_rectangle_builds_floor_and_charges_only_for_tiles_that_change() {
 fn the_building_keeps_an_entrance_when_floor_covers_the_old_one() {
     let mut game = Game::new();
     game.apply(Command::BuildFloor {
-        from: Tile::new(9, 15),
-        to: Tile::new(14, 16),
+        from: Tile::new(21, 39),
+        to: Tile::new(26, 40),
         style: "checker_purple".into(),
     })
     .unwrap();
@@ -415,20 +415,20 @@ fn the_building_keeps_an_entrance_when_floor_covers_the_old_one() {
     let entrances: Vec<Edge> = game.arcade.plot.entrances().collect();
     assert_eq!(entrances.len(), 1);
     assert_eq!(game.arcade.plot.wall(entrances[0]), Some(Wall::Exterior));
-    game.place("cabinet_retro", 9, 9, 0).unwrap();
+    game.place("cabinet_retro", 21, 33, 0).unwrap();
 }
 
 #[test]
 fn floor_under_an_item_cannot_be_removed() {
     let mut game = Game::new();
-    game.place("cabinet_retro", 10, 10, 0).unwrap();
+    game.place("cabinet_retro", 22, 34, 0).unwrap();
     let remove = |x: i32, y: i32| Command::RemoveFloor {
         from: Tile::new(x, y),
         to: Tile::new(x, y),
     };
-    assert_eq!(game.apply(remove(10, 10)), Err(Refusal::ItemOnFloor));
-    assert_eq!(game.apply(remove(3, 3)), Err(Refusal::NothingToChange));
-    game.apply(remove(14, 9)).unwrap();
+    assert_eq!(game.apply(remove(22, 34)), Err(Refusal::ItemOnFloor));
+    assert_eq!(game.apply(remove(15, 27)), Err(Refusal::NothingToChange));
+    game.apply(remove(26, 33)).unwrap();
     assert_eq!(game.arcade.plot.floor_count(), 35);
     game.apply(Command::Undo).unwrap();
     assert_eq!(game.arcade.plot.floor_count(), 36);
@@ -437,11 +437,11 @@ fn floor_under_an_item_cannot_be_removed() {
 #[test]
 fn removing_the_floor_in_front_of_a_machine_is_refused() {
     let mut game = Game::new();
-    game.place("cabinet_retro", 10, 10, 0).unwrap();
+    game.place("cabinet_retro", 22, 34, 0).unwrap();
     assert_eq!(
         game.apply(Command::RemoveFloor {
-            from: Tile::new(10, 11),
-            to: Tile::new(10, 11)
+            from: Tile::new(22, 35),
+            to: Tile::new(22, 35)
         }),
         Err(Refusal::Unreachable {
             item: "Retro Cabinet".into()
@@ -453,30 +453,30 @@ fn removing_the_floor_in_front_of_a_machine_is_refused() {
 #[test]
 fn an_interior_wall_needs_a_door_before_it_may_cut_off_a_machine() {
     let mut game = Game::new();
-    game.place("cabinet_retro", 9, 9, 0).unwrap();
+    game.place("cabinet_retro", 21, 33, 0).unwrap();
     let wall = |x: i32, present: bool| Command::SetInteriorWall {
-        edge: Edge::new(x, 11, Side::North),
+        edge: Edge::new(x, 35, Side::North),
         present,
     };
-    for x in 9..14 {
+    for x in 21..26 {
         game.apply(wall(x, true)).unwrap();
     }
     assert_eq!(
-        game.apply(wall(14, true)),
+        game.apply(wall(26, true)),
         Err(Refusal::Unreachable {
             item: "Retro Cabinet".into()
         })
     );
     game.apply(Command::SetDoor {
-        edge: Edge::new(9, 11, Side::North),
+        edge: Edge::new(21, 35, Side::North),
         open: true,
     })
     .unwrap();
-    game.apply(wall(14, true)).unwrap();
-    assert_eq!(game.apply(wall(14, true)), Err(Refusal::NothingToChange));
+    game.apply(wall(26, true)).unwrap();
+    assert_eq!(game.apply(wall(26, true)), Err(Refusal::NothingToChange));
     assert_eq!(
         game.apply(Command::SetInteriorWall {
-            edge: Edge::new(9, 9, Side::North),
+            edge: Edge::new(21, 33, Side::North),
             present: true
         }),
         Err(Refusal::NeedsFloorOnBothSides)
@@ -491,13 +491,13 @@ fn the_last_entrance_cannot_be_closed_and_a_second_one_can() {
         game.apply(door(Arcade::START_DOOR, false)),
         Err(Refusal::LastEntrance)
     );
-    let side = Edge::new(15, 11, Side::West);
+    let side = Edge::new(27, 35, Side::West);
     game.apply(door(side, true)).unwrap();
     assert_eq!(game.arcade.plot.entrances().count(), 2);
     game.apply(door(Arcade::START_DOOR, false)).unwrap();
     assert_eq!(game.arcade.plot.entrances().collect::<Vec<_>>(), [side]);
     assert_eq!(
-        game.apply(door(Edge::new(3, 3, Side::North), true)),
+        game.apply(door(Edge::new(15, 27, Side::North), true)),
         Err(Refusal::NoWall)
     );
 }

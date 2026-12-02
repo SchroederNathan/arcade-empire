@@ -26,7 +26,8 @@ fn latest_save_text(game: &mut Sim<ArcadeEmpire>) -> String {
 
 fn place_cabinet(game: &mut Sim<ArcadeEmpire>) {
     post(game, "tool place cabinet_retro");
-    tap_tile(game, 10, 10);
+    let room = Arcade::START_ROOM.0;
+    tap_tile(game, room.x + 1, room.y + 1);
     post(game, "tool inspect");
 }
 
@@ -71,8 +72,9 @@ fn a_construction_change_is_saved_within_a_second_with_the_hosts_time() {
     game.run(1_200.0);
     let sent = saves(&mut game);
     let save = sent.last().expect("no save after a change");
-    assert_eq!(save.cash, 850);
-    assert_eq!(save.objects.len(), 10);
+    assert_eq!(save.cash, 400);
+    assert_eq!(save.version, 5);
+    assert_eq!(save.objects.split(',').count(), 1, "one item: {}", save.objects);
     let elapsed_ms = (f64::from(game.world().now().seconds()) - started) * 1000.0;
     assert!(save.saved_at_ms > NOON && save.saved_at_ms <= NOON + elapsed_ms + 100.0);
 }
@@ -91,7 +93,7 @@ fn takings_are_saved_every_ten_seconds() {
         "{} saves in two minutes",
         sent.len()
     );
-    assert!(sent.last().unwrap().cash > 850);
+    assert!(sent.last().unwrap().cash > 400);
     assert!(sent
         .windows(2)
         .all(|pair| pair[1].saved_at_ms - pair[0].saved_at_ms >= 9_900.0));
@@ -113,9 +115,9 @@ fn a_saved_arcade_loads_into_a_new_game_and_is_drawn() {
     {
         let arcade = second.world().resource::<Arcade>();
         assert_eq!(arcade.objects.len(), 1);
-        assert_eq!(arcade.cash, 850);
+        assert_eq!(arcade.cash, 400);
     }
-    assert_eq!(published_number(&second, "cash"), 850.0);
+    assert_eq!(published_number(&second, "cash"), 400.0);
     assert!(second.world().get::<Transform>("object-1").is_some());
     second.take_messages();
     second.run(3_000.0);
@@ -161,5 +163,5 @@ fn a_save_that_cannot_be_read_leaves_the_arcade_alone_and_tells_the_host() {
         "The saved arcade could not be read."
     );
     assert_eq!(game.world().resource::<Arcade>().objects.len(), 1);
-    assert_eq!(published_number(&game, "cash"), 850.0);
+    assert_eq!(published_number(&game, "cash"), 400.0);
 }

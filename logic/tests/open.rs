@@ -10,7 +10,8 @@ fn open_with_cabinets(count: i32) -> Sim<ArcadeEmpire> {
     let mut game = start();
     post(&mut game, "tool place cabinet_retro");
     for i in 0..count {
-        tap_tile(&mut game, 9 + 2 * i, 9);
+        let room = Arcade::START_ROOM.0;
+        tap_tile(&mut game, room.x + 2 * i, room.y);
     }
     post(&mut game, "tool inspect");
     game
@@ -27,11 +28,11 @@ fn walkers(game: &Sim<ArcadeEmpire>) -> Vec<(u32, Transform)> {
 #[test]
 fn customers_come_to_a_machine_and_the_cash_on_the_hud_goes_up() {
     let mut game = open_with_cabinets(1);
-    assert_eq!(published_number(&game, "cash"), 850.0);
+    assert_eq!(published_number(&game, "cash"), 400.0);
     assert_eq!(published_number(&game, "customers"), 0.0);
     game.run(45_000.0);
     assert!(published_number(&game, "customers") >= 1.0);
-    assert!(published_number(&game, "cash") > 850.0);
+    assert!(published_number(&game, "cash") > 400.0);
     assert!(!walkers(&game).is_empty());
 }
 
