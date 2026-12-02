@@ -27,7 +27,10 @@ pub const EXTERIOR_MAX: i32 = EDGE + 6;
 const EDGE: i32 = Arcade::PLOT_SIZE;
 
 const GROUND_Z: f32 = -10.0;
+const LIP_Z: f32 = GROUND_Z + 0.05;
 const DECAL_Z: f32 = GROUND_Z + 0.3;
+/// Art pixels that the 3D earth crust drops below the front edges of the world.
+const LIP_HEIGHT: f32 = 72.0;
 const SHADOW_Z: f32 = GROUND_Z + 0.4;
 const GLOW_Z: f32 = GROUND_Z + 0.5;
 const COMBO_Z: f32 = GROUND_Z + 0.6;
@@ -1498,6 +1501,45 @@ pub fn exterior_prop(x: i32, y: i32) -> Option<(&'static str, i32, i32)> {
     prop.map(|name| (name, 1, 1))
 }
 
+fn lip_name(ground: &str, tile: Tile, east: bool) -> &'static str {
+    match (ground, east) {
+        ("ground/paver", false) => "world/lip_paver_s",
+        ("ground/paver", true) => "world/lip_paver_e",
+        (
+            "ground/asphalt"
+            | "ground/road_dash_x"
+            | "ground/road_dash_y"
+            | "ground/crosswalk_x"
+            | "ground/crosswalk_y",
+            false,
+        ) => "world/lip_road_s",
+        (
+            "ground/asphalt"
+            | "ground/road_dash_x"
+            | "ground/road_dash_y"
+            | "ground/crosswalk_x"
+            | "ground/crosswalk_y",
+            true,
+        ) => "world/lip_road_e",
+        (_, false) if tile_hash(tile.x, tile.y, 19) % 2 == 1 => "world/lip_grass_s.1",
+        (_, false) => "world/lip_grass_s",
+        (_, true) if tile_hash(tile.x, tile.y, 19) % 2 == 1 => "world/lip_grass_e.1",
+        (_, true) => "world/lip_grass_e",
+    }
+}
+
+fn lip_sprite(atlas: &Atlas, name: &str, tile: Tile) -> Option<(Transform, Sprite)> {
+    let frame = atlas.find(name)?;
+    let south = iso::to_world((tile.x + 1) as f32, (tile.y + 1) as f32);
+    Some((
+        Transform::at(south.x, south.y - LIP_HEIGHT, LIP_Z),
+        Sprite {
+            anchor: Vec2::new(0.5, 0.0),
+            ..atlas_sprite(atlas, frame, AlphaMode::Blend)
+        },
+    ))
+}
+
 /// The sprites of the neighbourhood around the plot. They are made once.
 fn exterior_sprites(w: &World) -> Vec<(Transform, Sprite, Exterior)> {
     let Ok(atlas) = w.table::<Atlas>(atlas::TABLE) else {
@@ -1511,12 +1553,27 @@ fn exterior_sprites(w: &World) -> Vec<(Transform, Sprite, Exterior)> {
                 continue;
             }
             let tile = Tile::new(x, y);
-            let ground = match exterior_ground(x, y) {
+            let surface = exterior_ground(x, y);
+            let ground = match surface {
                 "ground/grass" => grass_name(atlas, tile),
                 other => other.to_owned(),
             };
             if let Some((transform, sprite)) = tile_sprite(atlas, &ground, tile, GROUND_Z) {
                 sprites.push((transform, sprite, Exterior));
+            }
+            if y == EXTERIOR_MAX {
+                if let Some((transform, sprite)) =
+                    lip_sprite(atlas, lip_name(surface, tile, false), tile)
+                {
+                    sprites.push((transform, sprite, Exterior));
+                }
+            }
+            if x == EXTERIOR_MAX {
+                if let Some((transform, sprite)) =
+                    lip_sprite(atlas, lip_name(surface, tile, true), tile)
+                {
+                    sprites.push((transform, sprite, Exterior));
+                }
             }
             if on_kerb_strip(x, y) {
                 continue;
@@ -1624,7 +1681,7 @@ pub fn traffic_plan() -> Vec<TrafficCar> {
     cars
 }
 
-/// The floor point of the middle of a car at a tick, and whether the car is drawn there.
+/// The floor point of the middle of a car at a tick, and whether this part of the car is drawn.
 pub fn traffic_at(car: &TrafficCar, tick: u64, hz: u32) -> (f32, f32, bool) {
     let lane = &LANES[usize::from(car.lane) % LANES.len()];
     let lap_ticks = (LANE_SPAN / car.speed.max(0.01) * hz as f32).round().max(1.0) as u64;
@@ -1637,7 +1694,19 @@ pub fn traffic_at(car: &TrafficCar, tick: u64, hz: u32) -> (f32, f32, bool) {
         start + LANE_SPAN - raw
     };
     let across = lane.line as f32 + 0.5;
-    let shown = (LANE_MARGIN..=LANE_SPAN - LANE_MARGIN).contains(&raw);
+    let dir = if lane.forward { 1.0 } else { -1.0 };
+    let on_road = match car.part {
+        CAR_HEADLIGHT => {
+            let beam = along + dir * 2.1;
+            (EXTERIOR_MIN as f32 + 0.7..=EXTERIOR_MAX as f32 + 0.3).contains(&beam)
+        }
+        CAR_TAILLIGHT => {
+            let rear = along - dir * 0.95;
+            (EXTERIOR_MIN as f32 + 0.2..=EXTERIOR_MAX as f32 + 0.8).contains(&rear)
+        }
+        _ => true,
+    };
+    let shown = (LANE_MARGIN..=LANE_SPAN - LANE_MARGIN).contains(&raw) && on_road;
     if lane.along_x {
         (along, across, shown)
     } else {

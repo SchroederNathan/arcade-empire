@@ -120,7 +120,7 @@ The shop, placement, the customers, the economy, and the renderer all read the s
 | Light | From the top left |
 | Filtering | Nearest neighbour |
 
-`bun run sprites` regenerates all 906 pixel sprites, the radial glow texture, both 2048 by 2048 atlas pages with per-row silhouette hit spans, and the UI icons and thumbnails. Custom hand-drawn art replaces files in `art-src/` one for one.
+`bun run sprites` regenerates all 914 pixel sprites, the radial glow texture, both 2048 by 2048 atlas pages with per-row silhouette hit spans, and the UI icons and thumbnails. Custom hand-drawn art replaces files in `art-src/` one for one.
 
 ## Change the balance
 
