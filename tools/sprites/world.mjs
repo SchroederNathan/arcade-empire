@@ -1,5 +1,5 @@
 // Ground tiles, tile marks and outdoor scenery for art-src/ground/, art-src/ui/ and art-src/world/.
-import { hash2, mix, withAlpha } from './canvas.mjs';
+import { Canvas, hash2, mix, rgba, withAlpha } from './canvas.mjs';
 import { Cells, cell, paintTile } from './floors.mjs';
 import { Item, ball, benchParts, dark, face, light, texture } from './furnishings.mjs';
 
@@ -260,10 +260,113 @@ function car(body, { plate = '#fff2a6' } = {}) {
   ]);
 }
 
+/**
+ * A 36px-tall vertical cross-section lip hanging beneath one outer front-facing tile edge of the
+ * floating world. `side` is `'s'` (SW face, lit from top-left) or `'e'` (SE face, in twilight
+ * shadow). Drawn on a 64x68 canvas anchored at bottom-center `(32, 68)` so `depth = 0` meets the
+ * ground tile's bottom diamond edge with zero gap or overlap.
+ */
+export const LIP_HEIGHT = 36;
+
+function worldLip(kind, side, variant = 0) {
+  const canvas = new Canvas(64, 32 + LIP_HEIGHT);
+  const shaded = side === 'e';
+  const seed = 710 + variant * 37 + (kind === 'paver' ? 100 : kind === 'road' ? 200 : 0) + (shaded ? 17 : 0);
+  const pebbles = variant === 0
+    ? [[6, 20, 3, 2], [18, 24, 4, 2], [26, 17, 2, 2], [12, 28, 3, 2]]
+    : [[4, 24, 4, 2], [15, 19, 3, 2], [23, 26, 4, 2], [28, 21, 2, 2]];
+  const stoneAt = (u, d) => {
+    for (const [cx, cy, rw, rh] of pebbles) {
+      const dx = u - cx, dy = d - cy;
+      if (dx >= 0 && dx < rw && dy >= 0 && dy < rh) {
+        if (dy === 0 && dx < rw - 1) return '#928ca3';
+        if (dy === rh - 1 && dx > 0) return '#423c52';
+        return '#6b657d';
+      }
+    }
+    return null;
+  };
+  const earth = (u, d) => {
+    const wave1 = Math.round(Math.sin((u / 32) * Math.PI * 2) * 1.4);
+    const wave2 = Math.round(Math.sin(((u + 11) / 32) * Math.PI * 2) * 1.2);
+    if (d === LIP_HEIGHT) return '#1a1026';
+    if (d === LIP_HEIGHT - 1) return '#241729';
+    const stone = stoneAt(u, d);
+    if (stone) return stone;
+    const n = hash2(u, d, seed);
+    if (d >= 28 + wave2) {
+      if (n < 0.16) return '#221526';
+      if (n > 0.86) return '#402c38';
+      return '#30202e';
+    }
+    if (d >= 17 + wave1) {
+      if (d === 17 + wave1 && n < 0.45) return '#3f261b';
+      if (n < 0.14) return '#43281c';
+      if (n > 0.88) return '#66412c';
+      return '#523424';
+    }
+    // Topsoil with occasional hanging root tendrils near the top
+    if (kind === 'grass' && d <= 12 && hash2(u, 3, seed + 5) < 0.1 && (d & 1) === 0) return '#3d2418';
+    if (n < 0.14) return '#5f3b24';
+    if (n > 0.87) return '#885a3a';
+    return '#73482d';
+  };
+  for (let u = 0; u < 32; u++) {
+    const px = shaded ? 32 + u : u;
+    const topY = shaded ? 31 - (u >> 1) : 16 + (u >> 1);
+    const turfDrop = 3 + Math.floor(hash2(u >> 1, variant, 701) * 4);
+    for (let d = 0; d <= LIP_HEIGHT; d++) {
+      let col;
+      if (kind === 'grass') {
+        if (d === 0) col = hash2(u, 0, seed) < 0.35 ? '#3f8a4c' : '#337240';
+        else if (d < turfDrop - 1) col = hash2(u, d, seed) < 0.3 ? '#28592f' : '#2f6b3a';
+        else if (d === turfDrop - 1) col = '#1f4526';
+        else if (d === turfDrop) col = '#2d1a14';
+        else col = earth(u, d);
+      } else if (kind === 'paver') {
+        const joint = (u + 2) % 8 === 0;
+        if (d === 0) col = joint ? '#6e4a3c' : '#b07c62';
+        else if (d <= 4) col = joint ? '#59372a' : (d === 1 ? '#9e6b52' : '#8a5943');
+        else if (d === 5) col = '#443d57';
+        else if (d <= 11) {
+          const seam = (u + 5) % 16 === 0;
+          if (seam) col = '#534e69';
+          else if (d === 6) col = '#8e8aa4';
+          else col = hash2(u, d, seed) < 0.2 ? '#68637d' : '#7a7590';
+        } else if (d === 12) col = '#3d261c';
+        else col = earth(u, d);
+      } else {
+        if (d === 0) col = '#383746';
+        else if (d <= 3) col = hash2(u, d, seed) < 0.25 ? '#22212c' : '#2b2a36';
+        else if (d === 4) col = '#1c1a26';
+        else if (d <= 11) {
+          const g = hash2(u, d, seed);
+          if (d === 5) col = '#7b7790';
+          else if (g < 0.22) col = '#4f4b61';
+          else if (g > 0.8) col = '#8c88a0';
+          else col = '#68647c';
+        } else if (d === 12) col = '#3b251b';
+        else col = earth(u, d);
+      }
+      const finalCol = shaded && d < LIP_HEIGHT ? mix(col, '#120b24', 0.28) : col;
+      canvas.set(px, topY + d, rgba(finalCol));
+    }
+  }
+  return canvas;
+}
+
 export function generateWorld(write) {
   for (const [name, fn] of Object.entries(GROUND)) write(`ground/${name}`, paintTile(fn));
   for (const [name, fn] of Object.entries(MARKS)) write(`ui/${name}`, paintTile(fn));
   write('world/mat', paintTile(mat));
+  write('world/lip_grass_s', worldLip('grass', 's', 0));
+  write('world/lip_grass_s.1', worldLip('grass', 's', 1));
+  write('world/lip_grass_e', worldLip('grass', 'e', 0));
+  write('world/lip_grass_e.1', worldLip('grass', 'e', 1));
+  write('world/lip_paver_s', worldLip('paver', 's', 0));
+  write('world/lip_paver_e', worldLip('paver', 'e', 0));
+  write('world/lip_road_s', worldLip('road', 's', 0));
+  write('world/lip_road_e', worldLip('road', 'e', 0));
   write('world/tree_a', scenery(96, TREE_A));
   write('world/tree_b', scenery(96, TREE_B));
   write('world/hedge', scenery(24, hedge));

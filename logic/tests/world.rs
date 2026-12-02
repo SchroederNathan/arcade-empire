@@ -294,6 +294,20 @@ fn streets_pavements_and_gardens_surround_the_plot() {
     }
     assert!(outside(&game, "world/tree_a").len() + outside(&game, "world/tree_b").len() > 40);
     assert_eq!(outside(&game, "world/hedge").len(), 2 * side - 11, "the far side of both streets");
+    let south_lips: usize = ["world/lip_grass_s", "world/lip_grass_s.1", "world/lip_paver_s", "world/lip_road_s"]
+        .into_iter()
+        .map(|name| outside(&game, name).len())
+        .sum();
+    let east_lips: usize = ["world/lip_grass_e", "world/lip_grass_e.1", "world/lip_paver_e", "world/lip_road_e"]
+        .into_iter()
+        .map(|name| outside(&game, name).len())
+        .sum();
+    assert_eq!(south_lips, side, "every front-left edge tile has an earth lip");
+    assert_eq!(east_lips, side, "every front-right edge tile has an earth lip");
+    assert_eq!(outside(&game, "world/lip_paver_s").len(), 2);
+    assert_eq!(outside(&game, "world/lip_paver_e").len(), 2);
+    assert_eq!(outside(&game, "world/lip_road_s").len(), 3);
+    assert_eq!(outside(&game, "world/lip_road_e").len(), 3);
     assert!(outside(&game, "world/planter").is_empty(), "the park has trees and no planters");
     assert!(drawn(&game, "ground/asphalt").is_empty(), "no street on the plot");
     // The kerb is drawn with the plot, because an entrance clears its walkway.
@@ -1345,6 +1359,28 @@ fn the_cars_are_drawn_where_they_drive_and_the_simulation_rests() {
         .as_deref()
         .is_some_and(|line| line.ends_with("settle exhausted: resource.Arcade"));
     assert!(settled || only_the_arcade, "{why:?}");
+    // Headlights and taillights hide before shining past the road drop-off into empty space.
+    let min_road = scene::EXTERIOR_MIN as f32;
+    let max_road = (scene::EXTERIOR_MAX + 1) as f32;
+    for (_, car) in all.iter().filter(|(_, car)| car.part == scene::CAR_HEADLIGHT) {
+        for sample in 0..1_200 {
+            let (x, y, shown) = scene::traffic_at(car, sample, 60);
+            if !shown {
+                continue;
+            }
+            let (hx, hy) = match car.lane {
+                0 => (x - 2.1, y),
+                1 => (x + 2.1, y),
+                2 => (x, y + 2.1),
+                _ => (x, y - 2.1),
+            };
+            assert!(
+                (min_road..=max_road).contains(&hx) && (min_road..=max_road).contains(&hy),
+                "headlight shone past the world edge at ({hx}, {hy}) on lane {}",
+                car.lane,
+            );
+        }
+    }
 }
 
 #[test]
