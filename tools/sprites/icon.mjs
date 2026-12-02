@@ -1,6 +1,5 @@
 #!/usr/bin/env bun
-// Writes assets/icon-1024.png, the placeholder app icon: one floor tile and one cabinet from art-src/,
-// scaled 10 times with no smoothing, on an opaque background. The App Store refuses an icon with alpha.
+// Writes assets/icon-1024.png on an opaque background (the App Store refuses an icon with alpha).
 // Usage: bun tools/sprites/icon.mjs [--check]
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';

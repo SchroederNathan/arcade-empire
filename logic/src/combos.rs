@@ -12,16 +12,11 @@ use std::collections::BTreeSet;
 
 pub const TABLE: &str = "combos.json";
 
-/// The most that combos add to one machine's takings.
 pub const PAY_CAP: f32 = 0.6;
-/// What each discovered combo adds to every machine's takings, for good.
 pub const PAY_PER_DISCOVERY: f32 = 0.02;
-/// The reward for the first time a combo is built.
 pub const DISCOVERY_TOKENS: u32 = 2;
 pub const DISCOVERY_HYPE: f32 = 25.0;
 
-/// Some items that a combo needs: `count` items that each answer one of the words in `any`. A
-/// word is an item id, a category or a tag.
 #[derive(Clone, Debug, Default, PartialEq, Data)]
 pub struct Need {
     pub any: Vec<String>,
@@ -38,21 +33,14 @@ impl Need {
 pub struct ComboDef {
     pub id: String,
     pub name: String,
-    /// The hint that the player reads before the combo is found.
     pub riddle: String,
     pub radius: i32,
     pub needs: Vec<Need>,
-    /// The share of extra takings at each member.
     pub pay: f32,
-    /// Added to a member's chance of a jackpot.
     pub jackpot: f32,
-    /// Mood added to each play at a member.
     pub mood: f32,
-    /// The share of extra value for each ticket at a member prize counter.
     pub ticket_value: f32,
-    /// The share of extra Hype for each play at a member.
     pub hype: f32,
-    /// The change to the time a play takes at a member: -0.1 is a tenth less.
     pub play_time: f32,
 }
 
@@ -122,14 +110,12 @@ pub struct Bonus {
     pub play_time: f32,
 }
 
-/// The combos of one layout revision.
 #[derive(Clone, Debug, Default, PartialEq, Data)]
 pub struct ComboState {
-    /// The layout revision that the combos were found on.
     pub revision: u32,
     pub active: Vec<ActiveCombo>,
-    /// One entry for each item in a combo, in id order.
     pub bonuses: Vec<Bonus>,
+    pub hints: Vec<String>,
 }
 
 impl ComboState {
@@ -176,7 +162,6 @@ impl Data for Discovered {
     }
 }
 
-/// The tiles between the nearest edges of two footprints, diagonals included.
 fn gap(a: &[Tile], b: &[Tile]) -> i32 {
     let mut nearest = i32::MAX;
     for one in a {
@@ -187,17 +172,16 @@ fn gap(a: &[Tile], b: &[Tile]) -> i32 {
     nearest
 }
 
-/// Gives each need in `slots` a different item from `near`. `taken` marks the items in use.
-fn fill(slots: &[&Need], near: &[(u32, &ItemDef)], taken: &mut Vec<bool>) -> bool {
+fn fill(slots: &[&Need], pool: &[&ItemDef], taken: &mut [bool]) -> bool {
     let Some((need, rest)) = slots.split_first() else {
         return true;
     };
-    for index in 0..near.len() {
-        if taken[index] || !need.met_by(near[index].1) {
+    for index in 0..pool.len() {
+        if taken[index] || !need.met_by(pool[index]) {
             continue;
         }
         taken[index] = true;
-        if fill(rest, near, taken) {
+        if fill(rest, pool, taken) {
             return true;
         }
         taken[index] = false;
@@ -205,8 +189,99 @@ fn fill(slots: &[&Need], near: &[(u32, &ItemDef)], taken: &mut Vec<bool>) -> boo
     false
 }
 
-/// Finds the combos that a layout forms, and what they give each item. The result depends only
-/// on the tables and the placed items, in their order.
+fn open_needs(combo: &ComboDef, placed: &[(u32, &ItemDef, Vec<Tile>)]) -> Vec<bool> {
+    let mut open = vec![false; combo.needs.len()];
+    let slots: Vec<(usize, &Need)> = combo
+        .needs
+        .iter()
+        .enumerate()
+        .flat_map(|(index, need)| std::iter::repeat_n((index, need), need.count as usize))
+        .collect();
+    if slots.len() < 2 {
+        return open;
+    }
+    let relevant: Vec<&(u32, &ItemDef, Vec<Tile>)> = placed
+        .iter()
+        .filter(|(_, def, _)| combo.needs.iter().any(|need| need.met_by(def)))
+        .collect();
+    let without = |skip: usize| -> Vec<&Need> {
+        slots
+            .iter()
+            .enumerate()
+            .filter(|(at, _)| *at != skip)
+            .map(|(_, (_, need))| *need)
+            .collect()
+    };
+    for at in 0..relevant.len() {
+        let (_, pivot, tiles) = relevant[at];
+        let near: Vec<&ItemDef> = relevant
+            .iter()
+            .enumerate()
+            .filter(|(other, entry)| *other != at && gap(tiles, &entry.2) <= combo.radius)
+            .map(|(_, entry)| entry.1)
+            .collect();
+        let mut with_pivot = near.clone();
+        with_pivot.push(pivot);
+        if !open[0] && fill(&without(0), &with_pivot, &mut vec![false; with_pivot.len()]) {
+            open[0] = true;
+        }
+        if !slots[0].1.met_by(pivot) {
+            continue;
+        }
+        for skip in 1..slots.len() {
+            let need = slots[skip].0;
+            if open[need] {
+                continue;
+            }
+            let mut rest = without(skip);
+            rest.remove(0);
+            if fill(&rest, &near, &mut vec![false; near.len()]) {
+                open[need] = true;
+            }
+        }
+    }
+    open
+}
+
+pub fn hints(
+    defs: &Combos,
+    catalog: &Catalog,
+    objects: &Objects,
+    active: &[ActiveCombo],
+) -> Vec<String> {
+    let placed: Vec<(u32, &ItemDef, Vec<Tile>)> = objects
+        .iter()
+        .filter_map(|placed| {
+            let def = catalog.item(&placed.item)?;
+            Some((placed.id, def, def.tiles(placed.at, placed.rotation).collect()))
+        })
+        .collect();
+    if placed.is_empty() {
+        return Vec::new();
+    }
+    let inactive: Vec<(&ComboDef, Vec<bool>)> = defs
+        .combos
+        .iter()
+        .filter(|combo| !active.iter().any(|found| found.id == combo.id))
+        .map(|combo| (combo, open_needs(combo, &placed)))
+        .filter(|(_, open)| open.contains(&true))
+        .collect();
+    catalog
+        .items
+        .iter()
+        .filter(|item| {
+            inactive.iter().any(|(combo, open)| {
+                combo
+                    .needs
+                    .iter()
+                    .zip(open)
+                    .any(|(need, open)| *open && need.met_by(item))
+            })
+        })
+        .map(|item| item.id.clone())
+        .collect()
+}
+
 pub fn evaluate(defs: &Combos, catalog: &Catalog, objects: &Objects) -> (Vec<ActiveCombo>, Vec<Bonus>) {
     let placed: Vec<(u32, &ItemDef, Vec<Tile>)> = objects
         .iter()
@@ -236,7 +311,8 @@ pub fn evaluate(defs: &Combos, catalog: &Catalog, objects: &Objects) -> (Vec<Act
                 .filter(|(id, _, other)| id != anchor && gap(tiles, other) <= combo.radius)
                 .map(|(id, def, _)| (*id, *def))
                 .collect();
-            if !fill(rest, &near, &mut vec![false; near.len()]) {
+            let defs: Vec<&ItemDef> = near.iter().map(|(_, def)| *def).collect();
+            if !fill(rest, &defs, &mut vec![false; defs.len()]) {
                 continue;
             }
             members.insert(*anchor);

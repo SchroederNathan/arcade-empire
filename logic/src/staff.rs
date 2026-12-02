@@ -1,8 +1,3 @@
-//! The staff who walk the floor, and the litter that they sweep.
-//!
-//! Each hired level of a staff perk is one person. A technician walks to the most worn machine
-//! and repairs it. A host stands by the longest queue. A cashier staffs the busiest counter. A
-//! cleaner sweeps litter. A manager patrols.
 use crate::arcade::Arcade;
 use crate::catalog::{Behavior, Catalog};
 use crate::grid::{Rotation, Tile};
@@ -10,21 +5,14 @@ use crate::perks::{count, Effect, Owned, Perks};
 use crate::sim::{street_for, walk, Clock, Dice, Event};
 use exact_game::Data;
 
-/// Tiles per second.
 pub const SPEED: f32 = 3.0;
-/// A technician repairs a machine whose condition is below this.
 pub const REPAIR_BELOW: f32 = 0.65;
 pub const REPAIR_SECONDS: f32 = 3.5;
 pub const SWEEP_SECONDS: f32 = 1.5;
-/// How far a host calms a queue and litter spoils a play, in tiles, diagonals included.
 pub const REACH: i32 = 2;
-/// The share of extra takings at a counter with a cashier.
 pub const CASHIER_PAY: f32 = 0.15;
-/// The mood that litter nearby takes from a play.
 pub const LITTER_MOOD: f32 = 2.0;
-/// Ticks between two looks for work by an idle member of staff.
 const THINK_TICKS: u64 = 30;
-/// Seconds before a cashier checks for a busier counter, and a host for a longer queue.
 const RECHECK_SECONDS: u32 = 10;
 const GREET_SECONDS: u32 = 2;
 const PATROL_PAUSE_SECONDS: u32 = 2;
@@ -48,7 +36,6 @@ impl StaffRole {
         Self::Manager,
     ];
 
-    /// The perk effect whose levels are this role's head count.
     pub fn effect(self) -> Effect {
         match self {
             Self::Technician => Effect::Repair,
@@ -70,7 +57,6 @@ impl StaffRole {
     }
 }
 
-/// What a member of staff is doing. A job that names a target claims it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Data)]
 pub enum StaffJob {
     #[default]
@@ -94,14 +80,11 @@ pub enum StaffJob {
 pub struct StaffMember {
     pub id: u32,
     pub role: StaffRole,
-    /// The floor position in tile units. A tile's centre is at `+ 0.5`.
     pub x: f32,
     pub y: f32,
-    /// The tiles still to walk, next first.
     pub path: Vec<Tile>,
     pub facing: Rotation,
     pub job: StaffJob,
-    /// Ticks spent at the job's place.
     pub work_ticks: u32,
 }
 
@@ -110,7 +93,6 @@ impl StaffMember {
         Tile::new(self.x.floor() as i32, self.y.floor() as i32)
     }
 
-    /// At the job's place and at work, as opposed to walking there.
     pub fn is_working(&self) -> bool {
         self.path.is_empty() && self.job != StaffJob::Idle
     }

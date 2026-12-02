@@ -1055,12 +1055,14 @@ fn sync_popups(w: &mut World) {
             .iter()
             .filter_map(|popup| {
                 let ticks = tick.saturating_sub(popup.born_tick);
-                let frames: Vec<&AtlasSprite> = (0..)
-                    .map_while(|frame| atlas.find(&format!("{}.{frame}", popup.sprite)))
-                    .collect();
-                let frame = match frames.is_empty() {
-                    true => atlas.find(&popup.sprite)?,
-                    false => frames[(ticks / POPUP_FRAME_TICKS) as usize % frames.len()],
+                let count = (0u32..)
+                    .take_while(|frame| atlas.find(&format!("{}.{frame}", popup.sprite)).is_some())
+                    .count();
+                let frame = if count == 0 {
+                    atlas.find(&popup.sprite)?
+                } else {
+                    let index = (ticks / POPUP_FRAME_TICKS) as usize % count;
+                    atlas.find(&format!("{}.{index}", popup.sprite))?
                 };
                 let age = ticks as f32 / POPUP_TICKS as f32;
                 let rise = 1.0 - (1.0 - age) * (1.0 - age);
@@ -1406,16 +1408,9 @@ fn exterior_sprites(w: &World) -> Vec<(Transform, Sprite, Exterior)> {
                 continue;
             };
             if name == "world/lamp" {
-                let foot = iso::to_world(x as f32 + 0.5, y as f32 + 0.5);
-                let pool = pool_sprite(Vec2::new(150.0, 75.0), LAMP_POOL);
-                sprites.push((Transform::at(foot.x, foot.y, GLOW_Z), pool, Exterior));
-                let halo = pool_sprite(Vec2::splat(34.0), LAMP_HALO);
-                let lantern = transform.position + Vec3::new(0.0, sprite.size.y - 22.0, 0.01);
-                sprites.push((
-                    Transform::at(lantern.x, lantern.y, lantern.z),
-                    halo,
-                    Exterior,
-                ));
+                for (light_at, light) in lamp_lights(tile, &transform, &sprite) {
+                    sprites.push((light_at, light, Exterior));
+                }
             }
             sprites.push((transform, sprite, Exterior));
         }
@@ -1478,6 +1473,21 @@ fn back_wall_name(atlas: &Atlas, style: &str, part: &str, tile: Tile) -> String 
     variant_name(atlas, &format!("walls/{style}/{part}"), variant)
 }
 
+fn lamp_lights(tile: Tile, transform: &Transform, sprite: &Sprite) -> [(Transform, Sprite); 2] {
+    let foot = iso::to_world(tile.x as f32 + 0.5, tile.y as f32 + 0.5);
+    let lantern = transform.position + Vec3::new(0.0, sprite.size.y - 22.0, 0.01);
+    [
+        (
+            Transform::at(foot.x, foot.y, GLOW_Z),
+            pool_sprite(Vec2::new(150.0, 75.0), LAMP_POOL),
+        ),
+        (
+            Transform::at(lantern.x, lantern.y, lantern.z),
+            pool_sprite(Vec2::splat(34.0), LAMP_HALO),
+        ),
+    ]
+}
+
 fn yard_prop(tile: Tile) -> Option<&'static str> {
     match (tile.x, tile.y) {
         (11, 17) | (13, 17) | (11, 21) | (13, 21) => Some("world/lamp"),
@@ -1492,7 +1502,7 @@ fn yard_prop(tile: Tile) -> Option<&'static str> {
                 _ => "world/planter",
             },
         ),
-        (x, y) if (x >= 18 || y >= 18) && x != 12 && tile_hash(x, y, 29) % 14 == 0 => Some(
+        (x, y) if (x >= 18 || y >= 18) && tile_hash(x, y, 29) % 14 == 0 => Some(
             match tile_hash(x, y, 31) % 3 {
                 0 => "world/hedge",
                 1 => "world/planter",
@@ -1561,26 +1571,17 @@ fn layout_sprites(w: &World) -> Vec<(Transform, Sprite, Layout)> {
             continue;
         };
         if prop == "world/lamp" {
-            let foot = iso::to_world(tile.x as f32 + 0.5, tile.y as f32 + 0.5);
-            sprites.push((
-                Transform::at(foot.x, foot.y, GLOW_Z),
-                pool_sprite(Vec2::new(150.0, 75.0), LAMP_POOL),
-                Layout {
-                    kind: LayoutKind::Ground,
-                    tile,
-                    object: 0,
-                },
-            ));
-            let lantern = transform.position + Vec3::new(0.0, sprite.size.y - 22.0, 0.01);
-            sprites.push((
-                Transform::at(lantern.x, lantern.y, lantern.z),
-                pool_sprite(Vec2::splat(34.0), LAMP_HALO),
-                Layout {
-                    kind: LayoutKind::Ground,
-                    tile,
-                    object: 0,
-                },
-            ));
+            for (light_at, light) in lamp_lights(tile, &transform, &sprite) {
+                sprites.push((
+                    light_at,
+                    light,
+                    Layout {
+                        kind: LayoutKind::Ground,
+                        tile,
+                        object: 0,
+                    },
+                ));
+            }
         }
         sprites.push((
             transform,

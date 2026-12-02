@@ -187,7 +187,13 @@ fn the_selected_item_shows_its_price_and_what_a_repair_costs() {
         (5, false)
     );
     assert_eq!(worn.repair_all, 5);
+    assert!(worn.has_worn);
     assert_eq!((worn.items, worn.upkeep, worn.wages), (1, 3, 0));
+
+    arcade.objects.get_mut(id).unwrap().condition = 0.2;
+    let failing = hud(&arcade, &ui, 0);
+    assert_eq!(failing.repair_all, 0);
+    assert!(failing.has_worn);
 }
 
 #[test]

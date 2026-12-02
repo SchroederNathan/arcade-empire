@@ -719,7 +719,7 @@ function plushStatue(item) {
   ]);
 }
 
-function robotStatue(item, frame) {
+function robotStatue(item) {
   const steel = '#b9c2d0', cyan = '#3de0ff';
   const visor = texture(9, 12, (i, j) => (j >= 3 && j < 7 && i > 0 && i < 8 ? (j === 4 && (i === 2 || i === 6) ? '#ffffff' : j < 5 ? '#9df0ff' : cyan) : j === 9 && i > 2 && i < 6 ? '#5a6478' : null));
   const chest = texture(13, 18, (i, j) => {

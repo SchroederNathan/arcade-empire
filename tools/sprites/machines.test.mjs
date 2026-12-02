@@ -89,7 +89,5 @@ test('all 384 machine sprites fit one 2048 by 2048 atlas page with rows to spare
   expect(image.width).toBeLessThanOrEqual(MAX_SIZE);
   expect(atlas.sprites.length).toBe(384);
   const bottom = Math.max(...atlas.sprites.map((sprite) => sprite.y + sprite.h));
-  const area = atlas.sprites.reduce((sum, sprite) => sum + sprite.w * sprite.h, 0);
-  console.log(`machines: 384 sprites on a ${image.width}x${image.height} page, ${bottom} of ${image.height} rows used, ${((area / (image.width * image.height)) * 100).toFixed(1)}% of the page`);
   expect(bottom).toBeLessThanOrEqual(image.height - 64);
 });

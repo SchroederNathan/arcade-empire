@@ -1367,6 +1367,50 @@ fn the_floor_never_holds_more_than_48_walkers_and_the_guests_beyond_pay_at_the_d
 }
 
 #[test]
+fn overflow_guests_pay_fever_double_during_fever() {
+    let mut run = Run::new();
+    run.arcade.cash = 50_000_000;
+    run.arcade.level = 25;
+    run.rules.tuning.arrivals_per_appeal = 50.0;
+    run.rules.tuning.arrivals_cap_max = 2_000.0;
+    run.rules.tuning.arrivals_cap_base = 2_000.0;
+    run.rules.tuning.vip_interval_seconds = 0;
+    run.apply(Command::ExpandFloor {
+        from: Tile::new(2, 2),
+        to: Tile::new(21, 21),
+        style: Arcade::START_FLOOR.into(),
+    })
+    .unwrap();
+    for y in [3, 6, 9, 12, 17, 20] {
+        for x in 3..=20 {
+            if x != 12 {
+                run.arcade
+                    .objects
+                    .add("cabinet_retro", Tile::new(x, y), Rotation::new(0));
+            }
+        }
+    }
+    run.arcade.revision += 1;
+    run.watch(15, |_| {});
+    assert_eq!(run.arcade.crowd.customers.len(), MAX_WALKERS);
+    run.arcade.hype.trigger_fever_now();
+    run.tick();
+    assert!(run.arcade.hype.in_fever());
+    let before_base = run.arcade.ledger.minute_base_income;
+    let before_op = run.arcade.ledger.minute_operating_income;
+    run.arcade.crowd.arrival_progress = 0.99;
+    let at_machines_before: i64 = run.arcade.objects.iter().map(|placed| placed.earned).sum();
+    run.tick();
+    let at_machines_after: i64 = run.arcade.objects.iter().map(|placed| placed.earned).sum();
+    let door_op = (run.arcade.ledger.minute_operating_income - before_op)
+        - (at_machines_after - at_machines_before);
+    let door_base = (run.arcade.ledger.minute_base_income - before_base)
+        - ((at_machines_after - at_machines_before) / 2);
+    assert!(door_base > 0, "expected an overflow payment at the door");
+    assert_eq!(door_op, door_base * 2);
+}
+
+#[test]
 fn the_arrival_cap_grows_with_the_level_and_with_posters() {
     let mut run = Run::quiet();
     let cap = |run: &Run| run.arcade.arrivals_cap(&run.rules.tuning, &run.rules.perks);

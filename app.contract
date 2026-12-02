@@ -117,6 +117,7 @@ shape Hud
   upkeep: number
   wages: number
   repair_all: number
+  has_worn: bool
   golden_tokens: number
   fever: FeverHud
   boost_2x_left: number
@@ -131,6 +132,7 @@ shape Hud
   combo_bonus: string
   combo_show: bool
   combos_found: number
+  combos_bonus_pct: number
   combos_total: number
   combos_active: number
   combos: ComboRow[]
@@ -599,7 +601,7 @@ component ArcadeEmpire
                       image "assets/ui/bolt.png" alt="" width=16 height=16 image-rendering="pixelated"
                       text (hud.fever.active ? "Fever Running!" : "Fever Now! · 3") class=Tabular font-size=12 font-weight=800 color=(hud.golden_tokens >= 3 and not hud.fever.active ? "#ffd23f" : "#a89bc9")
               for p in hud.perks.filter(p => p.kind == (panel == "staff" ? "staff" : "upgrade")) key=p.id
-                PerkItem(p=p, hire=run(`hire ${p.id}`), dismiss=run(`dismiss ${p.id}`))
+                PerkItem(p=p, still=still, hire=run(`hire ${p.id}`), dismiss=run(`dismiss ${p.id}`))
 
           if panel == "manage"
             column testId="manage" class=PixelPanel pointer-events="auto" margin-left=drawerLeft margin-right=drawerRight margin-bottom=8 padding=10 gap=8 max-height=(twoDown ? "210px" : "376px") overflow-y="scroll" position="relative" animation=drawerAnim -exact-exit-animation=drawerExit
@@ -621,12 +623,12 @@ component ArcadeEmpire
                 column padding=10 gap=4 border-radius=4 background-color="#0e081a" border="1px solid #4d3d7a"
                   text `${hud.items} ${hud.items == 1 ? "item" : "items"} · ${hud.served} ${hud.served == 1 ? "guest" : "guests"} served` testId="manage-totals" class=Tabular font-size=13 font-weight=700 color="#f8f5ff"
                   text `Upkeep ${money(hud.upkeep)} and wages ${money(hud.wages)} a minute` testId="manage-costs" class=Tabular font-size=13 color="#cfc4ea"
-                  text `Combos active: ${hud.combos_active} · Codex bonus: +${hud.combos_found * 2}% pay` class=Tabular font-size=12 font-weight=700 color="#ff4fd8"
+                  text `Combos active: ${hud.combos_active} · Codex bonus: +${hud.combos_bonus_pct}% pay` class=Tabular font-size=12 font-weight=700 color="#ff4fd8"
                 row gap=8 flex-wrap="wrap"
-                  button press=run("repair all") testId="manage-repair-all" disabled=(hud.repair_all == 0) class=PixelBtn flex=1 min-height=44 padding=10 border=(hud.repair_all == 0 ? "2px solid #4d3d7a" : "2px solid #ffd23f") background-color=(hud.repair_all == 0 ? "#19112b" : "#6d2ee6")
+                  button press=run("repair all") testId="manage-repair-all" disabled=(not hud.has_worn) class=PixelBtn flex=1 min-height=44 padding=10 border=(not hud.has_worn ? "2px solid #4d3d7a" : "2px solid #ffd23f") background-color=(not hud.has_worn ? "#19112b" : "#6d2ee6")
                     row gap=6 align-items="center" justify-content="center"
                       image "assets/ui/act_repair.png" alt="" width=18 height=18 image-rendering="pixelated"
-                      text (hud.repair_all == 0 ? "Nothing to repair" : `Repair all ${money(hud.repair_all)}`) class=Tabular font-size=13 font-weight=700 color=(hud.repair_all == 0 ? "#a89bc9" : "#ffffff")
+                      text (not hud.has_worn ? "Nothing to repair" : (hud.repair_all == 0 ? "Repair all FREE" : `Repair all ${money(hud.repair_all)}`)) class=Tabular font-size=13 font-weight=700 color=(not hud.has_worn ? "#a89bc9" : "#ffffff")
                   button press=run("undo") testId="manage-undo" disabled=(not hud.can_undo) class=PixelBtn flex=1 min-height=44 padding=10 border=(hud.can_undo ? "2px solid #7c65b8" : "2px solid #4d3d7a") background-color=(hud.can_undo ? "#23183d" : "#19112b")
                     row gap=6 align-items="center" justify-content="center"
                       image "assets/ui/act_undo.png" alt="" width=18 height=18 image-rendering="pixelated"
@@ -636,7 +638,7 @@ component ArcadeEmpire
                 column testId="combo-codex" gap=6
                   row justify-content="space-between" align-items="center"
                     text "COMBO CODEX" font-size=14 font-weight=800 color="#ff4fd8"
-                    text `+${hud.combos_found * 2}% permanent pay` class=Tabular font-size=12 font-weight=800 color="#6bff95"
+                    text `+${hud.combos_bonus_pct}% permanent pay` class=Tabular font-size=12 font-weight=800 color="#6bff95"
                   for c in hud.combos key=c.id
                     row class=PixelCard padding=8 gap=8 align-items="center" border=(c.active ? "2px solid #6bff95" : (c.discovered ? "2px solid #ff4fd8" : "2px solid #4d3d7a")) background-color=(c.discovered ? "#23183d" : "#19112b")
                       image (c.discovered ? "assets/ui/combo_link.png" : "assets/ui/lock.png") alt="" width=20 height=20 image-rendering="pixelated"
@@ -755,6 +757,7 @@ component NavButton
 component PerkItem
   props
     p: PerkRow
+    still: bool
     hire: action
     dismiss: action
   view
@@ -766,7 +769,7 @@ component PerkItem
           text `${p.name} · ${p.level}/${p.max_level}` testId=`perk-level-${p.id}` class=Tabular font-size=14 font-weight=800 color=(p.locked ? "#a89bc9" : "#f8f5ff")
         text (p.wage > 0 ? `${p.description} ${money(p.wage)} a minute each.` : p.description) font-size=12 color="#cfc4ea"
         column width="100%" height=5 box-sizing="border-box" border-radius=2 background-color="#0e081a" border="1px solid #4d3d7a" overflow="hidden"
-          column height="100%" width=pct(p.level, p.max_level) background-color="#ffd23f" -exact-layout-transition="200ms ease-out"
+          column height="100%" width=pct(p.level, p.max_level) background-color="#ffd23f" -exact-layout-transition=(still ? "none" : "200ms ease-out")
       if p.kind == "staff" and p.level > 0
         button press=dismiss testId=`dismiss-${p.id}` aria-label=`Dismiss one ${p.name}` class=PixelBtn width=44 height=44 border="2px solid #ff8aa0" background-color="#c92a49" align-items="center" justify-content="center"
           text "−" font-size=18 font-weight=800 color="#ffffff"

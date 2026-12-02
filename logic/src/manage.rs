@@ -81,8 +81,7 @@ impl Arcade {
         (cost as f32 * (1.0 - placed.condition)).ceil() as i64
     }
 
-    /// Whether an item has wear to repair.
-    fn worn(&self, catalog: &Catalog, id: u32) -> bool {
+    pub(crate) fn worn(&self, catalog: &Catalog, id: u32) -> bool {
         self.objects.get(id).is_some_and(|placed| {
             placed.condition < 1.0
                 && catalog

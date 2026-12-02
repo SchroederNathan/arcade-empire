@@ -117,10 +117,28 @@ fn a_new_item_after_a_reload_gets_an_id_that_was_never_used() {
     )
     .unwrap();
     let newest = back.objects.iter().map(|placed| placed.id).max().unwrap();
-    assert!(newest >= last, "id {newest} after {last}");
+    assert!(newest > last, "id {newest} after {last}");
     let mut ids: Vec<u32> = back.objects.iter().map(|placed| placed.id).collect();
     ids.dedup();
     assert_eq!(ids.len(), back.objects.len());
+
+    for id in ids {
+        back.apply(&catalog, &tuning, Command::Sell { id }).unwrap();
+    }
+    let mut empty_back = reloaded(&back);
+    empty_back
+        .apply(
+            &catalog,
+            &tuning,
+            Command::Place {
+                item: "bench".into(),
+                at: Tile::new(14, 14),
+                rotation: Rotation::new(2),
+            },
+        )
+        .unwrap();
+    let after_empty = empty_back.objects.iter().next().unwrap().id;
+    assert!(after_empty > newest, "id {after_empty} after {newest}");
 }
 
 #[test]

@@ -173,7 +173,14 @@ impl Objects {
         self.list.iter_mut().find(|placed| placed.id == id)
     }
 
-    /// Adds a new item in perfect condition and returns its id. Ids are never reused.
+    pub fn last_id(&self) -> u32 {
+        self.last_id
+    }
+
+    pub fn set_last_id(&mut self, id: u32) {
+        self.last_id = self.last_id.max(id);
+    }
+
     pub fn add(&mut self, item: &str, at: Tile, rotation: Rotation) -> u32 {
         self.last_id += 1;
         self.list.push(Placed {
@@ -190,7 +197,6 @@ impl Objects {
         self.last_id
     }
 
-    /// Puts back an item from a save with its own id.
     pub fn restore(&mut self, placed: Option<Placed>, last_id: u32) {
         self.list.extend(placed);
         let highest = self.list.iter().map(|placed| placed.id).max().unwrap_or(0);

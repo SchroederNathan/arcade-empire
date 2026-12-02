@@ -26,38 +26,25 @@ pub struct Arcade {
     pub plot: Plot,
     pub objects: Objects,
     pub crowd: Crowd,
-    /// The staff and upgrades that the player owns.
     pub perks: Vec<Owned>,
     pub cash: i64,
     pub level: u32,
-    /// Experience toward the next level.
     pub xp: f32,
     pub goal_step: u32,
-    /// Money in and out, the income rate, the boosts and the entitlements.
     pub ledger: Ledger,
-    /// The Hype meter and the Fever.
     pub hype: HypeState,
-    /// The staff who walk the floor, and the litter on it.
     pub staff: Staff,
-    /// The combos that the layout forms now.
     pub combos: ComboState,
-    /// The ids of the combos that the player has found. A franchise keeps them.
     pub discovered_combos: Discovered,
-    /// Jackpots that wait on the floor.
     pub pops: Vec<Pop>,
     pub last_pop_id: u32,
-    /// The currency for boosts. Goals, combos and VIPs give it, and a franchise keeps it.
     pub golden_tokens: u32,
-    /// Each star adds to all takings for good.
     pub franchise_stars: u32,
-    /// The stars that franchises have paid out so far.
     pub stars_awarded: u32,
-    /// How many times the player has moved to a new location.
     pub location: u32,
     /// Looks that the player owns, and the one in use. Nothing sells them yet.
     pub cosmetics: Vec<String>,
     pub equipped: String,
-    /// Counts for the goals of the present location.
     pub jackpots: u32,
     pub tickets_redeemed: u32,
     pub vips_served: u32,
@@ -69,11 +56,8 @@ pub struct Arcade {
     /// What management orders have to tell the player. The next tick reports it.
     #[data(skip)]
     pub outbox: Vec<Event>,
-    /// The layout revision that the customers' paths were planned on.
     pub paths_revision: u32,
-    /// The construction changes that the player can undo, oldest first.
     pub undo: Vec<UndoEntry>,
-    /// Counts layout changes. The scene redraws the plot and the items after one.
     pub revision: u32,
 }
 

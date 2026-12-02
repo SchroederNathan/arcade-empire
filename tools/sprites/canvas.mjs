@@ -234,18 +234,6 @@ export class Canvas {
     }
   }
 
-  /** Legacy destructive outline kept for transitional callers. */
-  outline(colour) {
-    const value = rgba(colour), edge = [];
-    for (let y = 0; y < this.height; y++) {
-      for (let x = 0; x < this.width; x++) {
-        if (this.alpha(x, y) && !(this.alpha(x - 1, y) && this.alpha(x + 1, y) && this.alpha(x, y - 1) && this.alpha(x, y + 1))) edge.push([x, y]);
-      }
-    }
-    for (const [x, y] of edge) this.set(x, y, value);
-  }
-
-  /** Non-destructive outer outline: writes only into transparent pixels bordering visible pixels. */
   outerOutline(colour = '#1a1026', { selout = true, minAlpha = 32 } = {}) {
     const base = rgba(colour);
     const writes = [];

@@ -422,7 +422,6 @@ impl Arcade {
         ground.reachable(starts)
     }
 
-    /// Applies a command. On a refusal nothing changes.
     pub fn apply(
         &mut self,
         catalog: &Catalog,
@@ -430,7 +429,7 @@ impl Arcade {
         command: Command,
     ) -> Result<(), Refusal> {
         if command == Command::Undo {
-            return self.undo_last(tuning);
+            return self.undo_last();
         }
         let before = UndoEntry {
             plot: self.plot.clone(),
@@ -668,7 +667,7 @@ impl Arcade {
         Ok(())
     }
 
-    fn undo_last(&mut self, _: &Tuning) -> Result<(), Refusal> {
+    fn undo_last(&mut self) -> Result<(), Refusal> {
         let entry = self.undo.last().ok_or(Refusal::NothingToUndo)?;
         if self.cash + entry.refund < 0 {
             return Err(Refusal::CannotAfford {

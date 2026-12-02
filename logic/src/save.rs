@@ -349,12 +349,7 @@ pub fn encode(arcade: &Arcade, saved_at_ms: f64) -> String {
         doors: edges_out(doors),
         items,
         objects,
-        last_object_id: arcade
-            .objects
-            .iter()
-            .map(|placed| placed.id)
-            .max()
-            .unwrap_or(0),
+        last_object_id: arcade.objects.last_id(),
         perks: arcade.perks.iter().map(|perk| perk.id.clone()).collect(),
         perk_levels: arcade.perks.iter().map(|perk| perk.level).collect(),
         lifetime_earned: ledger.lifetime_earned,
@@ -509,7 +504,6 @@ pub fn restore(save: &Save, catalog: &Catalog, perks: &Perks) -> Result<Arcade, 
     arcade.location = save.location;
     arcade.cosmetics = save.cosmetics.clone();
     arcade.equipped = save.equipped.clone();
-    let mut kept = Vec::new();
     for object in save.objects.chunks_exact(OBJECT_FIELDS) {
         let Some(item) = save.items.get(object[1] as usize) else {
             continue;
@@ -525,21 +519,22 @@ pub fn restore(save: &Save, catalog: &Catalog, perks: &Perks) -> Result<Arcade, 
         if !fits {
             continue;
         }
-        kept.push(Placed {
-            id: object[0] as u32,
-            item: item.clone(),
-            at,
-            rotation,
-            condition: (object[5] as f32 / 1000.0).clamp(0.0, 1.0),
-            uses: object[6] as u32,
-            earned: object[7],
-            price_step: object[8] as i32,
-            level: (object[9].clamp(1, i64::from(MAX_LEVEL))) as u8,
-        });
-        arcade
-            .objects
-            .restore(kept.last().cloned(), save.last_object_id);
+        arcade.objects.restore(
+            Some(Placed {
+                id: object[0] as u32,
+                item: item.clone(),
+                at,
+                rotation,
+                condition: (object[5] as f32 / 1000.0).clamp(0.0, 1.0),
+                uses: object[6] as u32,
+                earned: object[7],
+                price_step: object[8] as i32,
+                level: (object[9].clamp(1, i64::from(MAX_LEVEL))) as u8,
+            }),
+            save.last_object_id,
+        );
     }
+    arcade.objects.set_last_id(save.last_object_id);
     // A save from before the first whole minute, or from an older format with a loss, has no
     // rate to pay an absence with. The rate that the placed items would earn stands in.
     arcade.ledger.base_income_per_minute = if save.income_per_minute > 0 {

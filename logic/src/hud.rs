@@ -1,7 +1,6 @@
-//! The record that the world publishes to the Contract HUD.
 use crate::arcade::Arcade;
 use crate::catalog::{Behavior, Catalog, ItemDef};
-use crate::combos::{ComboDef, Combos, Need};
+use crate::combos::{self, ComboDef, Combos, PAY_PER_DISCOVERY};
 use crate::franchise::PAY_PER_STAR;
 use crate::goals::{self, GoalHud};
 use crate::grid::Tile;
@@ -14,6 +13,7 @@ use crate::play;
 use crate::tuning::Tuning;
 use crate::ui::{Tool, Ui, TOAST_SECONDS};
 use exact_game::Data;
+use std::borrow::Cow;
 
 /// One thing the player can buy: an item, a floor style or a wall style.
 #[derive(Clone, Debug, Default, PartialEq, Data)]
@@ -161,11 +161,10 @@ pub struct Hud {
     pub upkeep: i64,
     pub wages: i64,
     pub repair_all: i64,
+    pub has_worn: bool,
     pub golden_tokens: u32,
     pub fever: FeverHud,
-    /// Seconds that the double-income boost still runs.
     pub boost_2x_left: u32,
-    /// The last money that came in at once. `gain_seq` rises by one with each.
     pub gain: i64,
     pub gain_seq: u32,
     pub level_up_seq: u32,
@@ -177,6 +176,7 @@ pub struct Hud {
     pub combo_bonus: String,
     pub combo_show: bool,
     pub combos_found: u32,
+    pub combos_bonus_pct: u32,
     pub combos_total: u32,
     pub combos_active: u32,
     pub combos: Vec<ComboRow>,
@@ -263,128 +263,6 @@ pub fn welcome_tip(arcade: &Arcade, catalog: &Catalog, perks: &Perks) -> String 
     }
 }
 
-/// The tiles between the nearest edges of two footprints, diagonals included.
-fn gap(a: &[Tile], b: &[Tile]) -> i32 {
-    let mut nearest = i32::MAX;
-    for one in a {
-        for other in b {
-            nearest = nearest.min((one.x - other.x).abs().max((one.y - other.y).abs()));
-        }
-    }
-    nearest
-}
-
-/// Gives each need in `slots` a different item from `pool`.
-fn fill(slots: &[&Need], pool: &[&ItemDef], taken: &mut [bool]) -> bool {
-    let Some((need, rest)) = slots.split_first() else {
-        return true;
-    };
-    for index in 0..pool.len() {
-        if taken[index] || !need.met_by(pool[index]) {
-            continue;
-        }
-        taken[index] = true;
-        if fill(rest, pool, taken) {
-            return true;
-        }
-        taken[index] = false;
-    }
-    false
-}
-
-/// For each need of a combo, whether one more item that fills the need, placed beside the
-/// items that stand now, completes the combo.
-fn open_needs(combo: &ComboDef, placed: &[(&ItemDef, Vec<Tile>)]) -> Vec<bool> {
-    let mut open = vec![false; combo.needs.len()];
-    let slots: Vec<(usize, &Need)> = combo
-        .needs
-        .iter()
-        .enumerate()
-        .flat_map(|(index, need)| std::iter::repeat_n((index, need), need.count as usize))
-        .collect();
-    if slots.len() < 2 {
-        return open;
-    }
-    let relevant: Vec<&(&ItemDef, Vec<Tile>)> = placed
-        .iter()
-        .filter(|(def, _)| combo.needs.iter().any(|need| need.met_by(def)))
-        .collect();
-    let without = |skip: usize| -> Vec<&Need> {
-        slots
-            .iter()
-            .enumerate()
-            .filter(|(at, _)| *at != skip)
-            .map(|(_, (_, need))| *need)
-            .collect()
-    };
-    for at in 0..relevant.len() {
-        let (pivot, tiles) = (relevant[at].0, &relevant[at].1);
-        let near: Vec<&ItemDef> = relevant
-            .iter()
-            .enumerate()
-            .filter(|(other, entry)| *other != at && gap(tiles, &entry.1) <= combo.radius)
-            .map(|(_, entry)| entry.0)
-            .collect();
-        let mut with_pivot = near.clone();
-        with_pivot.push(pivot);
-        if !open[0] && fill(&without(0), &with_pivot, &mut vec![false; with_pivot.len()]) {
-            open[0] = true;
-        }
-        if !slots[0].1.met_by(pivot) {
-            continue;
-        }
-        for skip in 1..slots.len() {
-            let need = slots[skip].0;
-            if open[need] {
-                continue;
-            }
-            let mut rest = without(skip);
-            rest.remove(0);
-            if fill(&rest, &near, &mut vec![false; near.len()]) {
-                open[need] = true;
-            }
-        }
-    }
-    open
-}
-
-/// The ids of the shop items that are one item away from a combo that is not active now.
-pub fn combo_hints(arcade: &Arcade, catalog: &Catalog, combos: &Combos) -> Vec<String> {
-    let placed: Vec<(&ItemDef, Vec<Tile>)> = arcade
-        .objects
-        .iter()
-        .filter_map(|placed| {
-            let def = catalog.item(&placed.item)?;
-            Some((def, def.tiles(placed.at, placed.rotation).collect()))
-        })
-        .collect();
-    if placed.is_empty() {
-        return Vec::new();
-    }
-    let inactive: Vec<(&ComboDef, Vec<bool>)> = combos
-        .combos
-        .iter()
-        .filter(|combo| !arcade.combos.is_active(&combo.id))
-        .map(|combo| (combo, open_needs(combo, &placed)))
-        .filter(|(_, open)| open.contains(&true))
-        .collect();
-    catalog
-        .items
-        .iter()
-        .filter(|item| {
-            inactive.iter().any(|(combo, open)| {
-                combo
-                    .needs
-                    .iter()
-                    .zip(open)
-                    .any(|(need, open)| *open && need.met_by(item))
-            })
-        })
-        .map(|item| item.id.clone())
-        .collect()
-}
-
-/// What a machine takes in a minute at a level, with half of its places in use.
 fn income_per_minute(def: &ItemDef, placed: &Placed, price_now: i64, level: u8) -> i64 {
     if placed.condition <= 0.0 || def.duration_seconds <= 0.0 {
         return 0;
@@ -469,7 +347,16 @@ pub fn snapshot(
     tick: u64,
     hz: u32,
 ) -> Hud {
-    let hints = combo_hints(arcade, catalog, combos);
+    let hints: Cow<'_, [String]> = if arcade.combos.revision == arcade.revision {
+        Cow::Borrowed(&arcade.combos.hints)
+    } else {
+        Cow::Owned(combos::hints(
+            combos,
+            catalog,
+            &arcade.objects,
+            &arcade.combos.active,
+        ))
+    };
     let row = |id: &str,
                name: &str,
                category: &str,
@@ -680,6 +567,10 @@ pub fn snapshot(
             .iter()
             .map(|placed| arcade.repair_cost(catalog, placed.id))
             .sum(),
+        has_worn: arcade
+            .objects
+            .iter()
+            .any(|placed| arcade.worn(catalog, placed.id)),
         golden_tokens: arcade.golden_tokens,
         fever: FeverHud {
             charge: arcade.hype.charge.round().clamp(0.0, 100.0) as u32,
@@ -699,6 +590,8 @@ pub fn snapshot(
         combo_bonus: cheer.combo_bonus.clone(),
         combo_show: cheer.combo_shown(tick),
         combos_found: arcade.discovered_combos.len() as u32,
+        combos_bonus_pct: (arcade.discovered_combos.len() as f32 * PAY_PER_DISCOVERY * 100.0)
+            .round() as u32,
         combos_total: combos.combos.len() as u32,
         combos_active: arcade.combos.active.len() as u32,
         combos: combos

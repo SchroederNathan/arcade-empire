@@ -829,8 +829,8 @@ fn play(w: &mut World, input: &Input, gestures: &[Gesture], beat: &mut Beat) {
                 beat.cues.push("claim");
             }
             Feedback::Refused => beat.cues.push("error"),
-            Feedback::Collected { tile, .. } => effects.spawn_popup(tile, "fx/sparkle", tick),
-            Feedback::QuickFixed { tile, tip, .. } => {
+            Feedback::Collected { tile } => effects.spawn_popup(tile, "fx/sparkle", tick),
+            Feedback::QuickFixed { tile, tip } => {
                 effects.spawn_popup(tile, "fx/coin", tick);
                 beat.gain += tip;
             }
@@ -843,7 +843,7 @@ fn play(w: &mut World, input: &Input, gestures: &[Gesture], beat: &mut Beat) {
                 }
                 beat.cues.push("upgrade");
             }
-            Feedback::Boosted | Feedback::Franchised => beat.cues.push("claim"),
+            Feedback::Boosted => beat.cues.push("claim"),
             Feedback::Selected => beat.cues.push("tap"),
         }
     }

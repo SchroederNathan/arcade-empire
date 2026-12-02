@@ -17,14 +17,10 @@ pub enum Feedback {
     Sold,
     Claimed { cash: i64 },
     Refused,
-    /// The player collected a jackpot from the floor.
-    Collected { tile: Tile, amount: i64 },
-    /// The player repaired a failing machine with a tap.
-    QuickFixed { id: u32, tile: Tile, tip: i64 },
+    Collected { tile: Tile },
+    QuickFixed { tile: Tile, tip: i64 },
     Upgraded { id: u32, tile: Tile, level: u32 },
     Boosted,
-    Franchised,
-    /// A tap selected an item.
     Selected,
 }
 
@@ -155,7 +151,7 @@ impl Table<'_> {
     }
 
     pub fn message(&mut self, message: HudMessage) {
-        match message.clone() {
+        match message {
             HudMessage::Inspect => self.pick(Tool::Inspect),
             HudMessage::Place { item } => match self.catalog.item(&item) {
                 None => self.ui.say(Refusal::UnknownItem.message(), self.tick),
@@ -227,10 +223,13 @@ impl Table<'_> {
                     self.ui.say("Everything is repaired.", self.tick);
                 }
             }
-            HudMessage::PriceUp | HudMessage::PriceDown => {
+            HudMessage::PriceUp => {
                 let id = self.ui.selected;
-                let up = message == HudMessage::PriceUp;
-                self.manage(Order::StepPrice { id, up });
+                self.manage(Order::StepPrice { id, up: true });
+            }
+            HudMessage::PriceDown => {
+                let id = self.ui.selected;
+                self.manage(Order::StepPrice { id, up: false });
             }
             HudMessage::Hire { perk } => {
                 self.manage(Order::Hire { perk });
@@ -279,7 +278,6 @@ impl Table<'_> {
                         format!("A new location opens. You hold {stars} franchise stars."),
                         self.tick,
                     );
-                    self.feedback.push(Feedback::Franchised);
                 }
             }
             HudMessage::Grant { id } => {
@@ -294,8 +292,6 @@ impl Table<'_> {
         }
     }
 
-    /// Repairs a failing machine for free. The player gets a tip, and the machine stays
-    /// selected.
     fn quick_fix(&mut self, id: u32) -> bool {
         let cash = self.arcade.cash;
         if !self.manage(Order::QuickFix { id }) {
@@ -305,11 +301,10 @@ impl Table<'_> {
         let tile = self.arcade.objects.get(id).map_or(self.focus, |placed| placed.at);
         self.ui.selected = id;
         self.ui.say(format!("Quick fix! +${tip} tip."), self.tick);
-        self.feedback.push(Feedback::QuickFixed { id, tile, tip });
+        self.feedback.push(Feedback::QuickFixed { tile, tip });
         true
     }
 
-    /// Collects the jackpot that waits on a tile or at the machine that covers the tile.
     fn collect_pop_at(&mut self, tile: Tile, machine: Option<u32>) -> bool {
         let waiting = self
             .arcade
@@ -326,7 +321,7 @@ impl Table<'_> {
         }
         let amount = self.arcade.cash - cash;
         self.ui.say(format!("Jackpot! +${amount}."), self.tick);
-        self.feedback.push(Feedback::Collected { tile: at, amount });
+        self.feedback.push(Feedback::Collected { tile: at });
         true
     }
 
