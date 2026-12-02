@@ -2,7 +2,7 @@
 
 Arcade Empire is an isometric pixel-art tycoon game built on [Exact](https://github.com/expo/exact). You start with an empty 6 by 6 room, buy arcade machines, and guests arrive to play them. Their money pays for more machines, more land, staff, and upgrades.
 
-The world is Rust in `logic/`. The HUD is Contract in `app.contract`. The same source builds for the web, iOS, Android, and macOS. The HUD tests pass on those four hosts. Windows and Linux are not tested.
+The world is Rust in `logic/`. The HUD is Contract in `app.contract`. The same source builds for the web, iOS, Android, and macOS. Web HUD tests pass on the current branch; native iOS, Android, and macOS runs were verified before the idle tycoon overhaul and have not been re-run since. Windows and Linux are not tested.
 
 ## Run the game
 
