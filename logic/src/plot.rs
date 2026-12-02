@@ -11,15 +11,38 @@ pub enum Wall {
     Interior,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Data)]
+#[derive(Clone, Debug, Default, Data)]
 pub struct Plot {
     width: i32,
     height: i32,
     owned: Vec<bool>,
-    floor: Vec<String>,
+    /// The floor styles that `floor` names. A style stays in the list when its last tile goes.
+    floor_styles: Vec<String>,
+    /// One number for each tile: 0 for no floor, else the place of the style in `floor_styles`
+    /// counted from 1. A copy of the plot copies no text for the tiles.
+    floor: Vec<u8>,
     interior_walls: Vec<Edge>,
     doors: Vec<Edge>,
     pub wall_style: String,
+}
+
+/// Two plots are equal when they show the same land, floor, walls and doors. The order in which
+/// the styles were first laid does not count.
+impl PartialEq for Plot {
+    fn eq(&self, other: &Self) -> bool {
+        self.width == other.width
+            && self.height == other.height
+            && self.owned == other.owned
+            && self.interior_walls == other.interior_walls
+            && self.doors == other.doors
+            && self.wall_style == other.wall_style
+            && self.floor.len() == other.floor.len()
+            && self
+                .floor
+                .iter()
+                .zip(&other.floor)
+                .all(|(mine, theirs)| self.style(*mine) == other.style(*theirs))
+    }
 }
 
 impl Plot {
@@ -30,7 +53,8 @@ impl Plot {
             width,
             height,
             owned: vec![false; tiles],
-            floor: vec![String::new(); tiles],
+            floor_styles: Vec::new(),
+            floor: vec![0; tiles],
             interior_walls: Vec::new(),
             doors: Vec::new(),
             wall_style: wall_style.to_owned(),
@@ -73,27 +97,73 @@ impl Plot {
         self.owned.iter().filter(|owned| **owned).count()
     }
 
+    fn style(&self, number: u8) -> Option<&str> {
+        let at = usize::from(number).checked_sub(1)?;
+        self.floor_styles.get(at).map(String::as_str)
+    }
+
+    /// The number that `floor` holds for a style. A new style takes the next number, or the
+    /// number of a style that no tile uses when the numbers have run out.
+    fn style_number(&mut self, style: &str) -> u8 {
+        if let Some(at) = self.floor_styles.iter().position(|known| known == style) {
+            return at as u8 + 1;
+        }
+        if self.floor_styles.len() < usize::from(u8::MAX) {
+            self.floor_styles.push(style.to_owned());
+            return self.floor_styles.len() as u8;
+        }
+        let unused = (1..=u8::MAX).find(|number| !self.floor.contains(number));
+        if let Some(number) = unused {
+            self.floor_styles[usize::from(number) - 1] = style.to_owned();
+        }
+        unused.unwrap_or(0)
+    }
+
     /// The floor style of a tile, when the tile has floor.
     pub fn floor(&self, tile: Tile) -> Option<&str> {
-        self.index(tile)
-            .map(|i| self.floor[i].as_str())
-            .filter(|style| !style.is_empty())
+        self.index(tile).and_then(|i| self.style(self.floor[i]))
     }
 
     pub fn has_floor(&self, tile: Tile) -> bool {
-        self.floor(tile).is_some()
+        self.index(tile).is_some_and(|i| self.floor[i] != 0)
     }
 
     pub fn floor_count(&self) -> usize {
-        self.floor.iter().filter(|style| !style.is_empty()).count()
+        self.floor.iter().filter(|number| **number != 0).count()
+    }
+
+    /// How many tiles each floor style covers, from one pass over the tiles.
+    pub fn floor_census(&self) -> Vec<(&str, usize)> {
+        let mut counts = vec![0usize; self.floor_styles.len() + 1];
+        for number in &self.floor {
+            counts[usize::from(*number).min(self.floor_styles.len())] += usize::from(*number != 0);
+        }
+        self.floor_styles
+            .iter()
+            .zip(&counts[1..])
+            .filter(|(_, count)| **count > 0)
+            .map(|(style, count)| (style.as_str(), *count))
+            .collect()
+    }
+
+    /// The tiles that have floor, row by row.
+    pub fn floor_tiles(&self) -> impl Iterator<Item = Tile> + '_ {
+        self.tiles().zip(&self.floor).filter(|(_, number)| **number != 0).map(|(tile, _)| tile)
     }
 
     /// Builds or removes floor, then drops the walls and doors that the change left without
     /// a floor on the correct sides.
     pub fn set_floor(&mut self, tile: Tile, style: Option<&str>) {
         if let Some(i) = self.index(tile) {
-            self.floor[i] = style.unwrap_or_default().to_owned();
-            self.tidy();
+            let had = self.floor[i] != 0;
+            self.floor[i] = match style {
+                Some(style) if !style.is_empty() => self.style_number(style),
+                _ => 0,
+            };
+            // Only a tile that gains or loses floor can change a wall or a door.
+            if had != (self.floor[i] != 0) {
+                self.tidy();
+            }
         }
     }
 

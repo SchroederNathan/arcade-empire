@@ -129,25 +129,22 @@ impl Table<'_> {
         self.ui.ghost_dragging = false;
     }
 
+    /// The floor tile nearest to `near` where the item can stand, or `near` when no tile takes
+    /// it. The tiles are tried nearest first, so the search stops at the first that fits.
     fn open_tile(&self, item: &str, rotation: Rotation, near: Tile, moving: Option<u32>) -> Tile {
-        let mut best: Option<(i32, Tile)> = None;
-        for tile in self.arcade.plot.tiles() {
-            if !self.arcade.plot.has_floor(tile) {
-                continue;
-            }
-            if self
-                .arcade
-                .can_place(self.catalog, item, tile, rotation, moving)
-                .is_err()
-            {
-                continue;
-            }
+        let mut tiles: Vec<Tile> = self.arcade.plot.floor_tiles().collect();
+        tiles.sort_unstable_by_key(|tile| {
             let dist = (tile.x - near.x).abs() + (tile.y - near.y).abs();
-            if best.is_none_or(|(d, _)| dist < d) {
-                best = Some((dist, tile));
-            }
-        }
-        best.map_or(near, |(_, tile)| tile)
+            (dist, tile.y, tile.x)
+        });
+        tiles
+            .into_iter()
+            .find(|tile| {
+                self.arcade
+                    .can_place(self.catalog, item, *tile, rotation, moving)
+                    .is_ok()
+            })
+            .unwrap_or(near)
     }
 
     pub fn message(&mut self, message: HudMessage) {

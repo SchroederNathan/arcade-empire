@@ -245,18 +245,12 @@ impl Arcade {
             .filter_map(|placed| catalog.item(&placed.item))
             .map(|def| def.decoration)
             .sum();
-        let mut floors = 0;
-        for style in &catalog.floors {
-            if style.decoration == 0 {
-                continue;
-            }
-            let laid = self
-                .plot
-                .tiles()
-                .filter(|tile| self.plot.floor(*tile) == Some(style.id.as_str()))
-                .count();
-            floors += style.decoration * laid as u32;
-        }
+        let floors: u32 = self
+            .plot
+            .floor_census()
+            .into_iter()
+            .filter_map(|(style, laid)| Some(catalog.floor(style)?.decoration * laid as u32))
+            .sum();
         let wall = catalog
             .wall(&self.plot.wall_style)
             .map_or(0, |style| style.decoration);
@@ -837,20 +831,14 @@ impl Arcade {
                 dice,
             )
         };
-        let exit = self
-            .plot
-            .entrances()
-            .next()
-            .map(|door| street_for(self, door).0);
-        let from = self.crowd.customers[index].tile();
-        let way_out = exit.and_then(|street| self.route(ctx.covered, &[], from, street));
-        let customer = &mut self.crowd.customers[index];
         match choice {
             Choice::Use { object, slot, path } => {
+                let customer = &mut self.crowd.customers[index];
                 customer.path = path;
                 customer.activity = Activity::Walking { object, slot };
             }
             Choice::Wait { object, path } => {
+                let customer = &mut self.crowd.customers[index];
                 customer.path = path;
                 customer.activity = Activity::Waiting {
                     object,
@@ -858,6 +846,15 @@ impl Arcade {
                 };
             }
             Choice::Leave { emote, mood } => {
+                // Only a guest who goes home needs the way out. Most decisions are a next game.
+                let exit = self
+                    .plot
+                    .entrances()
+                    .next()
+                    .map(|door| street_for(self, door).0);
+                let from = self.crowd.customers[index].tile();
+                let way_out = exit.and_then(|street| self.route(ctx.covered, &[], from, street));
+                let customer = &mut self.crowd.customers[index];
                 customer.mood = (customer.mood - mood).max(0.0);
                 if customer.plays == 0 {
                     customer.mood = (customer.mood - 30.0).max(0.0);
