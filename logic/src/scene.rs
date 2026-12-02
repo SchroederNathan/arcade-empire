@@ -804,7 +804,7 @@ fn sync_machine_overlays(w: &mut World, stands: &[Stand]) {
         for stand in stands.iter().filter(|stand| stand.levels && stand.level >= 2) {
             let top = Vec3::new(
                 stand.centre.x,
-                stand.centre.y + stand.height + 2.0,
+                stand.centre.y + stand.height - 14.0,
                 stand.front + FX_BIAS,
             );
             if stand.level >= MAX_LEVEL {
@@ -1478,6 +1478,31 @@ fn back_wall_name(atlas: &Atlas, style: &str, part: &str, tile: Tile) -> String 
     variant_name(atlas, &format!("walls/{style}/{part}"), variant)
 }
 
+fn yard_prop(tile: Tile) -> Option<&'static str> {
+    match (tile.x, tile.y) {
+        (11, 17) | (13, 17) | (11, 21) | (13, 21) => Some("world/lamp"),
+        (6, 8) | (8, 6) | (14, 6) | (6, 14) => Some("world/planter"),
+        (17, 10) | (17, 14) | (9, 17) | (15, 17) => Some("world/hedge"),
+        (10, 19) | (14, 19) => Some("world/bench_out"),
+        (x, y) if (x <= 5 || y <= 5) && tile_hash(x, y, 17) % 9 == 0 => Some(
+            match tile_hash(x, y, 23) % 4 {
+                0 => "world/tree_a",
+                1 => "world/tree_b",
+                2 => "world/hedge",
+                _ => "world/planter",
+            },
+        ),
+        (x, y) if (x >= 18 || y >= 18) && x != 12 && tile_hash(x, y, 29) % 14 == 0 => Some(
+            match tile_hash(x, y, 31) % 3 {
+                0 => "world/hedge",
+                1 => "world/planter",
+                _ => "world/bench_out",
+            },
+        ),
+        _ => None,
+    }
+}
+
 fn layout_sprites(w: &World) -> Vec<(Transform, Sprite, Layout)> {
     let arcade = w.resource::<Arcade>();
     let plot = &arcade.plot;
@@ -1524,6 +1549,48 @@ fn layout_sprites(w: &World) -> Vec<(Transform, Sprite, Layout)> {
             _ => format!("walls/{style}/{part}"),
         };
         push(&name, tile, z, LayoutKind::Wall);
+    }
+    for tile in plot.tiles() {
+        if plot.is_owned(tile) || path.binary_search(&tile).is_ok() {
+            continue;
+        }
+        let Some(prop) = yard_prop(tile) else {
+            continue;
+        };
+        let Some((transform, sprite)) = prop_sprite(atlas, prop, tile, 1, 1) else {
+            continue;
+        };
+        if prop == "world/lamp" {
+            let foot = iso::to_world(tile.x as f32 + 0.5, tile.y as f32 + 0.5);
+            sprites.push((
+                Transform::at(foot.x, foot.y, GLOW_Z),
+                pool_sprite(Vec2::new(150.0, 75.0), LAMP_POOL),
+                Layout {
+                    kind: LayoutKind::Ground,
+                    tile,
+                    object: 0,
+                },
+            ));
+            let lantern = transform.position + Vec3::new(0.0, sprite.size.y - 22.0, 0.01);
+            sprites.push((
+                Transform::at(lantern.x, lantern.y, lantern.z),
+                pool_sprite(Vec2::splat(34.0), LAMP_HALO),
+                Layout {
+                    kind: LayoutKind::Ground,
+                    tile,
+                    object: 0,
+                },
+            ));
+        }
+        sprites.push((
+            transform,
+            sprite,
+            Layout {
+                kind: LayoutKind::Ground,
+                tile,
+                object: 0,
+            },
+        ));
     }
     sprites
 }
