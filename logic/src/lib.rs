@@ -23,6 +23,7 @@ pub mod perks;
 pub mod pick;
 pub mod play;
 pub mod plot;
+pub mod presets;
 pub mod save;
 pub mod scene;
 pub mod sim;
@@ -501,23 +502,7 @@ fn read_pointers(w: &mut World, input: &Input) -> Vec<Gesture> {
         .messages()
         .iter()
         .any(|text| matches!(HudMessage::parse(text), Some(HudMessage::Recenter)));
-    let room_centre = wants_recenter.then(|| {
-        let arcade = w.resource::<Arcade>();
-        let mut count = 0.0f32;
-        let mut sum = Vec2::ZERO;
-        for tile in arcade.plot.tiles() {
-            if arcade.plot.has_floor(tile) {
-                sum += iso::to_world(tile.x as f32 + 0.5, tile.y as f32 + 0.5);
-                count += 1.0;
-            }
-        }
-        if count > 0.0 {
-            sum / count
-        } else {
-            let (a, b) = Arcade::START_ROOM;
-            iso::to_world((a.x + b.x + 1) as f32 / 2.0, (a.y + b.y + 1) as f32 / 2.0)
-        }
-    });
+    let room_centre = wants_recenter.then(|| floor_centre(&w.resource::<Arcade>()));
     let dt = w.dt();
     let mut lens = w.resource_mut::<Lens>();
     let viewport = input.viewport();
@@ -653,101 +638,153 @@ fn read_pointers(w: &mut World, input: &Input) -> Vec<Gesture> {
     gestures
 }
 
+/// The world centre of an arcade's floor, or of the starter room when no floor exists.
+fn floor_centre(arcade: &Arcade) -> Vec2 {
+    let mut count = 0.0f32;
+    let mut sum = Vec2::ZERO;
+    for tile in arcade.plot.tiles() {
+        if arcade.plot.has_floor(tile) {
+            sum += iso::to_world(tile.x as f32 + 0.5, tile.y as f32 + 0.5);
+            count += 1.0;
+        }
+    }
+    if count > 0.0 {
+        sum / count
+    } else {
+        let (a, b) = Arcade::START_ROOM;
+        iso::to_world((a.x + b.x + 1) as f32 / 2.0, (a.y + b.y + 1) as f32 / 2.0)
+    }
+}
+
 /// Asks the host for its save and clock, loads the save it sends, and sends saves back.
 fn keep(w: &mut World, input: &Input) {
-    let (Ok(catalog), Ok(tuning), Ok(perks)) = (
+    let (Ok(catalog), Ok(tuning), Ok(perks), Ok(combos)) = (
         w.table::<Catalog>(catalog::TABLE),
         w.table::<Tuning>(tuning::TABLE),
         w.table::<Perks>(perks::TABLE),
+        w.table::<Combos>(combos::TABLE),
     ) else {
         return;
     };
     let hz = u64::from(ArcadeEmpire::HZ);
     let tick = w.tick();
     let world_ms = tick as f64 * 1000.0 / hz as f64;
-    let mut session = w.resource_mut::<Session>();
-    let mut arcade = w.resource_mut::<Arcade>();
-    let mut player = w.resource_mut::<Player>();
-    for text in input.messages() {
-        let (now_ms, loaded) = match HudMessage::parse(text) {
-            Some(HudMessage::Start { now_ms }) => (now_ms, None),
-            Some(HudMessage::Load { now_ms, text }) => (now_ms, Some(text)),
-            _ => continue,
-        };
-        session.known = true;
-        session.clock_offset_ms = now_ms - world_ms;
-        session.saved_tick = tick;
-        session.saved_cash = arcade.cash;
-        session.saved_revision = arcade.revision;
-        session.saved_goal = arcade.board.claimed();
-        session.saved_dirty = arcade.dirty;
-        let Some(text) = loaded else {
-            continue;
-        };
-        let restored = save::decode(&text).and_then(|saved| {
-            let mut back = save::restore(&saved, catalog, perks)?;
-            let away = save::welcome_back(&mut back, &saved, now_ms, tuning, perks);
-            Ok((back, away))
-        });
-        match restored {
-            Ok((mut back, away)) => {
+    let mut framed_preset: Option<(presets::Preset, Vec2)> = None;
+    {
+        let mut session = w.resource_mut::<Session>();
+        let mut arcade = w.resource_mut::<Arcade>();
+        let mut player = w.resource_mut::<Player>();
+        for text in input.messages() {
+            if let Some(HudMessage::Preset { name }) = HudMessage::parse(text) {
+                let Some(preset) = presets::Preset::parse(&name) else {
+                    continue;
+                };
+                let mut back = presets::build(preset, catalog, tuning, perks, combos);
                 back.revision = arcade.revision + 1;
                 back.paths_revision = back.revision;
+                let centre = floor_centre(&back);
                 *arcade = back;
                 player.ui = Ui {
                     cheer: player.ui.cheer.counts_only(),
                     ..Ui::default()
                 };
-                if away.earned > 0 {
-                    let welcome = format!(
-                        "Welcome back! You earned ${} while you were away.",
-                        away.earned
-                    );
-                    player.ui.say(welcome, tick);
-                }
-                if away.earned > 0 && away.seconds >= 60.0 {
-                    let minutes = (away.seconds / 60.0).floor().min(f64::from(u32::MAX));
-                    player.ui.cheer.welcome = Welcome {
-                        show: true,
-                        away_minutes: minutes as u32,
-                        earned: away.earned,
-                        tip: hud::welcome_tip(&arcade, catalog, perks),
+                player.ui.say(preset.toast(), tick);
+                framed_preset = Some((preset, centre));
+                continue;
+            }
+            let (now_ms, loaded) = match HudMessage::parse(text) {
+                Some(HudMessage::Start { now_ms }) => (now_ms, None),
+                Some(HudMessage::Load { now_ms, text }) => (now_ms, Some(text)),
+                _ => continue,
+            };
+            session.known = true;
+            session.clock_offset_ms = now_ms - world_ms;
+            session.saved_tick = tick;
+            session.saved_cash = arcade.cash;
+            session.saved_revision = arcade.revision;
+            session.saved_goal = arcade.board.claimed();
+            session.saved_dirty = arcade.dirty;
+            let Some(text) = loaded else {
+                continue;
+            };
+            let restored = save::decode(&text).and_then(|saved| {
+                let mut back = save::restore(&saved, catalog, perks)?;
+                let away = save::welcome_back(&mut back, &saved, now_ms, tuning, perks);
+                Ok((back, away))
+            });
+            match restored {
+                Ok((mut back, away)) => {
+                    back.revision = arcade.revision + 1;
+                    back.paths_revision = back.revision;
+                    *arcade = back;
+                    player.ui = Ui {
+                        cheer: player.ui.cheer.counts_only(),
+                        ..Ui::default()
                     };
+                    if away.earned > 0 {
+                        let welcome = format!(
+                            "Welcome back! You earned ${} while you were away.",
+                            away.earned
+                        );
+                        player.ui.say(welcome, tick);
+                    }
+                    if away.earned > 0 && away.seconds >= 60.0 {
+                        let minutes = (away.seconds / 60.0).floor().min(f64::from(u32::MAX));
+                        player.ui.cheer.welcome = Welcome {
+                            show: true,
+                            away_minutes: minutes as u32,
+                            earned: away.earned,
+                            tip: hud::welcome_tip(&arcade, catalog, perks),
+                        };
+                    }
+                    session.saved_tick = tick;
+                    session.saved_cash = arcade.cash - away.earned;
+                    session.saved_revision = arcade.revision;
+                    session.saved_goal = arcade.board.claimed();
+                    session.saved_dirty = arcade.dirty;
                 }
+                Err(_) => {
+                    w.emit("loadfailed");
+                    player.ui.say("The saved arcade could not be read.", tick);
+                }
+            }
+        }
+        if !session.known {
+            if tick % hz == 1 {
+                w.emit("hello");
+            }
+        } else {
+            let rebuilt = arcade.revision != session.saved_revision
+                || arcade.board.claimed() != session.saved_goal;
+            let changed =
+                rebuilt || arcade.cash != session.saved_cash || arcade.dirty != session.saved_dirty;
+            let wait = if rebuilt {
+                hz
+            } else {
+                u64::from(tuning.autosave_seconds) * hz
+            };
+            if changed && tick >= session.saved_tick + wait {
+                let text = save::encode(&arcade, session.clock_offset_ms + world_ms);
+                w.emit(format!("save {text}"));
                 session.saved_tick = tick;
-                session.saved_cash = arcade.cash - away.earned;
+                session.saved_cash = arcade.cash;
                 session.saved_revision = arcade.revision;
                 session.saved_goal = arcade.board.claimed();
                 session.saved_dirty = arcade.dirty;
             }
-            Err(_) => {
-                w.emit("loadfailed");
-                player.ui.say("The saved arcade could not be read.", tick);
-            }
         }
     }
-    if !session.known {
-        if tick % hz == 1 {
-            w.emit("hello");
-        }
-        return;
-    }
-    let rebuilt = arcade.revision != session.saved_revision || arcade.board.claimed() != session.saved_goal;
-    let changed =
-        rebuilt || arcade.cash != session.saved_cash || arcade.dirty != session.saved_dirty;
-    let wait = if rebuilt {
-        hz
-    } else {
-        u64::from(tuning.autosave_seconds) * hz
-    };
-    if changed && tick >= session.saved_tick + wait {
-        let text = save::encode(&arcade, session.clock_offset_ms + world_ms);
-        w.emit(format!("save {text}"));
-        session.saved_tick = tick;
-        session.saved_cash = arcade.cash;
-        session.saved_revision = arcade.revision;
-        session.saved_goal = arcade.board.claimed();
-        session.saved_dirty = arcade.dirty;
+    if let Some((preset, centre)) = framed_preset {
+        let mut lens = w.resource_mut::<Lens>();
+        let viewport = lens.viewport;
+        let zoom = if viewport.min_element() > 0.0 {
+            preset.framing_zoom(viewport.x, viewport.y)
+        } else {
+            preset.framing_zoom(1280.0, 800.0)
+        };
+        lens.motion.stop();
+        lens.view.centre = centre;
+        lens.view.zoom = zoom;
     }
 }
 

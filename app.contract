@@ -385,6 +385,12 @@ component ArcadeEmpire
     haptic("success")
     started = true
 
+  action loadPreset(name: string)
+    haptic("impact-medium")
+    started = true
+    panel = ""
+    postMessage(`preset ${name}`, "world")
+
   action run(c: string)
     postMessage(c, "world")
 
@@ -771,6 +777,19 @@ component ArcadeEmpire
                       row gap=6 align-items="center" justify-content="center"
                         image "assets/ui/act_undo.png" alt="" width=18 height=18 image-rendering="pixelated"
                         text "Undo last build" font-size=13 font-weight=700 color=(hud.can_undo ? "#f8f5ff" : "#a89bc9")
+                  column testId="test-worlds" padding=10 gap=6 border-radius=4 background-color="#0e081a" border="1px solid #4d3d7a"
+                    row justify-content="space-between" align-items="center"
+                      text "TEST WORLDS" font-size=12 font-weight=800 color="#52e5ff" letter-spacing=0.6
+                      text "Full decorated arcades" font-size=11 color="#cfc4ea"
+                    row gap=6 flex-wrap="wrap"
+                      button press=loadPreset("starter") testId="preset-starter" aria-label="Load fresh starter arcade" class=PixelBtn flex=1 min-height=44 padding=8 border="2px solid #7c65b8" background-color="#23183d"
+                        text "Fresh" font-size=12 font-weight=800 color="#cfc4ea"
+                      button press=loadPreset("small") testId="preset-small" aria-label="Load Small decorated test arcade" class=PixelBtn flex=1 min-height=44 padding=8 border="2px solid #52e5ff" background-color="#1d2b4f"
+                        text "Small" font-size=12 font-weight=800 color="#52e5ff"
+                      button press=loadPreset("medium") testId="preset-medium" aria-label="Load Medium decorated test arcade" class=PixelBtn flex=1 min-height=44 padding=8 border="2px solid #ffd23f" background-color="#3a2914"
+                        text "Medium" font-size=12 font-weight=800 color="#ffd23f"
+                      button press=loadPreset("large") testId="preset-large" aria-label="Load Large decorated test arcade" class=PixelBtn flex=1 min-height=44 padding=8 border="2px solid #ff4fd8" background-color="#40174a"
+                        text "Large" font-size=12 font-weight=800 color="#ff4fd8"
 
                 if manageTab == "combos"
                   column testId="combo-codex" gap=6
@@ -849,6 +868,15 @@ component ArcadeEmpire
                 row gap=7 align-items="center" justify-content="center"
                   image (muted ? "assets/ui/act_sound_off.png" : "assets/ui/act_sound_on.png") alt="" width=18 height=18 image-rendering="pixelated"
                   text (muted ? "Sound Off" : "Sound On") font-size=13 font-weight=700 color="#cfc4ea"
+              column testId="start-presets" width="min(100%, 312px)" gap=5 align-items="center"
+                text "JUMP INTO A TEST WORLD" font-size=10 font-weight=800 color="#cfc4ea" letter-spacing=0.9
+                row gap=6 width="100%"
+                  button press=loadPreset("small") testId="start-preset-small" aria-label="Open Small test arcade" class=PixelBtn flex=1 min-height=44 padding-top=6 padding-bottom=6 padding-left=8 padding-right=8 border="2px solid #52e5ff" background-color="#1a2444e6" -exact-press-scale=0.96 -exact-press-haptic="impact-medium"
+                    text "Small" font-size=12 font-weight=800 color="#52e5ff"
+                  button press=loadPreset("medium") testId="start-preset-medium" aria-label="Open Medium test arcade" class=PixelBtn flex=1 min-height=44 padding-top=6 padding-bottom=6 padding-left=8 padding-right=8 border="2px solid #ffd23f" background-color="#352512e6" -exact-press-scale=0.96 -exact-press-haptic="impact-medium"
+                    text "Medium" font-size=12 font-weight=800 color="#ffd23f"
+                  button press=loadPreset("large") testId="start-preset-large" aria-label="Open Large test arcade" class=PixelBtn flex=1 min-height=44 padding-top=6 padding-bottom=6 padding-left=8 padding-right=8 border="2px solid #ff4fd8" background-color="#3c1545e6" -exact-press-scale=0.96 -exact-press-haptic="impact-medium"
+                    text "Large" font-size=12 font-weight=800 color="#ff4fd8"
 
         if not hud.presented
           column testId="loading" position="absolute" top=0 right=0 bottom=0 left=0 align-items="center" justify-content="center" background-color="#141026" overflow="hidden" -exact-exit-animation="fadeOut 220ms ease-out both"

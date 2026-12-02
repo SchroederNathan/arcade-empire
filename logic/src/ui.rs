@@ -102,6 +102,10 @@ pub enum HudMessage {
     ZoomIn,
     ZoomOut,
     Recenter,
+    /// Loads a built-in decorated test world (`starter`, `small`, `medium`, `large`).
+    Preset {
+        name: String,
+    },
     /// The host has no save. `now_ms` is its clock in milliseconds since 1970.
     Start {
         now_ms: f64,
@@ -172,6 +176,9 @@ impl HudMessage {
             ["zoom", "in"] => Self::ZoomIn,
             ["zoom", "out"] => Self::ZoomOut,
             ["recenter"] => Self::Recenter,
+            ["preset", name] => Self::Preset {
+                name: (*name).to_owned(),
+            },
             ["start", now] => Self::Start {
                 now_ms: now.parse().ok()?,
             },

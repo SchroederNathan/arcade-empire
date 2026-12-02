@@ -373,7 +373,8 @@ impl Table<'_> {
                 self.manage(Order::Grant { id });
             }
             HudMessage::DismissWelcome => self.ui.cheer.welcome.show = false,
-            HudMessage::Start { .. }
+            HudMessage::Preset { .. }
+            | HudMessage::Start { .. }
             | HudMessage::Load { .. }
             | HudMessage::ZoomIn
             | HudMessage::ZoomOut
