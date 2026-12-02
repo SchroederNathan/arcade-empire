@@ -225,6 +225,14 @@ impl Plot {
         Edge::between(from, to).is_some_and(|edge| self.wall(edge).is_none() || self.has_door(edge))
     }
 
+    /// Whether a walker standing on `spot` faces a tile of `footprint` with no wall between them.
+    pub fn open_to(&self, footprint: &[Tile], spot: Tile) -> bool {
+        self.has_floor(spot)
+            && footprint.iter().any(|tile| {
+                Edge::between(*tile, spot).is_some_and(|edge| self.wall(edge).is_none())
+            })
+    }
+
     /// Every wall of the plot with its kind and whether it has a door, in edge order.
     pub fn walls(&self) -> Vec<(Edge, Wall, bool)> {
         let mut walls = Vec::new();

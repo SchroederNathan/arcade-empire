@@ -910,9 +910,12 @@ impl Arcade {
     fn slot_tile(&self, catalog: &Catalog, object: u32, slot: u32) -> Option<Tile> {
         let placed = self.objects.get(object)?;
         let def = catalog.item(&placed.item)?;
-        def.interaction_tiles(placed.at, placed.rotation)
+        let spot = def
+            .interaction_tiles(placed.at, placed.rotation)
             .get(slot as usize)
-            .copied()
+            .copied()?;
+        let body: Vec<Tile> = def.tiles(placed.at, placed.rotation).collect();
+        self.plot.open_to(&body, spot).then_some(spot)
     }
 
     fn advance(
@@ -1067,9 +1070,11 @@ impl Arcade {
         standing: &[Tile],
     ) -> Option<Choice> {
         let from = customer.tile();
+        let body: Vec<Tile> = def.tiles(placed.at, placed.rotation).collect();
         let spots = def.interaction_tiles(placed.at, placed.rotation);
-        let usable =
+        let free_floor =
             |tile: &Tile| self.plot.has_floor(*tile) && covered.binary_search(tile).is_err();
+        let usable = |tile: &Tile| self.plot.open_to(&body, *tile) && covered.binary_search(tile).is_err();
         let free = (0..def.capacity).find(|slot| {
             !self.crowd.slot_taken(placed.id, *slot) && usable(&spots[*slot as usize])
         });
@@ -1087,8 +1092,13 @@ impl Arcade {
         }
         let path = spots
             .iter()
-            .flat_map(|spot| spot.neighbours())
-            .filter(|tile| usable(tile) && !spots.contains(tile))
+            .filter(|spot| self.plot.open_to(&body, **spot))
+            .flat_map(|spot| {
+                spot.neighbours()
+                    .into_iter()
+                    .filter(|tile| self.plot.passable(*spot, *tile))
+            })
+            .filter(|tile| free_floor(tile) && !spots.contains(tile))
             .find_map(|tile| self.route(covered, standing, from, tile))?;
         Some(Choice::Wait {
             object: placed.id,

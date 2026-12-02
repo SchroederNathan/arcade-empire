@@ -70,7 +70,7 @@ const JACKPOT_GOLD: [f32; 4] = [1.45, 1.2, 0.4, 1.0];
 const LAMP_POOL: [f32; 4] = [1.0, 0.74, 0.32, 0.3];
 const LAMP_HALO: [f32; 4] = [1.5, 1.1, 0.45, 0.7];
 /// An interior wall with an item behind it lets the item show through.
-const WALL_CUTAWAY: [f32; 4] = [1.0, 1.0, 1.0, 0.78];
+const WALL_CUTAWAY: [f32; 4] = [1.0, 1.0, 1.0, 0.45];
 /// The item that the pointer carries stays this visible where it stood.
 const CARRIED_ALPHA: f32 = 0.32;
 /// A carried preview floats this many art pixels above the floor.
@@ -2051,12 +2051,15 @@ fn cursor_sprites(w: &World) -> (String, Vec<(Transform, Sprite, Cursor)>) {
         Tool::Inspect => {
             let selected = arcade.objects.get(ui.selected);
             if let Some((placed, def)) = selected.and_then(|p| Some((p, catalog.item(&p.item)?))) {
-                marks.extend(
-                    def.tiles(placed.at, placed.rotation)
-                        .map(|tile| ("ui/tile_select", tile)),
-                );
+                let body: Vec<Tile> = def.tiles(placed.at, placed.rotation).collect();
+                marks.extend(body.iter().map(|tile| ("ui/tile_select", *tile)));
                 let spots = def.interaction_tiles(placed.at, placed.rotation);
-                marks.extend(spots.into_iter().map(|tile| ("ui/tile_use", tile)));
+                marks.extend(
+                    spots
+                        .into_iter()
+                        .filter(|tile| arcade.plot.open_to(&body, *tile))
+                        .map(|tile| ("ui/tile_use", tile)),
+                );
             }
         }
         Tool::Floor { style } if ui.dragging => {

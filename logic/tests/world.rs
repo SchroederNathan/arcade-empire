@@ -1,10 +1,9 @@
 mod common;
 
-use arcade_empire_logic::crowd::Pop;
-use arcade_empire_logic::grid::Tile;
-use arcade_empire_logic::iso;
 use arcade_empire_logic::build::Command;
-use arcade_empire_logic::grid::{Edge, Side};
+use arcade_empire_logic::crowd::Pop;
+use arcade_empire_logic::grid::{Edge, Rotation, Side, Tile};
+use arcade_empire_logic::iso;
 use arcade_empire_logic::scene::{
     self, AlertBadge, ComboMark, ContactShadow, Effects, EmoteBadge, Exterior, GlowPool,
     JackpotSprite, LayoutTile, LevelPip, LitterSprite, ObjectSprite, Sparkler, StaffWalker,
@@ -1077,7 +1076,14 @@ fn a_doorway_in_an_interior_wall_is_an_archway_and_the_entrance_keeps_its_door()
 #[test]
 fn an_interior_wall_with_an_item_behind_it_lets_the_item_show_through() {
     let mut game = start();
-    place(&mut game, "cabinet_retro", &[(22, 34)]);
+    apply(
+        &mut game,
+        Command::Place {
+            item: "cabinet_retro".into(),
+            at: Tile::new(22, 34),
+            rotation: Rotation::new(2),
+        },
+    );
     let run = Command::SetInteriorWalls {
         edges: row(35, 21, 24),
         present: true,
@@ -1107,13 +1113,13 @@ fn an_interior_wall_with_an_item_behind_it_lets_the_item_show_through() {
         all.map(|(at, alpha)| (iso::to_floor(at).0.round() as i32 - 1, alpha)).collect()
     };
     // The wall on the tile (22, 35) stands in front of the cabinet on (22, 34).
-    assert_eq!(alphas(&game), [(21, 1.0), (22, 0.78), (23, 1.0), (24, 1.0)]);
+    assert_eq!(alphas(&game), [(21, 1.0), (22, 0.45), (23, 1.0), (24, 1.0)]);
     // The cabinet moves one tile, and the cutaway moves with it.
     post(&mut game, "tool inspect");
     tap_tile(&mut game, 22, 34);
     post(&mut game, "move");
     tap_tile(&mut game, 24, 34);
-    assert_eq!(alphas(&game), [(21, 1.0), (22, 1.0), (23, 1.0), (24, 0.78)]);
+    assert_eq!(alphas(&game), [(21, 1.0), (22, 1.0), (23, 1.0), (24, 0.45)]);
 }
 
 fn cars(game: &Sim<ArcadeEmpire>) -> Vec<(Entity, TrafficCar)> {

@@ -303,7 +303,9 @@ impl Arcade {
     ) -> Option<Vec<Tile>> {
         let placed = self.objects.get(object)?;
         let def = catalog.item(&placed.item)?;
-        let free = |tile: &Tile| self.plot.has_floor(*tile) && covered.binary_search(tile).is_err();
+        let body: Vec<Tile> = def.tiles(placed.at, placed.rotation).collect();
+        let free =
+            |tile: &Tile| self.plot.open_to(&body, *tile) && covered.binary_search(tile).is_err();
         let spots = def.interaction_tiles(placed.at, placed.rotation);
         let mut places: Vec<Tile> = Vec::new();
         if behind {

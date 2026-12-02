@@ -473,6 +473,17 @@ impl Arcade {
                 return Err(Refusal::Occupied);
             }
         }
+        if footprint.len() > 1 {
+            for a in &footprint {
+                for b in &footprint {
+                    if let Some(edge) = Edge::between(*a, *b) {
+                        if self.plot.wall(edge).is_some() {
+                            return Err(Refusal::Occupied);
+                        }
+                    }
+                }
+            }
+        }
         let inside_doors: Vec<Tile> = self
             .plot
             .entrances()
@@ -486,15 +497,16 @@ impl Arcade {
         after.sort_unstable();
         let before = self.reach(&covered);
         let reach = self.reach(&after);
-        let usable = |reach: &crate::path::Reach, blocked: &[Tile], tiles: &[Tile]| {
-            tiles.iter().any(|tile| {
-                self.plot.has_floor(*tile)
-                    && blocked.binary_search(tile).is_err()
-                    && reach.contains(*tile)
-            })
-        };
+        let usable =
+            |reach: &crate::path::Reach, blocked: &[Tile], body: &[Tile], tiles: &[Tile]| {
+                tiles.iter().any(|tile| {
+                    self.plot.open_to(body, *tile)
+                        && blocked.binary_search(tile).is_err()
+                        && reach.contains(*tile)
+                })
+            };
         if def.behavior() != Some(Behavior::Decoration)
-            && !usable(&reach, &after, &def.interaction_tiles(at, rotation))
+            && !usable(&reach, &after, &footprint, &def.interaction_tiles(at, rotation))
         {
             return Err(Refusal::Unreachable {
                 item: def.name.clone(),
@@ -507,8 +519,11 @@ impl Arcade {
             if other_def.behavior() == Some(Behavior::Decoration) {
                 continue;
             }
+            let other_body: Vec<Tile> = other_def.tiles(other.at, other.rotation).collect();
             let spots = other_def.interaction_tiles(other.at, other.rotation);
-            if usable(&before, &covered, &spots) && !usable(&reach, &after, &spots) {
+            if usable(&before, &covered, &other_body, &spots)
+                && !usable(&reach, &after, &other_body, &spots)
+            {
                 return Err(Refusal::Unreachable {
                     item: other_def.name.clone(),
                 });
@@ -762,14 +777,15 @@ impl Arcade {
             if def.behavior() == Some(Behavior::Decoration) {
                 continue;
             }
+            let body: Vec<Tile> = def.tiles(placed.at, placed.rotation).collect();
             let spots = def.interaction_tiles(placed.at, placed.rotation);
             let free = |tile: &Tile| covered.binary_search(tile).is_err();
             let could = spots
                 .iter()
-                .any(|t| before.has_floor(*t) && free(t) && was.contains(*t));
+                .any(|t| before.open_to(&body, *t) && free(t) && was.contains(*t));
             let can = spots
                 .iter()
-                .any(|t| after.has_floor(*t) && free(t) && now.contains(*t));
+                .any(|t| after.open_to(&body, *t) && free(t) && now.contains(*t));
             if could && !can {
                 return Err(Refusal::Unreachable {
                     item: def.name.clone(),

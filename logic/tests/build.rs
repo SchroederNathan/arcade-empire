@@ -791,3 +791,63 @@ fn removing_a_run_of_walls_takes_their_doorways_with_them() {
     assert!(!game.arcade.plot.has_door(middle));
     assert!(game.arcade.plot.passable(Tile::new(23, 35), Tile::new(23, 34)));
 }
+
+#[test]
+fn placing_a_machine_facing_through_an_interior_wall_is_refused() {
+    let mut game = Game::new();
+    // A wall on the south side of (22, 34) separates it from its south play tile (22, 35).
+    let wall = Edge::new(22, 35, Side::North);
+    game.apply(walls(vec![wall], true, true)).unwrap();
+    assert_eq!(
+        game.place("cabinet_retro", 22, 34, 0),
+        Err(Refusal::Unreachable {
+            item: "Retro Cabinet".into()
+        })
+    );
+    // Turning the cabinet away from the wall makes its play tile open.
+    game.place("cabinet_retro", 22, 34, 2).unwrap();
+}
+
+#[test]
+fn building_an_interior_wall_across_a_machines_play_side_is_refused() {
+    let mut game = Game::new();
+    game.place("cabinet_retro", 22, 34, 0).unwrap();
+    let wall = Edge::new(22, 35, Side::North);
+    assert_eq!(
+        game.apply(walls(vec![wall], true, true)),
+        Err(Refusal::Unreachable {
+            item: "Retro Cabinet".into()
+        })
+    );
+}
+
+#[test]
+fn placing_a_multi_tile_item_across_an_interior_wall_is_refused() {
+    let mut game = Game::new();
+    game.arcade.level = 10;
+    game.arcade.cash = 100_000;
+    let wall = Edge::new(23, 35, Side::North);
+    game.apply(walls(vec![wall], true, true)).unwrap();
+    // Skee-Ball is 1x2 at rotation 0: it covers (23, 34) and (23, 35), straddling the wall.
+    assert_eq!(game.place("skee_ball", 23, 34, 0), Err(Refusal::Occupied));
+}
+
+#[test]
+fn a_two_sided_machine_with_one_walled_side_only_uses_the_open_side() {
+    let mut game = Game::new();
+    game.arcade.level = 10;
+    game.arcade.cash = 100_000;
+    // Air Hockey is 2x1 at rotation 0 at (22, 35), with play tiles at (21, 35) and (24, 35).
+    game.place("air_hockey", 22, 35, 0).unwrap();
+    // Walled off on the west side (22, 35, West separates (21, 35) from (22, 35)): still open on the east.
+    let west_wall = Edge::new(22, 35, Side::West);
+    game.apply(walls(vec![west_wall], true, true)).unwrap();
+    let east_wall = Edge::new(24, 35, Side::West);
+    // Walled off on both sides leaves no open play tile.
+    assert_eq!(
+        game.apply(walls(vec![east_wall], true, true)),
+        Err(Refusal::Unreachable {
+            item: "Air Hockey Table".into()
+        })
+    );
+}

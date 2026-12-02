@@ -2,9 +2,9 @@
 
 ![Arcade Empire](docs/hero.png)
 
-Arcade Empire is an isometric pixel-art tycoon game built on [Exact](https://github.com/expo/exact). You start with an empty 6 by 6 room, buy arcade machines, and guests arrive to play them. Their money pays for more machines, more land, staff, and upgrades.
+Arcade Empire is an isometric pixel-art tycoon game built on [Exact](https://github.com/expo/exact). You start with an empty 6 by 6 room on a 48 by 48 expandable plot, buy arcade machines, divide rooms with rotatable interior walls, and guests walk in from the street to play them. Their money pays for more machines, more land, staff, and upgrades.
 
-The world is Rust in `logic/`. The HUD is Contract in `app.contract`. The same source builds for the web, iOS, Android, and macOS. Web HUD tests pass on the current branch; native iOS, Android, and macOS runs were verified before the idle tycoon overhaul and have not been re-run since. Windows and Linux are not tested.
+The world is Rust in `logic/`. The HUD and animated confetti start menu are Contract in `app.contract`. The same source builds for the web, iOS, Android, and macOS. Web HUD tests pass on the current branch; native iOS, Android, and macOS runs were verified before the Wave 1 and Wave 2 overhauls and have not been re-run since. Windows and Linux are not tested.
 
 ## Run the game
 
@@ -120,7 +120,7 @@ The shop, placement, the customers, the economy, and the renderer all read the s
 | Light | From the top left |
 | Filtering | Nearest neighbour |
 
-`bun run sprites` regenerates all 886 pixel sprites, the radial glow texture, both 2048 by 2048 atlas pages, and the UI icons and thumbnails. Custom hand-drawn art replaces files in `art-src/` one for one.
+`bun run sprites` regenerates all 909 pixel sprites, the radial glow texture, both 2048 by 2048 atlas pages with per-row silhouette hit spans, and the UI icons and thumbnails. Custom hand-drawn art replaces files in `art-src/` one for one.
 
 ## Change the balance
 
@@ -130,7 +130,7 @@ The shop, placement, the customers, the economy, and the renderer all read the s
 | `perks.json` | Staff and upgrades |
 | `combos.json` | Adjacency combo recipes and codex bonuses |
 | `tuning.json` | Cash, land prices, machine upgrades, hype and Fever, customers, experience, goals, franchise prestige, offline earnings |
-| `atlas.json` | Two-page sprite rectangles. `pack.mjs` writes this file. |
+| `atlas.json` | Two-page sprite rectangles and per-row silhouette hit spans. `pack.mjs` writes this file. |
 
 The web dev loop applies a table edit to the running game without a rebuild.
 
@@ -151,26 +151,26 @@ bun run exact:pin
 | `logic/src/grid.rs`, `plot.rs`, `objects.rs` | Tiles, rotations, floor, walls, doors, placed items |
 | `logic/src/build.rs`, `manage.rs` | Construction commands with undo, and management orders |
 | `logic/src/ledger.rs`, `hype.rs`, `combos.rs`, `franchise.rs` | Cash and Golden Token ledger, Hype and Fever Rush, adjacency combos, Franchise prestige |
-| `logic/src/crowd.rs`, `staff.rs`, `sim.rs`, `path.rs`, `goals.rs` | Customers, visible walking staff, simulation tick, A* paths, chapter goals |
-| `logic/src/save.rs` | Versioned saves (v1 through v4) and offline earnings |
-| `logic/src/iso.rs`, `view.rs`, `gesture.rs` | Projection, camera, taps, drags, and pinches |
-| `logic/src/scene.rs`, `hud.rs`, `lib.rs` | Sprites, bloom light pools, particles, chiptune audio, the HUD record, and the game tick |
-| `logic/tests/` | Hostless tests for each module, 30-minute bot economy pacing, and the whole world |
-| `app.contract`, `app.test.contract` | The 8-bit HUD, animations, and its tests |
-| `tools/sprites/` | Procedural pixel-art generators, two-page atlas packer, icon generator, and tests |
+| `logic/src/crowd.rs`, `staff.rs`, `sim.rs`, `path.rs`, `goals.rs` | Customers, visible walking staff, street walks, simulation tick, A* paths, 3-lane Contract Board |
+| `logic/src/save.rs` | Compact versioned saves (v1 through v5) and offline earnings |
+| `logic/src/iso.rs`, `pick.rs`, `view.rs`, `gesture.rs` | Projection, sprite-silhouette picking, camera, taps, long-press carries, drags, and pinches |
+| `logic/src/scene.rs`, `hud.rs`, `lib.rs` | Diffed sprites, interior wall cutaways, moving street traffic, bloom light pools, particles, chiptune audio, the HUD record, and the game tick |
+| `logic/tests/` | Hostless tests for each module, 60-minute bot economy pacing, and the whole world |
+| `app.contract`, `app.test.contract` | The animated confetti start menu, 8-bit HUD, 3-lane Contracts Board, and its tests |
+| `tools/sprites/` | Procedural pixel-art generators, two-page atlas packer with hit spans, icon generator, and tests |
 | `decisions.tsv` | The decisions made while the game was built, with evidence |
 
 The rules modules do not use the engine's world. `lib.rs` and `scene.rs` connect them to it, so most tests run without a host.
 
 ## Saves
 
-The world sends a save to the HUD after each construction change and every 10 seconds while money changes. The HUD keeps the save text in one persisted string. A save holds the layout, the items (including per-machine levels), the money, Golden Tokens, progress, combos, franchise stars, staff, upgrades, and entitlements. It does not hold the customers, active staff walkers, or undo history.
+The world sends a save to the HUD after each construction change and every 10 seconds while money changes. The HUD keeps the save text in one persisted string. A save holds the layout, the items (including per-machine levels), the money, Golden Tokens, 3-lane Contract Board progress and baselines, combos, franchise stars, staff, upgrades, and entitlements. It does not hold the customers, active staff walkers, or undo history.
 
-The save format has a version number. `logic/src/save.rs` reads versions 1 through 4 and upgrades older saves forward on load. To change the format, add a new record type and a conversion from the previous one.
+The save format has a version number. `logic/src/save.rs` reads versions 1 through 5 and upgrades older saves forward on load, shifting legacy 24 by 24 plots onto the 48 by 48 street-front plot. To change the format, add a new record type and a conversion from the previous one.
 
 ## Known limits
 
-- The plot is 24 by 24 tiles. A larger plot needs file storage for the save, because a persisted string holds 16 KB (a densest 24 by 24 save is currently 12,026 bytes).
+- The plot is 48 by 48 tiles with up to 400 placed items. Compact SaveV5 (run-length encoded tiles and Base-36 bit-packed items, walls, and doors) keeps an adversarial worst-case 48 by 48 checkerboard with 400 max-stat items under Exact's 16,384-byte persisted string cap (14,925 JSON-quoted bytes; a 60-minute optimal save is ~2.1 KB). Growing further or raising `max_items` above 400 needs file-backed save storage.
 - `pins.json` has no baseline. `bun proof.mjs web` passes its checks, and `bun exact.mjs prove` fails in the proof tooling before the game runs.
-- Web HUD tests and proof checks pass after the idle tycoon overhaul; native iOS, Android, macOS, Windows, and Linux runs have not been re-run since the overhaul.
-- No physical phone has run the game.
+- Web HUD tests and proof checks pass after the Wave 2 overhaul; native iOS, Android, macOS, Windows, and Linux runs have not been re-run since before Wave 1.
+- No physical phone has run the Wave 2 build.

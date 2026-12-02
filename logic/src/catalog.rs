@@ -145,8 +145,9 @@ pub struct Catalog {
     pub walls: Vec<SurfaceDef>,
 }
 
-const WALL_PARTS: [&str; 8] = [
-    "back_n", "back_w", "door_n", "door_w", "curb_s", "curb_e", "gate_s", "gate_e",
+const WALL_PARTS: [&str; 10] = [
+    "back_n", "back_w", "door_n", "door_w", "arch_n", "arch_w", "curb_s", "curb_e", "gate_s",
+    "gate_e",
 ];
 
 impl Catalog {
