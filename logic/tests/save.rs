@@ -5,7 +5,7 @@ use arcade_empire_logic::grid::{Edge, Rotation, Side, Tile};
 use arcade_empire_logic::manage::Order;
 use arcade_empire_logic::perks::Owned;
 use arcade_empire_logic::save::{
-    away, decode, encode, restore, Save, SaveV1, SaveV2, SaveV3, OBJECT_FIELDS, VERSION,
+    away, decode, encode, restore, Save, SaveV1, SaveV2, OBJECT_FIELDS, VERSION,
 };
 use arcade_empire_logic::Arcade;
 
