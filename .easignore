@@ -13,6 +13,7 @@
 !/assets/thumbs
 !/assets/thumbs/**
 /.baked-assets.json
+/docs/
 **/node_modules/
 **/.expo/
 **/.env*
