@@ -286,8 +286,11 @@ fn streets_pavements_and_gardens_surround_the_plot() {
         .iter()
         .any(|at| at.truncate() == iso::to_world(11.0, 52.0)));
     assert_eq!(outside(&game, "ground/road_dash_y").len(), side - 5);
-    for parked in ["world/car_red_x", "world/car_blue_x", "world/car_gold_y"] {
-        assert!(outside(&game, parked).is_empty(), "no car is parked in a lane: {parked}");
+    for colour in ["red", "blue", "gold", "mint"] {
+        for rot in 0..4 {
+            let name = format!("world/car_{colour}.{rot}");
+            assert!(outside(&game, &name).is_empty(), "no static car is parked in a lane: {name}");
+        }
     }
     assert!(outside(&game, "world/tree_a").len() + outside(&game, "world/tree_b").len() > 40);
     assert_eq!(outside(&game, "world/hedge").len(), 2 * side - 11, "the far side of both streets");
@@ -1120,6 +1123,42 @@ fn an_interior_wall_with_an_item_behind_it_lets_the_item_show_through() {
     post(&mut game, "move");
     tap_tile(&mut game, 24, 34);
     assert_eq!(alphas(&game), [(21, 1.0), (22, 1.0), (23, 1.0), (24, 0.45)]);
+}
+
+#[test]
+fn border_entrance_clears_its_kerb_prop_and_places_flanking_planters() {
+    let mut game = start();
+    game.world_mut().resource_mut::<Arcade>().cash = 50_000_000;
+    // Expand floor to the front street border covering column 20 (which normally holds a bench).
+    apply(
+        &mut game,
+        Command::ExpandFloor {
+            from: Tile::new(19, 39),
+            to: Tile::new(22, 47),
+            style: Arcade::START_FLOOR.into(),
+        },
+    );
+    apply(
+        &mut game,
+        Command::SetDoor {
+            edge: Edge::new(20, 48, Side::North),
+            open: true,
+        },
+    );
+    game.run(40.0);
+    let kerb_tile = Tile::new(20, 48);
+    for prop in ["world/bench_out", "world/lamp", "world/planter"] {
+        let on_crossing = drawn(&game, prop)
+            .into_iter()
+            .any(|at| tile_under(at) == kerb_tile);
+        assert!(!on_crossing, "{prop} must not block the border entrance at (20, 48)");
+    }
+    let planters: Vec<Tile> = drawn(&game, "world/planter")
+        .into_iter()
+        .map(tile_under)
+        .collect();
+    assert!(planters.contains(&Tile::new(19, 48)));
+    assert!(planters.contains(&Tile::new(21, 48)));
 }
 
 fn cars(game: &Sim<ArcadeEmpire>) -> Vec<(Entity, TrafficCar)> {

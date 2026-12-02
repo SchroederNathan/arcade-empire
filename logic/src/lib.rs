@@ -592,6 +592,9 @@ fn read_pointers(w: &mut World, input: &Input) -> Vec<Gesture> {
             Gesture::DragEnd { .. } if camera_can_pan => {
                 lens.motion.release();
             }
+            Gesture::DragCancel if camera_can_pan => {
+                lens.motion.stop();
+            }
             Gesture::Pinch {
                 centre,
                 scale,
@@ -607,7 +610,6 @@ fn read_pointers(w: &mut World, input: &Input) -> Vec<Gesture> {
     if camera_can_pan && !panned && matches!(lens.tracking, Tracking::Dragging { .. }) {
         lens.motion.hold(dt);
     }
-    // One contact that carries an item to the border of the canvas scrolls the camera on.
     let mut edge_scrolling = false;
     if let ([contact], true) = (down.as_slice(), ghost_drag && viewport != Vec2::ZERO) {
         let push = view::edge_push(viewport, contact.position, EDGE_SCROLL_POINTS);
@@ -759,21 +761,14 @@ fn play(w: &mut World, input: &Input, gestures: &[Gesture], beat: &mut Beat) {
     ) else {
         return;
     };
-    let (view, viewport, pinching) = {
+    let (view, viewport) = {
         let lens = w.resource::<Lens>();
-        let pinching = matches!(lens.tracking, Tracking::Pinching { .. });
-        (lens.view, lens.viewport, pinching)
+        (lens.view, lens.viewport)
     };
     let world = |screen: Vec2| view.to_world(viewport, screen);
     let floor = |screen: Vec2| iso::to_floor(world(screen));
     let focus = play::tile_of(iso::to_floor(view.centre));
     let tick = w.tick();
-    // A second contact, or a contact that the host took away, ends a carry and moves nothing.
-    let interrupted = pinching
-        || input
-            .pointer_events()
-            .iter()
-            .any(|edge| edge.phase == PointerPhase::Cancel);
     let down: Vec<Vec2> = input
         .pointers()
         .iter()
@@ -818,9 +813,6 @@ fn play(w: &mut World, input: &Input, gestures: &[Gesture], beat: &mut Beat) {
             }
         }
         if viewport != Vec2::ZERO {
-            if interrupted {
-                table.cancel_carry();
-            }
             for gesture in gestures {
                 match *gesture {
                     Gesture::Tap { at } => table.tap(world(at), view.zoom),
@@ -850,7 +842,7 @@ fn play(w: &mut World, input: &Input, gestures: &[Gesture], beat: &mut Beat) {
                             table.drag(DragPhase::End, floor(from), floor(to));
                         }
                     }
-                    Gesture::Pinch { .. } => table.cancel_carry(),
+                    Gesture::DragCancel | Gesture::Pinch { .. } => table.cancel_carry(),
                 }
             }
             // A contact that holds still carries the preview on while the camera scrolls.
@@ -867,7 +859,6 @@ fn play(w: &mut World, input: &Input, gestures: &[Gesture], beat: &mut Beat) {
         play::remember(table.arcade, table.ui, catalog);
         table.feedback
     };
-    // The contact that pressed long now drags the item, and its lift is no tap.
     if let Some(at) = lifted_at {
         w.resource_mut::<Lens>().tracking.grab(at);
     }

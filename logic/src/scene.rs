@@ -842,7 +842,16 @@ fn sync_shadows(w: &mut World, stands: &[Stand]) {
         });
         let under_customers = arcade.crowd.customers.iter().map(|customer| {
             let at = iso::to_world(customer.x, customer.y);
-            shadow(SHADOW_OF_CUSTOMER | u64::from(customer.id), at, person)
+            let alpha = street_fade(customer.x, customer.y);
+            Want {
+                key: SHADOW_OF_CUSTOMER | u64::from(customer.id),
+                name: None,
+                position: at.extend(SHADOW_Z),
+                sprite: pool_sprite(
+                    person,
+                    [SHADOW[0], SHADOW[1], SHADOW[2], SHADOW[3] * alpha],
+                ),
+            }
         });
         let under_staff = arcade.staff.members.iter().map(|member| {
             let at = iso::to_world(member.x, member.y);
@@ -1245,6 +1254,14 @@ fn emote_name(emote: Emote) -> &'static str {
     }
 }
 
+/// Opacity of a pedestrian near the outer three tiles of the drawn neighbourhood so guests
+/// glide in and out of sight even at minimum zoom.
+fn street_fade(x: f32, y: f32) -> f32 {
+    let min = EXTERIOR_MIN as f32;
+    let max = (EXTERIOR_MAX + 1) as f32;
+    ((x - min).min(max - x).min(y - min).min(max - y) / 3.0).clamp(0.0, 1.0)
+}
+
 /// Makes one sprite for each customer and moves it to where the customer stands. A customer
 /// with an emote has it above the head.
 fn sync_walkers(w: &mut World) {
@@ -1266,12 +1283,14 @@ fn sync_walkers(w: &mut World) {
             };
             let at = iso::to_world(customer.x, customer.y);
             let depth = iso::depth(customer.x - 0.5, customer.y - 0.5);
+            let alpha = street_fade(customer.x, customer.y);
             walkers.push(Want {
                 key: u64::from(customer.id),
                 name: Some(format!("customer-{}", customer.id)),
                 position: at.extend(depth + WALKER_BIAS),
                 sprite: Sprite {
                     flip: [mirrored, false],
+                    color: Color([1.0, 1.0, 1.0, alpha]),
                     ..atlas_sprite(atlas, frame, AlphaMode::Blend)
                 },
             });
@@ -1284,7 +1303,10 @@ fn sync_walkers(w: &mut World) {
                     key: u64::from(customer.id),
                     name: None,
                     position: Vec3::new(at.x, at.y + f32::from(frame.h) + 3.0, depth + FX_BIAS),
-                    sprite: atlas_sprite(atlas, bubble, AlphaMode::Blend),
+                    sprite: Sprite {
+                        color: Color([1.0, 1.0, 1.0, alpha]),
+                        ..atlas_sprite(atlas, bubble, AlphaMode::Blend)
+                    },
                 });
             }
         }
@@ -1708,6 +1730,8 @@ struct Walkway {
     /// Whether the path runs to the front street, along y. Otherwise it runs to the side
     /// street, along x.
     to_front: bool,
+    /// Column (for the front kerb) or row (for the side kerb) where this entrance meets the street.
+    crossing: i32,
 }
 
 /// The paths from the entrances to the streets, their tiles in order, and the tile outside each
@@ -1724,22 +1748,24 @@ fn walkways(arcade: &Arcade) -> (Vec<Walkway>, Vec<Tile>, Vec<Tile>) {
         } else {
             door.near()
         };
-        if !plot.contains(outside) {
-            continue;
+        if plot.contains(outside) {
+            mats.push(outside);
         }
-        mats.push(outside);
-        let faces_street = match door.side {
-            Side::North => street.y > inner.y,
-            Side::West => street.x > inner.x,
-        };
+        let faces_street = !plot.has_floor(door.near());
         if faces_street {
-            let tiles: Vec<Tile> = Tile::rectangle(outside, street)
-                .filter(|tile| !plot.has_floor(*tile))
-                .collect();
+            let tiles: Vec<Tile> = if plot.contains(outside) {
+                Tile::rectangle(outside, street)
+                    .filter(|tile| !plot.has_floor(*tile))
+                    .collect()
+            } else {
+                Vec::new()
+            };
             path.extend(&tiles);
+            let to_front = door.side == Side::North;
             ways.push(Walkway {
                 tiles,
-                to_front: door.side == Side::North,
+                to_front,
+                crossing: if to_front { street.x } else { street.y },
             });
         }
     }
@@ -1873,7 +1899,6 @@ fn layout_wants(w: &World) -> Vec<Want> {
         let Some((at, mut sprite)) = tile_sprite(atlas, &name, tile, z) else {
             continue;
         };
-        // An item behind a solid interior wall shows through it.
         let hides_an_item = wall == Wall::Interior
             && !door
             && covered.binary_search(&edge.far()).is_ok();
@@ -1908,12 +1933,10 @@ fn layout_wants(w: &World) -> Vec<Want> {
             prop(tile, name);
         }
     }
-    // The kerb: a walkway's column or row stays clear, and a planter stands on each side of it.
     let crossings = |to_front: bool| -> Vec<i32> {
-        let ways = ways.iter().filter(|way| way.to_front == to_front);
-        let borders = ways.filter_map(|way| way.tiles.last());
-        borders
-            .map(|tile| if to_front { tile.x } else { tile.y })
+        ways.iter()
+            .filter(|way| way.to_front == to_front)
+            .map(|way| way.crossing)
             .collect()
     };
     let (columns, rows) = (crossings(true), crossings(false));
@@ -2133,8 +2156,6 @@ fn cursor_sprites(w: &World) -> (String, Vec<(Transform, Sprite, Cursor)>) {
         }
         _ => {}
     }
-    // The wall tool shows the walls it would build in white, and in red the walls it would
-    // remove or the edges that the arcade refuses.
     let wall = play::wall_preview(&arcade, ui, catalog);
     if let Some(plan) = &wall {
         let refused = !plan.refusal.is_empty();

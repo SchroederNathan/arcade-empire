@@ -42,6 +42,8 @@ pub enum Gesture {
         from: Vec2,
         to: Vec2,
     },
+    /// A drag ended because the host cancelled the contact or a second contact began a pinch.
+    DragCancel,
     /// Two contacts moved. `scale` is the ratio of their distance to the previous tick's
     /// distance, and `delta` is the movement of their midpoint.
     Pinch {
@@ -76,6 +78,12 @@ pub enum Tracking {
         b: u64,
         centre: Vec2,
         spread: f32,
+    },
+    /// One contact survived after a pinch lifted. It pans the camera without starting a tool drag
+    /// or firing a tap when it lifts.
+    Settling {
+        id: u64,
+        last: Vec2,
     },
 }
 
@@ -113,10 +121,7 @@ impl Tracking {
                     scale: spread / old,
                     delta: centre - before,
                 }),
-                Self::Dragging { origin, last, .. } => gestures.push(Gesture::DragEnd {
-                    from: origin,
-                    to: last,
-                }),
+                Self::Dragging { .. } => gestures.push(Gesture::DragCancel),
                 _ => {}
             }
             *self = Self::Pinching {
@@ -166,20 +171,22 @@ impl Tracking {
                     }
                 }
                 Self::Dragging { id, origin, last } => {
-                    let to = lifts
-                        .iter()
-                        .find(|lift| lift.id == id)
-                        .map_or(last, |lift| lift.at);
-                    if to != last {
-                        gestures.push(Gesture::Drag {
-                            from: origin,
-                            to,
-                            delta: to - last,
-                        });
+                    let lift = lifts.iter().find(|lift| lift.id == id);
+                    if lift.is_some_and(|lift| lift.cancelled) {
+                        gestures.push(Gesture::DragCancel);
+                    } else {
+                        let to = lift.map_or(last, |lift| lift.at);
+                        if to != last {
+                            gestures.push(Gesture::Drag {
+                                from: origin,
+                                to,
+                                delta: to - last,
+                            });
+                        }
+                        gestures.push(Gesture::DragEnd { from: origin, to });
                     }
-                    gestures.push(Gesture::DragEnd { from: origin, to });
                 }
-                Self::Pinching { .. } => {}
+                Self::Pinching { .. } | Self::Settling { .. } => {}
             }
             *self = Self::Idle;
             return gestures;
@@ -200,21 +207,27 @@ impl Tracking {
                 };
             }
             Self::Pinching { .. } => {
-                gestures.push(Gesture::DragStart {
-                    from: contact.position,
-                });
-                *self = Self::Dragging {
+                *self = Self::Settling {
                     id: contact.id,
-                    origin: contact.position,
+                    last: contact.position,
+                };
+            }
+            Self::Settling { id, last } if id == contact.id => {
+                if contact.position != last {
+                    gestures.push(Gesture::Pinch {
+                        centre: contact.position,
+                        scale: 1.0,
+                        delta: contact.position - last,
+                    });
+                }
+                *self = Self::Settling {
+                    id,
                     last: contact.position,
                 };
             }
             _ => {
-                if let Self::Dragging { origin, last, .. } = *self {
-                    gestures.push(Gesture::DragEnd {
-                        from: origin,
-                        to: last,
-                    });
+                if matches!(*self, Self::Dragging { .. }) {
+                    gestures.push(Gesture::DragCancel);
                 }
                 if contact.origin.distance(contact.position) > TAP_SLOP {
                     gestures.push(Gesture::DragStart {

@@ -177,7 +177,7 @@ fn two_contacts_that_move_apart_pinch_by_the_ratio_of_their_distances() {
 }
 
 #[test]
-fn a_second_contact_ends_a_drag_and_the_last_contact_continues_as_a_drag_without_a_tap() {
+fn a_second_contact_cancels_a_drag_and_the_last_contact_pans_without_tapping_or_starting_a_tool_drag() {
     let mut tracking = Tracking::default();
     let origin = (100., 100.);
     tracking.step(&[at(1, origin, origin)], &[]);
@@ -185,25 +185,39 @@ fn a_second_contact_ends_a_drag_and_the_last_contact_continues_as_a_drag_without
     let second = (300., 300.);
     assert_eq!(
         tracking.step(&[at(1, origin, (140., 100.)), at(2, second, second)], &[]),
-        [Gesture::DragEnd {
-            from: origin.into(),
-            to: Vec2::new(140., 100.)
-        }]
+        [Gesture::DragCancel]
     );
+    // Lifting one finger settles into camera-only continuation without firing DragStart.
+    assert!(tracking
+        .step(&[at(2, second, second)], &[lift(1, origin, (140., 100.))])
+        .is_empty());
     assert_eq!(
-        tracking.step(&[at(2, second, second)], &[lift(1, origin, (140., 100.))]),
-        [Gesture::DragStart {
-            from: second.into()
+        tracking.step(&[at(2, second, (315., 310.))], &[]),
+        [Gesture::Pinch {
+            centre: Vec2::new(315., 310.),
+            scale: 1.0,
+            delta: Vec2::new(15., 10.)
         }]
     );
-    let end = tracking.step(&[], &[lift(2, second, second)]);
-    assert_eq!(
-        end,
-        [Gesture::DragEnd {
-            from: second.into(),
-            to: second.into()
-        }]
-    );
+    // Lifting the surviving finger fires neither Tap nor DragEnd.
+    assert!(tracking
+        .step(&[], &[lift(2, second, (315., 310.))])
+        .is_empty());
+}
+
+#[test]
+fn a_cancelled_drag_emits_drag_cancel_instead_of_drag_end() {
+    let mut tracking = Tracking::default();
+    let origin = (50., 50.);
+    tracking.step(&[at(1, origin, origin)], &[]);
+    tracking.step(&[at(1, origin, (100., 50.))], &[]);
+    let cancelled = Lift {
+        id: 1,
+        origin: origin.into(),
+        at: Vec2::new(100., 50.),
+        cancelled: true,
+    };
+    assert_eq!(tracking.step(&[], &[cancelled]), [Gesture::DragCancel]);
 }
 
 /// Holds one contact in place for some ticks after the tick it went down, and returns the

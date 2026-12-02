@@ -530,10 +530,17 @@ impl Table<'_> {
             return;
         };
         let present = !self.arcade.plot.is_interior_wall(*first);
-        let quote = self.arcade.wall_quote(self.catalog, &edges, present, present);
-        let opens_door = quote.is_ok_and(|plan| plan.door.is_some());
+        let plan = match self.arcade.wall_quote(self.catalog, &edges, present, present) {
+            Ok(plan) => plan,
+            Err(refusal) => {
+                self.ui.say(refusal.message(), self.tick);
+                self.feedback.push(Feedback::Refused);
+                return;
+            }
+        };
+        let opens_door = plan.door.is_some();
         let command = Command::SetInteriorWalls {
-            edges,
+            edges: plan.edges,
             present,
             auto_door: present,
         };
@@ -574,7 +581,6 @@ impl Table<'_> {
         ))
     }
 
-    /// The pointer carries the preview to a world point.
     pub fn drag_ghost(&mut self, world: Vec2) {
         self.ui.hover = self.carried_tile(world);
         self.ui.hovering = true;
@@ -591,9 +597,10 @@ impl Table<'_> {
         }
     }
 
-    /// A second contact or the host ended the carry. Nothing moves, and the preview of a moved
-    /// item goes back to where the item stands.
+    /// A second contact or the host ended the drag or carry. Nothing is built or moved, and
+    /// the preview of a moved item goes back to where the item stands.
     pub fn cancel_carry(&mut self) {
+        self.ui.dragging = false;
         if !self.ui.ghost_dragging {
             return;
         }
