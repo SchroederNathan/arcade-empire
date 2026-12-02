@@ -30,7 +30,7 @@ const GROUND_Z: f32 = -10.0;
 const LIP_Z: f32 = GROUND_Z + 0.05;
 const DECAL_Z: f32 = GROUND_Z + 0.3;
 /// Art pixels that the 3D earth crust drops below the front edges of the world.
-const LIP_HEIGHT: f32 = 36.0;
+const LIP_HEIGHT: f32 = 72.0;
 const SHADOW_Z: f32 = GROUND_Z + 0.4;
 const GLOW_Z: f32 = GROUND_Z + 0.5;
 const COMBO_Z: f32 = GROUND_Z + 0.6;

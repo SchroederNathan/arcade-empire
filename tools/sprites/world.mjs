@@ -261,91 +261,125 @@ function car(body, { plate = '#fff2a6' } = {}) {
 }
 
 /**
- * A 36px-tall vertical cross-section lip hanging beneath one outer front-facing tile edge of the
+ * A 72px-tall vertical cross-section lip hanging beneath one outer front-facing tile edge of the
  * floating world. `side` is `'s'` (SW face, lit from top-left) or `'e'` (SE face, in twilight
- * shadow). Drawn on a 64x68 canvas anchored at bottom-center `(32, 68)` so `depth = 0` meets the
+ * shadow). Drawn on a 64x104 canvas anchored at bottom-center `(32, 104)` so `depth = 0` meets the
  * ground tile's bottom diamond edge with zero gap or overlap.
  */
-export const LIP_HEIGHT = 36;
+export const LIP_HEIGHT = 72;
 
 function worldLip(kind, side, variant = 0) {
   const canvas = new Canvas(64, 32 + LIP_HEIGHT);
   const shaded = side === 'e';
   const seed = 710 + variant * 37 + (kind === 'paver' ? 100 : kind === 'road' ? 200 : 0) + (shaded ? 17 : 0);
-  const pebbles = variant === 0
-    ? [[6, 20, 3, 2], [18, 24, 4, 2], [26, 17, 2, 2], [12, 28, 3, 2]]
-    : [[4, 24, 4, 2], [15, 19, 3, 2], [23, 26, 4, 2], [28, 21, 2, 2]];
+  const stones = variant === 0
+    ? [
+      [5, 22, 3, 2], [22, 19, 4, 2],
+      [8, 33, 5, 3], [24, 38, 4, 3], [16, 43, 3, 2],
+      [4, 53, 6, 4], [19, 56, 5, 3], [27, 51, 4, 3],
+      [11, 64, 5, 3],
+    ]
+    : [
+      [12, 20, 4, 2], [26, 24, 3, 2],
+      [4, 36, 4, 3], [17, 32, 5, 3], [25, 42, 4, 2],
+      [9, 54, 5, 4], [21, 51, 6, 3], [3, 62, 4, 3],
+      [18, 65, 5, 3],
+    ];
   const stoneAt = (u, d) => {
-    for (const [cx, cy, rw, rh] of pebbles) {
+    for (const [cx, cy, rw, rh] of stones) {
       const dx = u - cx, dy = d - cy;
       if (dx >= 0 && dx < rw && dy >= 0 && dy < rh) {
-        if (dy === 0 && dx < rw - 1) return '#928ca3';
-        if (dy === rh - 1 && dx > 0) return '#423c52';
-        return '#6b657d';
+        if (dy === 0 && dx < rw - 1) return cy >= 50 ? '#78718c' : '#9a93ad';
+        if (dy === rh - 1 && dx > 0) return cy >= 50 ? '#312a40' : '#423c52';
+        return cy >= 50 ? '#554e69' : '#6f6982';
       }
     }
     return null;
   };
+  const roots = variant === 0
+    ? [[8, 9, 17, 1], [23, 8, 15, -1]]
+    : [[13, 9, 18, -1], [27, 8, 14, 1]];
+  const rootAt = (u, d) => {
+    if (kind !== 'grass') return false;
+    for (const [rx, startD, endD, bend] of roots) {
+      if (d < startD || d > endD) continue;
+      const shift = Math.floor((d - startD) / 3) * bend;
+      if (u === rx + shift) return true;
+    }
+    return false;
+  };
   const earth = (u, d) => {
-    const wave1 = Math.round(Math.sin((u / 32) * Math.PI * 2) * 1.4);
-    const wave2 = Math.round(Math.sin(((u + 11) / 32) * Math.PI * 2) * 1.2);
+    const wave1 = Math.round(Math.sin((u / 32) * Math.PI * 2) * 2.0);
+    const wave2 = Math.round(Math.sin(((u + 11) / 32) * Math.PI * 2) * 1.8);
+    const wave3 = Math.round(Math.sin(((u + 21) / 32) * Math.PI * 2) * 1.5);
     if (d === LIP_HEIGHT) return '#1a1026';
-    if (d === LIP_HEIGHT - 1) return '#241729';
+    if (d === LIP_HEIGHT - 1) return '#211529';
     const stone = stoneAt(u, d);
     if (stone) return stone;
     const n = hash2(u, d, seed);
-    if (d >= 28 + wave2) {
-      if (n < 0.16) return '#221526';
-      if (n > 0.86) return '#402c38';
-      return '#30202e';
+    // Deep twilight bedrock base
+    if (d >= 61 + wave3) {
+      if (d === 61 + wave3 && n < 0.5) return '#1d1324';
+      if (n < 0.18) return '#1e1324';
+      if (n > 0.85) return '#39273c';
+      return '#291b2e';
     }
-    if (d >= 17 + wave1) {
-      if (d === 17 + wave1 && n < 0.45) return '#3f261b';
-      if (n < 0.14) return '#43281c';
-      if (n > 0.88) return '#66412c';
-      return '#523424';
+    // Compacted dark shale and earth shelf
+    if (d >= 47 + wave2) {
+      if (d === 47 + wave2 && n < 0.5) return '#2d1d24';
+      if (n < 0.16) return '#2f1f26';
+      if (n > 0.86) return '#51373c';
+      return '#3e2930';
     }
-    // Topsoil with occasional hanging root tendrils near the top
-    if (kind === 'grass' && d <= 12 && hash2(u, 3, seed + 5) < 0.1 && (d & 1) === 0) return '#3d2418';
-    if (n < 0.14) return '#5f3b24';
-    if (n > 0.87) return '#885a3a';
-    return '#73482d';
+    // Deep clay subsoil
+    if (d >= 29 + wave1) {
+      if (d === 29 + wave1 && n < 0.45) return '#3f261b';
+      if (n < 0.15) return '#462a1d';
+      if (n > 0.86) return '#6e4630';
+      return '#583726';
+    }
+    if (rootAt(u, d)) return '#422618';
+    if (n < 0.15) return '#623d25';
+    if (n > 0.86) return '#8f5f3e';
+    return '#794c30';
   };
   for (let u = 0; u < 32; u++) {
     const px = shaded ? 32 + u : u;
     const topY = shaded ? 31 - (u >> 1) : 16 + (u >> 1);
-    const turfDrop = 3 + Math.floor(hash2(u >> 1, variant, 701) * 4);
+    const turfDrop = 4 + Math.floor(hash2(u >> 1, variant, 701) * 5);
     for (let d = 0; d <= LIP_HEIGHT; d++) {
       let col;
       if (kind === 'grass') {
         if (d === 0) col = hash2(u, 0, seed) < 0.35 ? '#3f8a4c' : '#337240';
         else if (d < turfDrop - 1) col = hash2(u, d, seed) < 0.3 ? '#28592f' : '#2f6b3a';
         else if (d === turfDrop - 1) col = '#1f4526';
-        else if (d === turfDrop) col = '#2d1a14';
+        else if (d === turfDrop || d === turfDrop + 1) col = d === turfDrop ? '#2d1a14' : '#4a2d1d';
         else col = earth(u, d);
       } else if (kind === 'paver') {
         const joint = (u + 2) % 8 === 0;
-        if (d === 0) col = joint ? '#6e4a3c' : '#b07c62';
-        else if (d <= 4) col = joint ? '#59372a' : (d === 1 ? '#9e6b52' : '#8a5943');
-        else if (d === 5) col = '#443d57';
-        else if (d <= 11) {
+        if (d === 0) col = joint ? '#6e4a3c' : '#b58066';
+        else if (d <= 5) col = joint ? '#59372a' : (d === 1 ? '#a36e54' : '#8c5a44');
+        else if (d === 6) col = '#443d57';
+        else if (d <= 14) {
           const seam = (u + 5) % 16 === 0;
           if (seam) col = '#534e69';
-          else if (d === 6) col = '#8e8aa4';
-          else col = hash2(u, d, seed) < 0.2 ? '#68637d' : '#7a7590';
-        } else if (d === 12) col = '#3d261c';
+          else if (d === 7) col = '#928ea8';
+          else if (d === 14) col = '#5a5570';
+          else col = hash2(u, d, seed) < 0.22 ? '#69647e' : '#7b7692';
+        } else if (d === 15) col = '#3d261c';
         else col = earth(u, d);
       } else {
-        if (d === 0) col = '#383746';
-        else if (d <= 3) col = hash2(u, d, seed) < 0.25 ? '#22212c' : '#2b2a36';
-        else if (d === 4) col = '#1c1a26';
-        else if (d <= 11) {
+        if (d === 0) col = '#3a3948';
+        else if (d <= 4) col = hash2(u, d, seed) < 0.25 ? '#22212c' : '#2c2b38';
+        else if (d === 5) col = '#1c1a26';
+        else if (d <= 15) {
           const g = hash2(u, d, seed);
-          if (d === 5) col = '#7b7790';
-          else if (g < 0.22) col = '#4f4b61';
-          else if (g > 0.8) col = '#8c88a0';
-          else col = '#68647c';
-        } else if (d === 12) col = '#3b251b';
+          if (d === 6) col = '#7f7b94';
+          else if (d === 15) col = '#4b475e';
+          else if (g < 0.22) col = '#504c63';
+          else if (g > 0.78) col = '#908ca4';
+          else col = '#6a667e';
+        } else if (d === 16) col = '#3b251b';
         else col = earth(u, d);
       }
       const finalCol = shaded && d < LIP_HEIGHT ? mix(col, '#120b24', 0.28) : col;
