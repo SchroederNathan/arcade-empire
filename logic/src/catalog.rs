@@ -238,6 +238,16 @@ impl Catalog {
                         ));
                     }
                 }
+                if let Some(idle) = atlas.find(&format!("{}/idle.{rotation}.0", item.sprite)) {
+                    let expected_hit = usize::from(idle.h) * 4;
+                    if idle.hit.len() != expected_hit {
+                        wrong(format!(
+                            "{} has {} hit hex chars, expected {expected_hit}",
+                            idle.name,
+                            idle.hit.len()
+                        ));
+                    }
+                }
             }
         }
         for floor in &self.floors {

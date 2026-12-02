@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { decodePng, encodePng } from './png.mjs';
-import { layout, pack, packPages, refusal } from './pack.mjs';
+import { hitSpans, layout, pack, packPages, refusal } from './pack.mjs';
 
 const solid = (name, width, height, value) => {
   const pixels = new Uint8Array(width * height * 4);
@@ -85,4 +85,46 @@ test('packPages splits machines and other sprites across two pages with stable n
   expect(atlas.sprites.find((s) => s.name === 'machines/a/idle.0.0').page).toBe(0);
   expect(atlas.sprites.find((s) => s.name === 'floors/c').page).toBe(1);
   expect(atlas.sprites.find((s) => s.name === 'world/mat').page).toBe(1);
+});
+
+test('hitSpans encodes per-row opaque and glass spans for item idle.*.0 frames only', () => {
+  const width = 64, height = 32;
+  const pixels = new Uint8Array(width * height * 4);
+  // Row 0: empty (0000)
+  // Row 1: faint alpha 63 at x=10 ignored (0000)
+  pixels[(1 * width + 10) * 4 + 3] = 63;
+  // Row 2: glass alpha 64 at x=5 and opaque at x=20 with transparent gap in between -> [05, 15)
+  pixels[(2 * width + 5) * 4 + 3] = 64;
+  pixels[(2 * width + 20) * 4 + 3] = 255;
+  // Row 3: single opaque pixel at x=63 -> [3f, 40)
+  pixels[(3 * width + 63) * 4 + 3] = 255;
+
+  const sprite = { name: 'machines/claw/idle.0.0', width, height, pixels };
+  const hit = hitSpans(sprite);
+  expect(hit.length).toBe(height * 4);
+  expect(hit.slice(0, 16)).toBe('0000000005153f40');
+  expect(hit.slice(16)).toBe('0000'.repeat(height - 4));
+
+  expect(hitSpans({ ...sprite, name: 'food/soda/idle.2.0' })).toBe(hit);
+  expect(hitSpans({ ...sprite, name: 'services/bench/idle.3.0' })).toBe(hit);
+  expect(hitSpans({ ...sprite, name: 'decor/plant/idle.1.0' })).toBe(hit);
+  expect(hitSpans({ ...sprite, name: 'machines/claw/idle.0.1' })).toBe('');
+  expect(hitSpans({ ...sprite, name: 'machines/claw/active.0.0' })).toBe('');
+  expect(hitSpans({ ...sprite, name: 'floors/a' })).toBe('');
+  expect(hitSpans({ ...sprite, name: 'world/car_red.0' })).toBe('');
+
+  // Deduplication: when active.0.0 arrives before identical idle.0.0, idle.0.0 still keeps its hit spans.
+  const activeFirst = [
+    { name: 'machines/claw/active.0.0', width, height, pixels },
+    { name: 'machines/claw/idle.0.0', width, height, pixels },
+    solid('floors/c', 64, 32, 30),
+  ];
+  const { atlas } = packPages(activeFirst);
+  const act = atlas.sprites.find((s) => s.name === 'machines/claw/active.0.0');
+  const idl = atlas.sprites.find((s) => s.name === 'machines/claw/idle.0.0');
+  const flr = atlas.sprites.find((s) => s.name === 'floors/c');
+  expect([act.x, act.y]).toEqual([idl.x, idl.y]);
+  expect(act.hit).toBe('');
+  expect(idl.hit).toBe(hit);
+  expect(flr.hit).toBe('');
 });

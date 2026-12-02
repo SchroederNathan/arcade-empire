@@ -222,10 +222,16 @@ function streetLamp(item) {
 }
 
 function car(body, { plate = '#fff2a6' } = {}) {
-  const side = texture(58, 9, (i, j) => {
+  const side = (noseAtHighI) => texture(58, 9, (i, j) => {
     for (const wheel of [11, 46]) {
       const dx = i - wheel, dy = j - 9;
       if (dx * dx + dy * dy < 30) return dx * dx + dy * dy < 12 ? '#8d93a6' : '#1a1026';
+    }
+    if (j >= 2 && j < 5) {
+      const noseEnd = noseAtHighI ? i >= 55 : i <= 2;
+      const tailEnd = noseAtHighI ? i <= 2 : i >= 55;
+      if (noseEnd) return '#fff4b8';
+      if (tailEnd) return '#ff3b5c';
     }
     if (j === 0) return light(body, 0.3);
     if (j === 4) return dark(body, 0.25);
@@ -235,20 +241,20 @@ function car(body, { plate = '#fff2a6' } = {}) {
   });
   const nose = texture(18, 9, (i, j) => {
     if (j >= 7) return CHROME;
-    if (j >= 2 && j < 5 && (i < 4 || i >= 14)) return i === 1 || i === 16 ? '#ffffff' : '#fff2a6';
+    if (j >= 2 && j < 5 && (i < 4 || i >= 14)) return i === 1 || i === 16 ? '#ffffff' : '#fff4b8';
     if (j >= 2 && j < 6 && i >= 5 && i < 13) return j % 2 ? '#2b2d42' : '#5a6478';
     return null;
   });
   const tail = texture(18, 9, (i, j) => {
     if (j >= 7) return CHROME;
-    if (j >= 2 && j < 5 && (i < 4 || i >= 14)) return i === 1 || i === 16 ? '#ffb3c0' : '#ff3355';
+    if (j >= 2 && j < 5 && (i < 4 || i >= 14)) return i === 1 || i === 16 ? '#ffb3c0' : '#ff3b5c';
     if (j >= 3 && j < 6 && i >= 6 && i < 12) return plate;
     return null;
   });
   return (item) => item.draw([
     { x: 0.25, y: 0.2, w: 0.2, d: 0.6, h: 3, colour: '#1a1026' },
     { x: 1.34, y: 0.2, w: 0.2, d: 0.6, h: 3, colour: '#1a1026' },
-    { x: 0.09375, y: 0.21875, w: 1.8125, d: 0.5625, z: 3, h: 9, colour: body, faces: [face('front', [0, 1], [0, 1], ...side), face('back', [0, 1], [0, 1], ...side), face('right', [0, 1], [0, 1], ...nose), face('left', [0, 1], [0, 1], ...tail)] },
+    { x: 0.09375, y: 0.21875, w: 1.8125, d: 0.5625, z: 3, h: 9, colour: body, faces: [face('front', [0, 1], [0, 1], ...side(true)), face('back', [0, 1], [0, 1], ...side(false)), face('right', [0, 1], [0, 1], ...nose), face('left', [0, 1], [0, 1], ...tail)] },
     { kind: 'glass', x: 0.56, y: 0.26, w: 0.84, d: 0.48, z: 12, h: 8, back: '#2b2d42', through: 0, floor: '#3a3355', tint: '#9fe8ff', pillars: body, streaks: 1, props: [{ x: 0.8, y: 0.36, w: 0.14, d: 0.28, z: 12, h: 5, colour: '#5a4d7a' }] },
     { x: 0.53, y: 0.24, w: 0.9, d: 0.52, z: 20, h: 2, colour: body, tops: [{ x: 0.62, y: 0.3, w: 0.5, d: 0.4, colour: light(body, 0.4) }] },
   ]);
@@ -263,7 +269,21 @@ export function generateWorld(write) {
   write('world/hedge', scenery(24, hedge));
   write('world/planter', scenery(32, planter));
   write('world/lamp', scenery(108, streetLamp));
-  write('world/bench_out', scenery(32, (item) => item.draw(benchParts({ wood: '#8d5a34', alt: '#7a4a26', metal: '#2a6b5a', arm: '#2a6b5a' }))));
+  const outdoorBench = (item) => item.draw(benchParts({ wood: '#8d5a34', alt: '#7a4a26', metal: '#2a6b5a', arm: '#2a6b5a' }));
+  write('world/bench_out', scenery(32, outdoorBench));
+  write('world/bench_out_e', scenery(32, outdoorBench, [1, 1], 3));
+  const cars = [
+    ['red', '#e63946', {}],
+    ['blue', '#3a86ff', {}],
+    ['gold', '#ffb703', { plate: '#ffffff' }],
+    ['mint', '#2ec4b6', {}],
+  ];
+  for (const [name, body, opts] of cars) {
+    const drawCar = car(body, opts);
+    for (let rot = 0; rot < 4; rot++) {
+      write(`world/car_${name}.${rot}`, scenery(28, drawCar, [2, 1], rot));
+    }
+  }
   write('world/car_red_x', scenery(28, car('#e63946'), [2, 1], 0));
   write('world/car_blue_x', scenery(28, car('#3a86ff'), [2, 1], 2));
   write('world/car_gold_y', scenery(28, car('#ffb703', { plate: '#ffffff' }), [2, 1], 1));
