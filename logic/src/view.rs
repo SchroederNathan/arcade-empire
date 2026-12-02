@@ -64,6 +64,21 @@ impl View {
     }
 }
 
+/// How hard a contact near the border of the canvas pushes the camera outward, as a screen
+/// direction with each part from -1 to 1. A contact farther than `band` points from every
+/// border pushes nothing, and the push grows to 1 at the border.
+pub fn edge_push(viewport: Vec2, at: Vec2, band: f32) -> Vec2 {
+    let pull = |near: f32, far: f32| {
+        let low = ((band - near) / band).clamp(0.0, 1.0);
+        let high = ((band - far) / band).clamp(0.0, 1.0);
+        high - low
+    };
+    Vec2::new(
+        pull(at.x, viewport.x - at.x),
+        pull(at.y, viewport.y - at.y),
+    )
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Data)]
 pub struct PanMotion {
     pub velocity: Vec2,
