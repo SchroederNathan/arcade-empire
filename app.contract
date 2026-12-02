@@ -824,7 +824,7 @@ component ArcadeEmpire
           column testId="start-menu" position="absolute" top=0 right=0 bottom=0 left=0 align-items="center" justify-content="center" background-color="#141026a8" overflow="hidden" animation="fadeIn 220ms ease-out both" -exact-exit-animation=(still ? "fadeOut 120ms ease-out both" : "startExit 260ms ease-out both")
             row position="absolute" top=0 right=0 bottom=0 left=0 pointer-events="none" background-image="repeating-linear-gradient(0deg, #0000001e 0 1px, transparent 1px 3px)"
             ConfettiLayer(still=still)
-            column position="relative" width="min(100%, 440px)" box-sizing="border-box" padding-top="calc(max(env(-exact-safe-area-corners-inset-top), var(--exact-safe-area-inset-top)) + 16px)" padding-bottom="calc(var(--exact-safe-area-inset-bottom) + 16px)" padding-left=16 padding-right=16 align-items="center" justify-content="center" gap=(twoDown ? 10 : 14)
+            column position="relative" width="min(100%, 440px)" max-height="100%" overflow-y="auto" box-sizing="border-box" padding-top="calc(max(env(-exact-safe-area-corners-inset-top), var(--exact-safe-area-inset-top)) + 16px)" padding-bottom="calc(var(--exact-safe-area-inset-bottom) + 16px)" padding-left=16 padding-right=16 align-items="center" justify-content="center" gap=(twoDown ? 10 : 14)
               MarqueeStrip(still=still)
               row gap=8 align-items="center" justify-content="center"
                 image "assets/ui/confetti_pop.png" alt="" width=26 height=26 image-rendering="pixelated" animation=(still ? "none" : "logoFloat 2.4s ease-in-out -0.6s infinite")

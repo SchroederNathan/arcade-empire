@@ -52,7 +52,7 @@ test('every sprite the catalog and the scene name is generated', () => {
       expect(sprites.has(`world/car_${colour}.${rot}`)).toBe(true);
     }
   }
-  for (const name of ['floors/neon_grid', 'ground/grass', 'ground/lot', 'ui/tile_ok', 'ui/tile_combo', 'world/mat', 'world/tree_a', 'world/bench_out', 'world/bench_out_e', 'world/car_red_x', 'world/car_blue_x', 'world/car_gold_y', 'fx/coin', 'fx/coin.3', 'fx/sparkle', 'fx/wrench', 'fx/no_prizes']) expect(sprites.has(name)).toBe(true);
+  for (const name of ['floors/neon_grid', 'ground/grass', 'ground/lot', 'ui/tile_ok', 'ui/tile_combo', 'world/mat', 'world/tree_a', 'world/bench_out', 'world/bench_out_e', 'fx/coin', 'fx/coin.3', 'fx/sparkle', 'fx/wrench', 'fx/no_prizes']) expect(sprites.has(name)).toBe(true);
 });
 
 test('animation frames count up from 0 with no gap', () => {

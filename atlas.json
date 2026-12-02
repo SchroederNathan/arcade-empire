@@ -7999,15 +7999,6 @@
    "hit": ""
   },
   {
-   "name": "world/car_blue_x",
-   "x": 724,
-   "y": 686,
-   "w": 96,
-   "h": 76,
-   "page": 1,
-   "hit": ""
-  },
-  {
    "name": "world/car_gold.0",
    "x": 920,
    "y": 686,
@@ -8037,15 +8028,6 @@
   {
    "name": "world/car_gold.3",
    "x": 1214,
-   "y": 686,
-   "w": 96,
-   "h": 76,
-   "page": 1,
-   "hit": ""
-  },
-  {
-   "name": "world/car_gold_y",
-   "x": 1018,
    "y": 686,
    "w": 96,
    "h": 76,
@@ -8119,15 +8101,6 @@
    "name": "world/car_red.3",
    "x": 0,
    "y": 784,
-   "w": 96,
-   "h": 76,
-   "page": 1,
-   "hit": ""
-  },
-  {
-   "name": "world/car_red_x",
-   "x": 1704,
-   "y": 686,
    "w": 96,
    "h": 76,
    "page": 1,

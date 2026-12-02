@@ -284,7 +284,4 @@ export function generateWorld(write) {
       write(`world/car_${name}.${rot}`, scenery(28, drawCar, [2, 1], rot));
     }
   }
-  write('world/car_red_x', scenery(28, car('#e63946'), [2, 1], 0));
-  write('world/car_blue_x', scenery(28, car('#3a86ff'), [2, 1], 2));
-  write('world/car_gold_y', scenery(28, car('#ffb703', { plate: '#ffffff' }), [2, 1], 1));
 }

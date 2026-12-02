@@ -4,7 +4,7 @@
 
 Arcade Empire is an isometric pixel-art tycoon game built on [Exact](https://github.com/expo/exact). You start with an empty 6 by 6 room on a 48 by 48 expandable plot, buy arcade machines, divide rooms with rotatable interior walls, and guests walk in from the street to play them. Their money pays for more machines, more land, staff, and upgrades.
 
-The world is Rust in `logic/`. The HUD and animated confetti start menu are Contract in `app.contract`. The same source builds for the web, iOS, Android, and macOS. Web HUD tests pass on the current branch; native iOS, Android, and macOS runs were verified before the Wave 1 and Wave 2 overhauls and have not been re-run since. Windows and Linux are not tested.
+The world is Rust in `logic/`. The HUD and animated confetti start menu are Contract in `app.contract`. The same source builds for the web, iOS, Android, and macOS. Web HUD tests pass on the current branch; native iOS, Android, and macOS runs were last verified before the Wave 1 idle tycoon overhaul and have not been re-run since. Windows and Linux are not tested.
 
 ## Run the game
 
@@ -120,7 +120,7 @@ The shop, placement, the customers, the economy, and the renderer all read the s
 | Light | From the top left |
 | Filtering | Nearest neighbour |
 
-`bun run sprites` regenerates all 909 pixel sprites, the radial glow texture, both 2048 by 2048 atlas pages with per-row silhouette hit spans, and the UI icons and thumbnails. Custom hand-drawn art replaces files in `art-src/` one for one.
+`bun run sprites` regenerates all 906 pixel sprites, the radial glow texture, both 2048 by 2048 atlas pages with per-row silhouette hit spans, and the UI icons and thumbnails. Custom hand-drawn art replaces files in `art-src/` one for one.
 
 ## Change the balance
 
@@ -129,7 +129,7 @@ The shop, placement, the customers, the economy, and the renderer all read the s
 | `items.json` | Items, floor styles, wall styles, tags, ticket payouts, and glow colors |
 | `perks.json` | Staff and upgrades |
 | `combos.json` | Adjacency combo recipes and codex bonuses |
-| `tuning.json` | Cash, land prices, machine upgrades, hype and Fever, customers, experience, goals, franchise prestige, offline earnings |
+| `tuning.json` | Cash, land prices, machine upgrades, customers, experience, and offline earnings (hype/Fever, 3-lane Contracts, and Franchise rules live in `logic/src/`) |
 | `atlas.json` | Two-page sprite rectangles and per-row silhouette hit spans. `pack.mjs` writes this file. |
 
 The web dev loop applies a table edit to the running game without a rebuild.
@@ -170,7 +170,7 @@ The save format has a version number. `logic/src/save.rs` reads versions 1 throu
 
 ## Known limits
 
-- The plot is 48 by 48 tiles with up to 400 placed items. Compact SaveV5 (run-length encoded tiles and Base-36 bit-packed items, walls, and doors) keeps an adversarial worst-case 48 by 48 checkerboard with 400 max-stat items under Exact's 16,384-byte persisted string cap (14,925 JSON-quoted bytes; a 60-minute optimal save is ~2.1 KB). Growing further or raising `max_items` above 400 needs file-backed save storage.
+- The plot is 48 by 48 tiles with up to 400 placed items, 180 interior walls, and 32 doors. Compact SaveV5 (run-length encoded tiles and Base-36 bit-packed items, walls, and doors) keeps the fullest legal 48 by 48 save (alternating checkerboard floors, 400 max-stat items, 180 scattered interior walls, and 32 doors) at 15,410 JSON-quoted bytes, under Exact's 16,384-byte persisted string cap (a 60-minute optimal save is ~2.1 KB). Growing further or raising those caps needs file-backed save storage.
 - `pins.json` has no baseline. `bun proof.mjs web` passes its checks, and `bun exact.mjs prove` fails in the proof tooling before the game runs.
-- Web HUD tests and proof checks pass after the Wave 2 overhaul; native iOS, Android, macOS, Windows, and Linux runs have not been re-run since before Wave 1.
-- No physical phone has run the Wave 2 build.
+- Web HUD tests and proof checks pass after the Wave 2 overhaul; native iOS, Android, and macOS runs have not been re-run since before the Wave 1 idle tycoon overhaul, and Windows and Linux are not tested.
+- No physical phone has run the game.
