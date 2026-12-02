@@ -1,15 +1,27 @@
 //! Turns what the player does into construction commands.
 use crate::arcade::Arcade;
+use crate::atlas::Atlas;
 use crate::build::{Command, Refusal};
 use crate::catalog::Catalog;
 use crate::goals;
 use crate::grid::{Edge, Rotation, Side, Tile};
+use crate::iso;
 use crate::ledger::FEVER_NOW;
 use crate::manage::{Order, QUICK_FIX_BELOW};
 use crate::perks::Perks;
-use crate::plot::Wall;
+use crate::pick;
+use crate::plot::Plot;
 use crate::tuning::Tuning;
-use crate::ui::{HudMessage, Tool, Ui};
+use crate::ui::{GhostMemo, HudMessage, Tool, Ui, WallMemo};
+use exact_game::Vec2;
+use std::borrow::Cow;
+
+/// The most edges that one drag of the wall tool builds or removes.
+pub const MAX_WALL_RUN: usize = 24;
+/// A wall drag longer than this many tiles takes its direction from the drag.
+const WALL_TURN_TILES: f32 = 0.5;
+/// A jackpot star is at least this many points wide and high for a tap.
+const POP_TARGET_POINTS: f32 = 44.0;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Feedback {
@@ -23,6 +35,8 @@ pub enum Feedback {
     Upgraded { id: u32, tile: Tile, level: u32 },
     Boosted,
     Selected,
+    /// A long press picked the item up.
+    Lifted { id: u32 },
 }
 
 /// Everything a player action may read or change.
@@ -30,6 +44,7 @@ pub struct Table<'a> {
     pub arcade: &'a mut Arcade,
     pub ui: &'a mut Ui,
     pub catalog: &'a Catalog,
+    pub atlas: &'a Atlas,
     pub tuning: &'a Tuning,
     pub perks: &'a Perks,
     pub tick: u64,
@@ -68,6 +83,71 @@ pub fn nearest_edge(point: (f32, f32)) -> Edge {
     nearest.1
 }
 
+/// The edge on `side` of a tile that is nearest to a floor point. A north edge runs along x,
+/// and a west edge runs along y.
+pub fn edge_on(point: (f32, f32), side: Side) -> Edge {
+    match side {
+        Side::North => Edge::new(point.0.floor() as i32, point.1.round() as i32, side),
+        Side::West => Edge::new(point.0.round() as i32, point.1.floor() as i32, side),
+    }
+}
+
+/// The straight run of edges that a wall drag covers, at most `MAX_WALL_RUN` edges from where
+/// the drag began. A drag longer than half a tile runs along the axis it moved more on, and a
+/// shorter one is the one edge on `side`.
+pub fn wall_run(from: (f32, f32), to: (f32, f32), side: Side) -> (Side, Vec<Edge>) {
+    let (dx, dy) = (to.0 - from.0, to.1 - from.1);
+    if dx * dx + dy * dy <= WALL_TURN_TILES * WALL_TURN_TILES {
+        return (side, vec![edge_on(from, side)]);
+    }
+    let side = if dx.abs() >= dy.abs() {
+        Side::North
+    } else {
+        Side::West
+    };
+    let first = edge_on(from, side);
+    let steps = match side {
+        Side::North => to.0.floor() as i32 - first.x,
+        Side::West => to.1.floor() as i32 - first.y,
+    };
+    let count = (steps.unsigned_abs() as usize + 1).min(MAX_WALL_RUN);
+    let edges = (0..count as i32)
+        .map(|step| {
+            let along = step * steps.signum();
+            match side {
+                Side::North => Edge::new(first.x + along, first.y, side),
+                Side::West => Edge::new(first.x, first.y + along, side),
+            }
+        })
+        .collect();
+    (side, edges)
+}
+
+/// The edge of the tile under a floor point that holds a wall and is nearest to the point.
+pub fn nearest_wall(plot: &Plot, point: (f32, f32)) -> Option<Edge> {
+    let tile = tile_of(point);
+    let (fx, fy) = (point.0 - tile.x as f32, point.1 - tile.y as f32);
+    let sides = [
+        (fy, Edge::new(tile.x, tile.y, Side::North)),
+        (fx, Edge::new(tile.x, tile.y, Side::West)),
+        (1.0 - fy, Edge::new(tile.x, tile.y + 1, Side::North)),
+        (1.0 - fx, Edge::new(tile.x + 1, tile.y, Side::West)),
+    ];
+    let mut nearest: Option<(f32, Edge)> = None;
+    for (far, edge) in sides {
+        if plot.wall(edge).is_some() && nearest.is_none_or(|(least, _)| far < least) {
+            nearest = Some((far, edge));
+        }
+    }
+    nearest.map(|(_, edge)| edge)
+}
+
+/// The art pixels that a jackpot star takes more on each side, so that a finger hits it.
+fn pop_pad(zoom: f32) -> f32 {
+    let wanted = POP_TARGET_POINTS / zoom.max(0.1);
+    ((wanted - pick::POP_SIZE) * 0.5).clamp(4.0, 24.0)
+}
+
 impl Table<'_> {
     /// Applies a command and tells the player when the arcade refuses it.
     fn order(&mut self, command: Command) -> Result<(), Refusal> {
@@ -80,6 +160,9 @@ impl Table<'_> {
             Command::BuyLand { tile } => Some((false, *tile)),
             Command::SetInteriorWall { edge, .. } | Command::SetDoor { edge, .. } => {
                 Some((false, edge.near()))
+            }
+            Command::SetInteriorWalls { edges, .. } => {
+                edges.first().map(|edge| (false, edge.near()))
             }
             _ => None,
         };
@@ -179,7 +262,12 @@ impl Table<'_> {
             },
             HudMessage::Erase => self.pick(Tool::Erase),
             HudMessage::Land => self.pick(Tool::Land),
-            HudMessage::Wall => self.pick(Tool::Wall),
+            HudMessage::Wall => {
+                self.pick(Tool::Wall { side: Side::North });
+                self.ui.hover = self.focus;
+                self.ui.hover_point = [self.focus.x as f32 + 0.5, self.focus.y as f32 + 0.5];
+                self.ui.hovering = true;
+            }
             HudMessage::Door => self.pick(Tool::Door),
             HudMessage::WallStyle { style } => {
                 let _ = self.order(Command::SetWallStyle { style });
@@ -312,8 +400,12 @@ impl Table<'_> {
             .pops
             .iter()
             .find(|pop| pop.tile == tile || machine == Some(pop.object))
-            .map(|pop| (pop.id, pop.tile));
-        let Some((id, at)) = waiting else {
+            .map(|pop| pop.id);
+        waiting.is_some_and(|id| self.collect_pop(id))
+    }
+
+    fn collect_pop(&mut self, id: u32) -> bool {
+        let Some(at) = self.arcade.pops.iter().find(|pop| pop.id == id).map(|pop| pop.tile) else {
             return false;
         };
         let cash = self.arcade.cash;
@@ -326,10 +418,24 @@ impl Table<'_> {
         true
     }
 
+    /// The item that a world point hits: the item whose sprite is under the point, or else the
+    /// item on the tile under the point.
+    fn item_at(&self, world: Vec2) -> Option<u32> {
+        let tile = tile_of(iso::to_floor(world));
+        pick::object_at(world, &self.arcade.objects, self.catalog, self.atlas).or_else(|| {
+            let on_tile = self.arcade.objects.covering(self.catalog, tile);
+            on_tile.map(|placed| placed.id)
+        })
+    }
+
     /// A tap with the inspect tool: a jackpot is collected, a failing machine is fixed, and
     /// the item under the tap is selected.
-    fn inspect(&mut self, tile: Tile) {
-        let found = self.arcade.objects.covering(self.catalog, tile);
+    fn inspect(&mut self, world: Vec2, tile: Tile, zoom: f32) {
+        let star = pick::pop_at(world, self.arcade, self.catalog, self.atlas, pop_pad(zoom));
+        if star.is_some_and(|id| self.collect_pop(id)) {
+            return;
+        }
+        let found = self.item_at(world).and_then(|id| self.arcade.objects.get(id));
         let failing = found.is_some_and(|placed| {
             placed.condition < QUICK_FIX_BELOW
                 && self
@@ -355,6 +461,7 @@ impl Table<'_> {
             Tool::Place { rotation, .. } | Tool::Move { rotation, .. } => {
                 *rotation = rotation.turned();
             }
+            Tool::Wall { side } => *side = side.turned(),
             _ => {
                 if let Some(placed) = self.arcade.objects.get(self.ui.selected) {
                     let command = Command::Move {
@@ -408,12 +515,74 @@ impl Table<'_> {
                 }
             }
             Tool::Move { id, rotation } => self.finish_move(id, tile, rotation),
+            Tool::Wall { side } => {
+                let point = (self.ui.hover_point[0], self.ui.hover_point[1]);
+                self.set_walls(vec![edge_on(point, side)]);
+            }
             _ => {}
         }
     }
 
-    pub fn drop_ghost(&mut self, point: (f32, f32)) {
-        let tile = tile_of(point);
+    /// Builds the walls on a run of edges, or removes them when the first edge has a wall.
+    /// New walls that close a room get a doorway.
+    fn set_walls(&mut self, edges: Vec<Edge>) {
+        let Some(first) = edges.first() else {
+            return;
+        };
+        let present = !self.arcade.plot.is_interior_wall(*first);
+        let quote = self.arcade.wall_quote(self.catalog, &edges, present, present);
+        let opens_door = quote.is_ok_and(|plan| plan.door.is_some());
+        let command = Command::SetInteriorWalls {
+            edges,
+            present,
+            auto_door: present,
+        };
+        if self.order(command).is_ok() && opens_door {
+            self.ui.say("A doorway keeps the room open.", self.tick);
+        }
+    }
+
+    /// A long press at a world point with the inspect tool: the item under it is picked up,
+    /// and the contact that pressed carries it. Returns whether an item was picked up.
+    pub fn lift(&mut self, world: Vec2) -> bool {
+        if self.ui.tool != Tool::Inspect {
+            return false;
+        }
+        let found = self.item_at(world).and_then(|id| self.arcade.objects.get(id));
+        let Some(placed) = found else {
+            return false;
+        };
+        let (id, at, rotation) = (placed.id, placed.at, placed.rotation);
+        let point = iso::to_floor(world);
+        self.ui.tool = Tool::Move { id, rotation };
+        self.ui.selected = id;
+        self.ui.hover = at;
+        self.ui.hovering = true;
+        self.ui.ghost_dragging = true;
+        self.ui.grab = [point.0 - at.x as f32, point.1 - at.y as f32];
+        self.feedback.push(Feedback::Lifted { id });
+        true
+    }
+
+    /// The tile of a carried preview when the pointer is at a world point. The preview keeps
+    /// the place under the pointer that it had when the carry began.
+    fn carried_tile(&self, world: Vec2) -> Tile {
+        let point = iso::to_floor(world);
+        tile_of((
+            point.0 - self.ui.grab[0] + 0.5,
+            point.1 - self.ui.grab[1] + 0.5,
+        ))
+    }
+
+    /// The pointer carries the preview to a world point.
+    pub fn drag_ghost(&mut self, world: Vec2) {
+        self.ui.hover = self.carried_tile(world);
+        self.ui.hovering = true;
+    }
+
+    /// The pointer lets the preview go at a world point. A moved item takes the place.
+    pub fn drop_ghost(&mut self, world: Vec2) {
+        let tile = self.carried_tile(world);
         self.ui.hover = tile;
         self.ui.hovering = true;
         self.ui.ghost_dragging = false;
@@ -422,13 +591,29 @@ impl Table<'_> {
         }
     }
 
-    /// A tap on the floor at `point`, in tile units.
-    pub fn tap(&mut self, point: (f32, f32)) {
+    /// A second contact or the host ended the carry. Nothing moves, and the preview of a moved
+    /// item goes back to where the item stands.
+    pub fn cancel_carry(&mut self) {
+        if !self.ui.ghost_dragging {
+            return;
+        }
+        self.ui.ghost_dragging = false;
+        if let Tool::Move { id, .. } = self.ui.tool {
+            if let Some(placed) = self.arcade.objects.get(id) {
+                self.ui.hover = placed.at;
+            }
+        }
+    }
+
+    /// A tap at a world point. `zoom` is screen points for each art pixel.
+    pub fn tap(&mut self, world: Vec2, zoom: f32) {
+        let point = iso::to_floor(world);
         let tile = tile_of(point);
         self.ui.hover = tile;
+        self.ui.hover_point = [point.0, point.1];
         self.ui.hovering = true;
         match self.ui.tool.clone() {
-            Tool::Inspect => self.inspect(tile),
+            Tool::Inspect => self.inspect(world, tile, zoom),
             Tool::Place { item, rotation } => {
                 let _ = self.order(Command::Place {
                     item,
@@ -456,13 +641,10 @@ impl Table<'_> {
                     to: tile,
                 });
             }
-            Tool::Wall => {
-                let edge = nearest_edge(point);
-                let present = self.arcade.plot.wall(edge) != Some(Wall::Interior);
-                let _ = self.order(Command::SetInteriorWall { edge, present });
-            }
+            Tool::Wall { side } => self.set_walls(vec![edge_on(point, side)]),
             Tool::Door => {
-                let edge = nearest_edge(point);
+                let walled = nearest_wall(&self.arcade.plot, point);
+                let edge = walled.unwrap_or_else(|| nearest_edge(point));
                 let open = !self.arcade.plot.has_door(edge);
                 let _ = self.order(Command::SetDoor { edge, open });
             }
@@ -476,7 +658,17 @@ impl Table<'_> {
         }
         self.ui.drag_from = tile_of(from);
         self.ui.drag_to = tile_of(to);
+        self.ui.drag_start = [from.0, from.1];
+        self.ui.drag_end = [to.0, to.1];
         self.ui.dragging = phase != DragPhase::End;
+        if let Tool::Wall { side } = &mut self.ui.tool {
+            let (turned, edges) = wall_run(from, to, *side);
+            *side = turned;
+            if phase == DragPhase::End {
+                self.set_walls(edges);
+            }
+            return;
+        }
         if phase != DragPhase::End {
             return;
         }
@@ -490,13 +682,27 @@ impl Table<'_> {
     }
 }
 
-pub fn point_on_ghost(arcade: &Arcade, ui: &Ui, catalog: &Catalog, point: (f32, f32)) -> bool {
+/// Whether a world point is on the item preview: on its sprite, or on its tiles and a margin
+/// around them.
+pub fn point_on_ghost(
+    arcade: &Arcade,
+    ui: &Ui,
+    catalog: &Catalog,
+    atlas: &Atlas,
+    world: Vec2,
+) -> bool {
     let Some(ghost) = ghost(arcade, ui, catalog) else {
         return false;
     };
     let Some(def) = catalog.item(&ghost.item) else {
         return false;
     };
+    let on_sprite = pick::standing(atlas, def, ghost.at, ghost.rotation)
+        .is_some_and(|standing| standing.covers(world));
+    if on_sprite {
+        return true;
+    }
+    let point = iso::to_floor(world);
     let turned = def.footprint().rotated(ghost.rotation);
     let pad = 0.65;
     let x0 = ghost.at.x as f32 - pad;
@@ -504,6 +710,24 @@ pub fn point_on_ghost(arcade: &Arcade, ui: &Ui, catalog: &Catalog, point: (f32, 
     let x1 = (ghost.at.x + turned.width) as f32 + pad;
     let y1 = (ghost.at.y + turned.depth) as f32 + pad;
     point.0 >= x0 && point.0 <= x1 && point.1 >= y0 && point.1 <= y1
+}
+
+/// A drag began at a world point. When the point is on the item preview, the drag carries the
+/// preview. Returns whether it does.
+pub fn grab_ghost(
+    arcade: &Arcade,
+    ui: &mut Ui,
+    catalog: &Catalog,
+    atlas: &Atlas,
+    world: Vec2,
+) -> bool {
+    if !point_on_ghost(arcade, ui, catalog, atlas, world) {
+        return false;
+    }
+    let point = iso::to_floor(world);
+    ui.ghost_dragging = true;
+    ui.grab = [point.0 - ui.hover.x as f32, point.1 - ui.hover.y as f32];
+    true
 }
 
 /// What the pointer would place, and whether the arcade would accept it.
@@ -515,8 +739,9 @@ pub struct Ghost {
     pub allowed: bool,
 }
 
-/// The item preview for the place and move tools.
-pub fn ghost(arcade: &Arcade, ui: &Ui, catalog: &Catalog) -> Option<Ghost> {
+/// The item preview, whether the player has the money for it, and whether the answer came
+/// from `ui.ghost`.
+fn ghost_answer(arcade: &Arcade, ui: &Ui, catalog: &Catalog) -> Option<(Ghost, bool, bool)> {
     if !ui.hovering {
         return None;
     }
@@ -529,14 +754,107 @@ pub fn ghost(arcade: &Arcade, ui: &Ui, catalog: &Catalog) -> Option<Ghost> {
     };
     let def = catalog.item(&item)?;
     let affordable = moving.is_some() || arcade.item_price(def) <= arcade.cash;
-    let allowed = affordable
-        && arcade
-            .can_place(catalog, &item, ui.hover, rotation, moving)
-            .is_ok();
-    Some(Ghost {
+    let memo = &ui.ghost;
+    let kept = memo.known
+        && memo.revision == arcade.revision
+        && memo.hover == ui.hover
+        && memo.affordable == affordable
+        && memo.tool == ui.tool;
+    let allowed = if kept {
+        memo.allowed
+    } else {
+        affordable
+            && arcade
+                .can_place(catalog, &item, ui.hover, rotation, moving)
+                .is_ok()
+    };
+    let ghost = Ghost {
         item,
         at: ui.hover,
         rotation,
         allowed,
-    })
+    };
+    Some((ghost, affordable, kept))
+}
+
+/// The item preview for the place and move tools.
+pub fn ghost(arcade: &Arcade, ui: &Ui, catalog: &Catalog) -> Option<Ghost> {
+    ghost_answer(arcade, ui, catalog).map(|(ghost, _, _)| ghost)
+}
+
+/// The edges that the wall tool points at, and whether it would build walls on them.
+fn wall_request(arcade: &Arcade, ui: &Ui) -> Option<(Vec<Edge>, bool)> {
+    let Tool::Wall { side } = ui.tool else {
+        return None;
+    };
+    let edges = if ui.dragging {
+        let (from, to) = (ui.drag_start, ui.drag_end);
+        wall_run((from[0], from[1]), (to[0], to[1]), side).1
+    } else if ui.hovering {
+        vec![edge_on((ui.hover_point[0], ui.hover_point[1]), side)]
+    } else {
+        return None;
+    };
+    let present = !arcade.plot.is_interior_wall(*edges.first()?);
+    Some((edges, present))
+}
+
+/// What the wall tool would do where the pointer is. `None` when the tool is not the wall tool
+/// or the pointer is not on the floor.
+pub fn wall_preview<'a>(
+    arcade: &Arcade,
+    ui: &'a Ui,
+    catalog: &Catalog,
+) -> Option<Cow<'a, WallMemo>> {
+    let (asked, present) = wall_request(arcade, ui)?;
+    let memo = &ui.wall;
+    if memo.known
+        && memo.revision == arcade.revision
+        && memo.present == present
+        && memo.asked == asked
+    {
+        return Some(Cow::Borrowed(memo));
+    }
+    let (edges, door, refusal) = match arcade.wall_quote(catalog, &asked, present, present) {
+        Ok(plan) => (plan.edges, plan.door, String::new()),
+        Err(refusal) => (Vec::new(), None, refusal.message()),
+    };
+    Some(Cow::Owned(WallMemo {
+        known: true,
+        revision: arcade.revision,
+        asked,
+        present,
+        edges,
+        door,
+        refusal,
+    }))
+}
+
+/// Keeps the answers for the previews in `ui`, so that a tick in which the layout, the tool and
+/// the pointer stay the same searches the floor for nothing.
+pub fn remember(arcade: &Arcade, ui: &mut Ui, catalog: &Catalog) {
+    match ghost_answer(arcade, ui, catalog) {
+        Some((_, _, true)) => {}
+        Some((ghost, affordable, false)) => {
+            ui.ghost = GhostMemo {
+                known: true,
+                revision: arcade.revision,
+                tool: ui.tool.clone(),
+                hover: ui.hover,
+                affordable,
+                allowed: ghost.allowed,
+            };
+        }
+        None if ui.ghost.known => ui.ghost = GhostMemo::default(),
+        None => {}
+    }
+    let wall = match wall_preview(arcade, ui, catalog) {
+        Some(Cow::Borrowed(_)) => None,
+        Some(Cow::Owned(memo)) => Some(memo),
+        None if ui.wall.known => Some(WallMemo::default()),
+        None => None,
+    };
+    if let Some(memo) = wall {
+        ui.wall = memo;
+    }
 }

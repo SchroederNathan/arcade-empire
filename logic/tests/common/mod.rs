@@ -3,7 +3,7 @@ use arcade_empire_logic::atlas::Atlas;
 use arcade_empire_logic::catalog::Catalog;
 use arcade_empire_logic::combos::Combos;
 use arcade_empire_logic::perks::Perks;
-use arcade_empire_logic::scene::Layout;
+use arcade_empire_logic::scene::LayoutTile;
 use arcade_empire_logic::tuning::Tuning;
 use arcade_empire_logic::{ArcadeEmpire, Options};
 use exact_game::{InputEvent, PointerPhase, Sim, Sprite, Transform, Vec2, Vec3};
@@ -113,7 +113,7 @@ pub fn drawn(game: &Sim<ArcadeEmpire>, name: &str) -> Vec<Vec3> {
     let frame = atlas().find(name).unwrap().frame();
     game.world()
         .query::<(&Transform, &Sprite)>()
-        .with::<Layout>()
+        .with::<LayoutTile>()
         .iter()
         .filter(|(_, (_, sprite))| sprite.frame == frame)
         .map(|(_, (transform, _))| transform.position)
@@ -126,6 +126,18 @@ pub fn screen_of(game: &Sim<ArcadeEmpire>, x: i32, y: i32) -> (f32, f32) {
     let world = arcade_empire_logic::iso::to_world(x as f32 + 0.5, y as f32 + 0.5);
     let screen = lens.view.to_screen(lens.viewport, world);
     (screen.x, screen.y)
+}
+
+/// The screen point of a world position.
+pub fn screen_at(game: &Sim<ArcadeEmpire>, world: Vec2) -> (f32, f32) {
+    let lens = game.world().resource::<arcade_empire_logic::Lens>();
+    let screen = lens.view.to_screen(lens.viewport, world);
+    (screen.x, screen.y)
+}
+
+/// The screen point of a floor point, in tile units.
+pub fn screen_of_floor(game: &Sim<ArcadeEmpire>, x: f32, y: f32) -> (f32, f32) {
+    screen_at(game, arcade_empire_logic::iso::to_world(x, y))
 }
 
 pub fn tap_tile(game: &mut Sim<ArcadeEmpire>, x: i32, y: i32) {

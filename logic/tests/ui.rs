@@ -1,3 +1,4 @@
+use arcade_empire_logic::grid::Side;
 use arcade_empire_logic::ui::{Cheer, HudMessage, Tool, Welcome, BANNER_TICKS};
 
 #[test]
@@ -69,14 +70,16 @@ fn a_message_the_world_does_not_know_is_ignored() {
 }
 
 #[test]
-fn floor_erase_and_land_tools_take_a_one_finger_drag_from_the_camera() {
+fn floor_erase_land_and_wall_tools_take_a_one_finger_drag_from_the_camera() {
     let floor = Tool::Floor {
         style: "marble".into(),
     };
-    assert!(floor.drags() && Tool::Erase.drags() && Tool::Land.drags());
-    for tool in [Tool::Inspect, Tool::Wall, Tool::Door] {
+    let wall = Tool::Wall { side: Side::West };
+    assert!(floor.drags() && Tool::Erase.drags() && Tool::Land.drags() && wall.drags());
+    for tool in [Tool::Inspect, Tool::Door] {
         assert!(!tool.drags(), "{}", tool.name());
     }
+    assert_eq!(wall.name(), "wall", "the HUD knows the tool by one name on both sides");
     assert_eq!(floor.name(), "floor");
     assert_eq!(Tool::default().name(), "inspect");
 }

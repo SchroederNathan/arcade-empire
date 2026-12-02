@@ -552,3 +552,50 @@ fn the_hud_shows_the_featured_contract_and_the_whole_board() {
     assert_eq!((later.board.lanes[2].progress, later.board.lanes[2].target), (4, 5));
     assert_eq!(later.goal, later.board.lanes[0], "the featured contract is the ready lane");
 }
+
+#[test]
+fn a_wall_drag_shows_how_many_walls_it_builds_or_removes() {
+    use arcade_empire_logic::grid::{Edge, Side};
+    let (catalog, tuning) = (common::catalog(), common::tuning());
+    let mut arcade = Arcade::starter(&tuning);
+    let mut ui = Ui {
+        tool: Tool::Wall { side: Side::North },
+        dragging: true,
+        drag_start: [21.5, 35.1],
+        drag_end: [24.5, 35.2],
+        ..Ui::default()
+    };
+    let label = |arcade: &Arcade, ui: &Ui| {
+        let hud = hud(arcade, ui, 0);
+        (hud.drag_label, hud.drag_ok)
+    };
+    assert_eq!(label(&arcade, &ui), ("4 walls".to_owned(), true));
+    assert_eq!(hud(&arcade, &ui, 0).tool, "wall");
+    assert_eq!(hud(&arcade, &ui, 0).active_name, "Interior Wall");
+    ui.drag_end = [21.6, 35.2];
+    assert_eq!(label(&arcade, &ui), ("1 wall".to_owned(), true));
+    // A run across the room closes its back half, and the plan opens a doorway.
+    ui.drag_end = [26.5, 35.2];
+    assert_eq!(label(&arcade, &ui), ("6 walls + door".to_owned(), true));
+    let edges: Vec<Edge> = (21..=24).map(|x| Edge::new(x, 35, Side::North)).collect();
+    let run = Command::SetInteriorWalls {
+        edges,
+        present: true,
+        auto_door: true,
+    };
+    arcade.apply(&catalog, &tuning, run).unwrap();
+    // The drag begins on a wall, so it removes the walls that it covers.
+    ui.drag_start = [22.5, 35.0];
+    ui.drag_end = [26.5, 35.0];
+    assert_eq!(label(&arcade, &ui), ("Remove 3 walls".to_owned(), true));
+    ui.drag_end = [22.6, 35.0];
+    assert_eq!(label(&arcade, &ui), ("Remove 1 wall".to_owned(), true));
+    // A run with no floor under it is refused with the reason.
+    ui.drag_start = [21.5, 31.0];
+    ui.drag_end = [26.5, 31.0];
+    let refused = ("A wall needs floor on both sides.".to_owned(), false);
+    assert_eq!(label(&arcade, &ui), refused);
+    // Without a drag the label is empty.
+    ui.dragging = false;
+    assert_eq!(label(&arcade, &ui), (String::new(), true));
+}

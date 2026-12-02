@@ -3,6 +3,8 @@ use exact_game::{Data, Vec2};
 
 /// A contact that moves at most this many points before it lifts is a tap.
 pub const TAP_SLOP: f32 = 5.0;
+/// A contact that stays inside the slop for this many ticks is a long press: 350 milliseconds.
+pub const LONG_PRESS_TICKS: u32 = 21;
 
 /// A contact that is down, with the position where it went down.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -47,6 +49,10 @@ pub enum Gesture {
         scale: f32,
         delta: Vec2,
     },
+    /// One contact stayed in place for `LONG_PRESS_TICKS`. It is still down.
+    LongPress {
+        at: Vec2,
+    },
 }
 
 /// What the pointers are doing between ticks.
@@ -57,6 +63,8 @@ pub enum Tracking {
     Pressed {
         id: u64,
         origin: Vec2,
+        /// The ticks since the contact went down.
+        held: u32,
     },
     Dragging {
         id: u64,
@@ -72,6 +80,21 @@ pub enum Tracking {
 }
 
 impl Tracking {
+    /// Turns a press into a drag that starts at `at`, with no slop. The contact that pressed
+    /// then drags what the long press lifted, and its lift is not a tap. Returns false when no
+    /// contact is pressed.
+    pub fn grab(&mut self, at: Vec2) -> bool {
+        let Self::Pressed { id, .. } = *self else {
+            return false;
+        };
+        *self = Self::Dragging {
+            id,
+            origin: at,
+            last: at,
+        };
+        true
+    }
+
     /// Advances by one tick. `down` holds the contacts that are down now, in id order, and
     /// `lifts` the contacts that ended since the previous tick.
     pub fn step(&mut self, down: &[Contact], lifts: &[Lift]) -> Vec<Gesture> {
@@ -124,7 +147,7 @@ impl Tracking {
                         }
                     }
                 }
-                Self::Pressed { id, origin } => {
+                Self::Pressed { id, origin, .. } => {
                     if let Some(lift) = lifts.iter().find(|lift| lift.id == id && !lift.cancelled) {
                         if origin.distance(lift.at) <= TAP_SLOP {
                             gestures.push(Gesture::Tap { at: lift.at });
@@ -208,9 +231,19 @@ impl Tracking {
                         last: contact.position,
                     };
                 } else {
+                    let held = match *self {
+                        Self::Pressed { id, held, .. } if id == contact.id => held.saturating_add(1),
+                        _ => 0,
+                    };
+                    if held == LONG_PRESS_TICKS {
+                        gestures.push(Gesture::LongPress {
+                            at: contact.position,
+                        });
+                    }
                     *self = Self::Pressed {
                         id: contact.id,
                         origin: contact.origin,
+                        held,
                     };
                 }
             }

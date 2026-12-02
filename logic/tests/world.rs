@@ -3,9 +3,12 @@ mod common;
 use arcade_empire_logic::crowd::Pop;
 use arcade_empire_logic::grid::Tile;
 use arcade_empire_logic::iso;
+use arcade_empire_logic::build::Command;
+use arcade_empire_logic::grid::{Edge, Side};
 use arcade_empire_logic::scene::{
     self, AlertBadge, ComboMark, ContactShadow, Effects, EmoteBadge, Exterior, GlowPool,
-    JackpotSprite, LevelPip, LitterSprite, Sparkler, StaffWalker, Trouble,
+    JackpotSprite, LayoutTile, LevelPip, LitterSprite, ObjectSprite, Sparkler, StaffWalker,
+    TrafficCar, Trouble,
 };
 use arcade_empire_logic::save::decode;
 use arcade_empire_logic::{
@@ -16,8 +19,8 @@ use common::{
     tap, tap_tile, PHONE,
 };
 use exact_game::{
-    Ambient, Camera, Component, Emitter, Entity, Environment, PointerPhase, Projection, Sim,
-    Sprite, ToneMapping, Transform, Vec2, Vec3,
+    Ambient, Camera, Component, Emitter, Entity, Environment, Offset, PointerPhase, Projection,
+    Sim, Sprite, ToneMapping, Transform, Vec2, Vec3,
 };
 
 fn view_height(game: &Sim<ArcadeEmpire>) -> f32 {
@@ -284,14 +287,148 @@ fn streets_pavements_and_gardens_surround_the_plot() {
         .iter()
         .any(|at| at.truncate() == iso::to_world(11.0, 52.0)));
     assert_eq!(outside(&game, "ground/road_dash_y").len(), side - 5);
-    assert_eq!(outside(&game, "world/lamp").len(), 24, "one every 4 tiles along both streets");
-    assert_eq!(outside(&game, "world/car_red_x").len(), 2);
-    assert_eq!(outside(&game, "world/car_blue_x").len(), 1);
-    assert_eq!(outside(&game, "world/car_gold_y").len(), 2);
-    assert_eq!(outside(&game, "world/bench_out").len(), 4);
-    assert!(outside(&game, "world/tree_a").len() + outside(&game, "world/tree_b").len() > 10);
-    assert!(outside(&game, "world/hedge").len() > 60);
+    for parked in ["world/car_red_x", "world/car_blue_x", "world/car_gold_y"] {
+        assert!(outside(&game, parked).is_empty(), "no car is parked in a lane: {parked}");
+    }
+    assert!(outside(&game, "world/tree_a").len() + outside(&game, "world/tree_b").len() > 40);
+    assert_eq!(outside(&game, "world/hedge").len(), 2 * side - 11, "the far side of both streets");
+    assert!(outside(&game, "world/planter").is_empty(), "the park has trees and no planters");
     assert!(drawn(&game, "ground/asphalt").is_empty(), "no street on the plot");
+    // The kerb is drawn with the plot, because an entrance clears its walkway.
+    for kerb in ["world/lamp", "world/bench_out", "world/bench_out_e"] {
+        assert!(outside(&game, kerb).is_empty(), "{kerb}");
+    }
+    assert_eq!(drawn(&game, "world/lamp").len(), 16 + 2, "8 on each kerb, 2 at the walkway");
+    assert_eq!(drawn(&game, "world/bench_out").len(), 4);
+    assert_eq!(drawn(&game, "world/bench_out_e").len(), 4);
+    assert_eq!(drawn(&game, "world/planter").len(), 5 + 4, "5 corners, 4 at the walkway");
+}
+
+/// The tile of a prop that is drawn at a position: the prop's south corner is on it.
+fn tile_under(at: Vec3) -> Tile {
+    let (x, y) = iso::to_floor(at.truncate());
+    Tile::new(x.round() as i32 - 1, y.round() as i32 - 1)
+}
+
+/// Every sprite of the game that shows one of the named atlas sprites, on the plot or around it.
+fn anywhere(game: &Sim<ArcadeEmpire>, name: &str) -> Vec<Vec3> {
+    let mut found = drawn(game, name);
+    found.extend(outside(game, name));
+    found
+}
+
+fn layout_at(game: &Sim<ArcadeEmpire>, name: &str, x: i32, y: i32) -> bool {
+    drawn(game, name).iter().any(|at| tile_under(*at) == Tile::new(x, y))
+}
+
+#[test]
+fn every_bench_stands_on_the_pavement_next_to_the_plot_and_none_on_grass() {
+    let mut game = start();
+    game.world_mut().resource_mut::<Arcade>().cash = 100_000;
+    let edge = Arcade::PLOT_SIZE;
+    let check = |game: &Sim<ArcadeEmpire>| {
+        let front: Vec<Tile> = anywhere(game, "world/bench_out").into_iter().map(tile_under).collect();
+        let side: Vec<Tile> = anywhere(game, "world/bench_out_e").into_iter().map(tile_under).collect();
+        assert!(!front.is_empty() && !side.is_empty());
+        for bench in &front {
+            assert_eq!(bench.y, edge, "{bench:?}");
+            assert!(bench.x % 8 == 4 && (0..edge).contains(&bench.x), "{bench:?}");
+        }
+        for bench in &side {
+            assert_eq!(bench.x, edge, "{bench:?}");
+            assert!(bench.y % 8 == 4 && (0..edge).contains(&bench.y), "{bench:?}");
+        }
+        for bench in front.iter().chain(&side) {
+            assert_eq!(scene::exterior_ground(bench.x, bench.y), "ground/paver", "{bench:?}");
+        }
+        // Every grass tile, on the plot and around it, holds a tree, a hedge or nothing.
+        for name in ["world/lamp", "world/planter"] {
+            for at in outside(game, name) {
+                let tile = tile_under(at);
+                assert_ne!(scene::exterior_ground(tile.x, tile.y), "ground/grass", "{name}");
+            }
+        }
+    };
+    check(&game);
+    // More land and a second room change the yard, and the benches stay on the pavement.
+    post(&mut game, "tool floor checker_purple");
+    let (from, to) = (common::screen_of(&game, 27, 36), common::screen_of(&game, 30, 38));
+    drag(&mut game, from, to);
+    assert_eq!(game.world().resource::<Arcade>().plot.floor_count(), 36 + 12);
+    check(&game);
+}
+
+#[test]
+fn the_row_of_pavement_that_guests_walk_on_and_the_lanes_of_the_streets_are_clear() {
+    let game = start();
+    let edge = Arcade::PLOT_SIZE;
+    for along in scene::EXTERIOR_MIN..=scene::EXTERIOR_MAX {
+        for across in edge + 1..=edge + 4 {
+            assert_eq!(scene::exterior_prop(along, across), None, "({along}, {across})");
+            assert_eq!(scene::exterior_prop(across, along), None, "({across}, {along})");
+        }
+    }
+    // Nothing of the plot's layout stands there either.
+    let props = ["world/lamp", "world/planter", "world/bench_out", "world/bench_out_e", "world/hedge"];
+    for name in props {
+        for at in anywhere(&game, name) {
+            let tile = tile_under(at);
+            let clear = |along: i32| !(edge + 1..=edge + 4).contains(&along);
+            assert!(clear(tile.x) && clear(tile.y), "{name} at {tile:?}");
+        }
+    }
+}
+
+#[test]
+fn an_entrance_clears_its_walkway_on_the_kerb_and_gets_planters_and_lamps_beside_it() {
+    let mut game = start();
+    let edge = Arcade::PLOT_SIZE;
+    // The first door is in column 24. The kerb is clear there, with a planter on each side.
+    for name in ["world/lamp", "world/planter", "world/bench_out"] {
+        assert!(!layout_at(&game, name, 24, edge), "{name}");
+    }
+    assert!(layout_at(&game, "world/planter", 23, edge) && layout_at(&game, "world/planter", 25, edge));
+    // The lot ends at row 40. Planters stand where the walkway leaves it, and lamps follow.
+    for x in [23, 25] {
+        assert!(layout_at(&game, "world/planter", x, 41), "{x}");
+        assert!(layout_at(&game, "world/lamp", x, 43));
+        assert!(!layout_at(&game, "world/lamp", x, 47), "the kerb has planters here");
+    }
+    // Column 26 has a lamp on the kerb until a second door opens there.
+    assert!(layout_at(&game, "world/lamp", 26, edge));
+    let lights = |game: &Sim<ArcadeEmpire>| -> usize {
+        let mut sprites = game.world().query::<&Sprite>().with::<LayoutTile>();
+        sprites.iter().filter(|(_, sprite)| sprite.texture == "glow.tex").count()
+    };
+    assert_eq!(lights(&game), 2 * drawn(&game, "world/lamp").len());
+    {
+        let (catalog, tuning) = (common::catalog(), common::tuning());
+        let mut arcade = game.world_mut().resource_mut::<Arcade>();
+        let door = Command::SetDoor {
+            edge: Edge::new(26, 39, Side::North),
+            open: true,
+        };
+        arcade.apply(&catalog, &tuning, door).unwrap();
+    }
+    game.run(40.0);
+    assert!(!layout_at(&game, "world/lamp", 26, edge), "the walkway crosses the kerb here");
+    assert!(layout_at(&game, "world/planter", 25, edge) && layout_at(&game, "world/planter", 27, edge));
+    assert!(!layout_at(&game, "world/planter", 24, edge) && !layout_at(&game, "world/planter", 26, edge));
+    assert_eq!(lights(&game), 2 * drawn(&game, "world/lamp").len(), "a lamp takes its lights along");
+    // A door to the side street clears its row of the side kerb.
+    assert!(layout_at(&game, "world/bench_out_e", edge, 36));
+    {
+        let (catalog, tuning) = (common::catalog(), common::tuning());
+        let mut arcade = game.world_mut().resource_mut::<Arcade>();
+        let door = Command::SetDoor {
+            edge: Edge::new(27, 36, Side::West),
+            open: true,
+        };
+        arcade.apply(&catalog, &tuning, door).unwrap();
+    }
+    game.run(40.0);
+    assert!(!layout_at(&game, "world/bench_out_e", edge, 36));
+    assert!(layout_at(&game, "world/planter", edge, 35) && layout_at(&game, "world/planter", edge, 37));
 }
 
 #[test]
@@ -314,12 +451,38 @@ fn the_street_plan_puts_roads_crossings_and_props_where_the_design_says() {
     assert_eq!(scene::exterior_ground(edge + 1, edge + 3), "ground/crosswalk_x");
     assert_eq!(scene::exterior_ground(edge + 3, edge + 1), "ground/crosswalk_y");
     assert_eq!(scene::exterior_ground(-3, -3), "ground/grass");
-    assert_eq!(scene::exterior_prop(6, edge), Some(("world/lamp", 1, 1)));
-    assert_eq!(scene::exterior_prop(edge, 10), Some(("world/lamp", 1, 1)));
-    assert_eq!(scene::exterior_prop(9, edge + 2), Some(("world/car_blue_x", 2, 1)));
-    assert_eq!(scene::exterior_prop(edge + 2, 16), Some(("world/car_gold_y", 1, 2)));
+    // The kerb: a lamp every 6 tiles, a bench every 8, and a planter at each corner.
+    let prop = |x: i32, y: i32| scene::exterior_prop(x, y).map(|(name, _, _)| name);
+    for along in [2, 8, 14, 20, 26, 32, 38, 44] {
+        assert_eq!(prop(along, edge), Some("world/lamp"), "{along}");
+        assert_eq!(prop(edge, along), Some("world/lamp"), "{along}");
+    }
+    for along in [4, 12, 28, 36] {
+        assert_eq!(prop(along, edge), Some("world/bench_out"), "{along}");
+        assert_eq!(prop(edge, along), Some("world/bench_out_e"), "{along}");
+    }
+    for corner in [(0, edge), (edge - 1, edge), (edge, 0), (edge, edge - 1), (edge, edge)] {
+        assert_eq!(prop(corner.0, corner.1), Some("world/planter"), "{corner:?}");
+    }
+    let planters = (scene::EXTERIOR_MIN..=scene::EXTERIOR_MAX)
+        .flat_map(|y| (scene::EXTERIOR_MIN..=scene::EXTERIOR_MAX).map(move |x| (x, y)))
+        .filter(|(x, y)| prop(*x, *y) == Some("world/planter"))
+        .count();
+    assert_eq!(planters, 5, "planters stand at the corners of the kerb and nowhere else");
+    assert_eq!(prop(-3, edge), None, "the kerb beside the park is bare");
+    assert_eq!(scene::exterior_prop(9, edge + 2), None, "no car is parked in a lane");
+    assert_eq!(scene::exterior_prop(edge + 2, 16), None);
     assert_eq!(scene::exterior_prop(10, edge + 6), Some(("world/hedge", 1, 1)));
     assert_eq!(scene::exterior_prop(edge + 3, edge + 6), None, "the road stays open");
+    // The park behind the plot has trees and nothing else.
+    for y in scene::EXTERIOR_MIN..edge {
+        for x in scene::EXTERIOR_MIN..edge {
+            if x < 0 || y < 0 {
+                let tree = prop(x, y);
+                assert!(matches!(tree, None | Some("world/tree_a" | "world/tree_b")), "{tree:?}");
+            }
+        }
+    }
     for along in scene::EXTERIOR_MIN..edge {
         assert_eq!(scene::exterior_prop(-1, along), None, "clear of the plot");
         assert_eq!(scene::exterior_prop(along, -1), None, "clear of the plot");
@@ -329,11 +492,12 @@ fn the_street_plan_puts_roads_crossings_and_props_where_the_design_says() {
 #[test]
 fn every_lamp_throws_a_warm_pool_of_light_on_the_pavement() {
     let game = start();
-    let lamps = outside(&game, "world/lamp");
+    let lamps = drawn(&game, "world/lamp");
+    assert_eq!(lamps.len(), 18);
     let pools: Vec<(Vec3, Vec2)> = game
         .world()
         .query::<(&Transform, &Sprite)>()
-        .with::<Exterior>()
+        .with::<LayoutTile>()
         .iter()
         .filter(|(_, (_, sprite))| sprite.texture == "glow.tex")
         .map(|(_, (transform, sprite))| (transform.position, sprite.size))
@@ -484,9 +648,8 @@ fn the_first_retro_row_is_celebrated_with_marks_notes_sparkles_and_a_banner() {
     assert!(game.take_messages().contains(&"haptic success".to_owned()));
     game.run(300.0);
     // The combo's three notes play 4 ticks apart. The first plays in the tick of the layout
-    // change, where the scene draws the whole plot again: those lines fill the journal, so the
-    // first note is not read from it.
-    let note_ticks: Vec<u64> = ["note_e5", "note_g5"]
+    // change. The scene writes only the sprites that changed, so the journal keeps the note.
+    let note_ticks: Vec<u64> = ["note_c5", "note_e5", "note_g5"]
         .iter()
         .map(|note| {
             assert_eq!(sounds(&game, note), 1, "{note}");
@@ -497,7 +660,7 @@ fn the_first_retro_row_is_celebrated_with_marks_notes_sparkles_and_a_banner() {
             line.unwrap().tick
         })
         .collect();
-    assert_eq!(note_ticks[1] - note_ticks[0], 4);
+    assert_eq!([note_ticks[1] - note_ticks[0], note_ticks[2] - note_ticks[1]], [4, 4]);
     assert_eq!(
         arcade_empire_logic::COMBO_FANFARE,
         [("note_c5", 0), ("note_e5", 4), ("note_g5", 8)]
@@ -850,4 +1013,379 @@ fn an_hour_away_opens_the_welcome_panel_with_the_money_and_a_tip() {
     );
     post(&mut later, "dismiss welcome");
     assert!(!later.world().resource::<Player>().ui.cheer.welcome.show);
+}
+
+fn apply(game: &mut Sim<ArcadeEmpire>, command: Command) {
+    let (catalog, tuning) = (common::catalog(), common::tuning());
+    let mut arcade = game.world_mut().resource_mut::<Arcade>();
+    arcade.apply(&catalog, &tuning, command).unwrap();
+}
+
+fn row(y: i32, from: i32, to: i32) -> Vec<Edge> {
+    (from..=to).map(|x| Edge::new(x, y, Side::North)).collect()
+}
+
+#[test]
+fn a_doorway_in_an_interior_wall_is_an_archway_and_the_entrance_keeps_its_door() {
+    let mut game = start();
+    place(&mut game, "cabinet_retro", &[(21, 33)]);
+    for part in ["arch_n", "arch_w", "door_n", "door_w"] {
+        assert!(drawn(&game, &format!("walls/brick/{part}")).is_empty(), "{part}");
+    }
+    let run = Command::SetInteriorWalls {
+        edges: row(35, 21, 26),
+        present: true,
+        auto_door: true,
+    };
+    apply(&mut game, run);
+    game.run(40.0);
+    let arch = drawn(&game, "walls/brick/arch_n");
+    assert_eq!(arch.len(), 1);
+    assert_eq!(arch[0].truncate(), iso::to_world(24.0, 36.0), "on the tile (23, 35)");
+    assert_eq!(back_wall(&game, "back_n").len(), 6 + 5, "the back wall and five of the run");
+    assert!(drawn(&game, "walls/brick/door_n").is_empty(), "no heavy door inside the room");
+    assert_eq!(drawn(&game, "walls/brick/gate_s").len(), 1, "the entrance is as it was");
+    // A doorway in a wall that runs along y is the other archway.
+    let column: Vec<Edge> = (33..=34).map(|y| Edge::new(24, y, Side::West)).collect();
+    let run = Command::SetInteriorWalls {
+        edges: column,
+        present: true,
+        auto_door: false,
+    };
+    apply(&mut game, run);
+    let door = Command::SetDoor {
+        edge: Edge::new(24, 34, Side::West),
+        open: true,
+    };
+    apply(&mut game, door);
+    game.run(40.0);
+    let arch = drawn(&game, "walls/brick/arch_w");
+    assert_eq!(arch.len(), 1);
+    assert_eq!(arch[0].truncate(), iso::to_world(25.0, 35.0));
+    assert!(drawn(&game, "walls/brick/door_w").is_empty());
+    // An entrance in a back wall is a door, as before.
+    let back = Command::SetDoor {
+        edge: Edge::new(22, 33, Side::North),
+        open: true,
+    };
+    apply(&mut game, back);
+    game.run(40.0);
+    assert_eq!(drawn(&game, "walls/brick/door_n").len(), 1);
+    assert_eq!(drawn(&game, "walls/brick/arch_n").len(), 1);
+}
+
+#[test]
+fn an_interior_wall_with_an_item_behind_it_lets_the_item_show_through() {
+    let mut game = start();
+    place(&mut game, "cabinet_retro", &[(22, 34)]);
+    let run = Command::SetInteriorWalls {
+        edges: row(35, 21, 24),
+        present: true,
+        auto_door: true,
+    };
+    apply(&mut game, run);
+    game.run(40.0);
+    let walls = |game: &Sim<ArcadeEmpire>| -> Vec<(Vec2, f32)> {
+        let atlas = atlas();
+        let frames: Vec<[u16; 4]> = ["", ".1", ".2"]
+            .iter()
+            .map(|variant| atlas.find(&format!("walls/brick/back_n{variant}")).unwrap().frame())
+            .collect();
+        // A wall on the north side of a tile of row 35 is drawn at the tile's south corner.
+        let mut sprites = game.world().query::<(&Transform, &Sprite)>().with::<LayoutTile>();
+        let mut found: Vec<(Vec2, f32)> = sprites
+            .iter()
+            .filter(|(_, (_, sprite))| frames.contains(&sprite.frame))
+            .map(|(_, (transform, sprite))| (transform.position.truncate(), sprite.color.0[3]))
+            .filter(|(at, _)| iso::to_floor(*at).1.round() == 36.0)
+            .collect();
+        found.sort_by(|a, b| a.0.x.total_cmp(&b.0.x));
+        found
+    };
+    let alphas = |game: &Sim<ArcadeEmpire>| -> Vec<(i32, f32)> {
+        let all = walls(game).into_iter();
+        all.map(|(at, alpha)| (iso::to_floor(at).0.round() as i32 - 1, alpha)).collect()
+    };
+    // The wall on the tile (22, 35) stands in front of the cabinet on (22, 34).
+    assert_eq!(alphas(&game), [(21, 1.0), (22, 0.78), (23, 1.0), (24, 1.0)]);
+    // The cabinet moves one tile, and the cutaway moves with it.
+    post(&mut game, "tool inspect");
+    tap_tile(&mut game, 22, 34);
+    post(&mut game, "move");
+    tap_tile(&mut game, 24, 34);
+    assert_eq!(alphas(&game), [(21, 1.0), (22, 1.0), (23, 1.0), (24, 0.78)]);
+}
+
+fn cars(game: &Sim<ArcadeEmpire>) -> Vec<(Entity, TrafficCar)> {
+    let mut cars = game.world().query::<&TrafficCar>();
+    cars.iter().map(|(entity, car)| (entity, *car)).collect()
+}
+
+#[test]
+fn eight_cars_drive_on_four_lanes_and_keep_to_the_right() {
+    let edge = Arcade::PLOT_SIZE as f32;
+    let plan = scene::traffic_plan();
+    assert_eq!(plan.len(), 8);
+    let hz = 60;
+    for (index, car) in plan.iter().enumerate() {
+        assert_eq!(usize::from(car.lane), index / 2, "two cars to a lane");
+        assert_eq!(car.speed, scene::TRAFFIC_SPEED);
+        let (x0, y0, _) = scene::traffic_at(car, 100, hz);
+        let (x1, y1, _) = scene::traffic_at(car, 101, hz);
+        let step = scene::TRAFFIC_SPEED / hz as f32;
+        let moved = (x1 - x0, y1 - y0);
+        let (row, column, wanted) = match car.lane {
+            0 => (Some(edge + 2.5), None, (-step, 0.0)),
+            1 => (Some(edge + 4.5), None, (step, 0.0)),
+            2 => (None, Some(edge + 2.5), (0.0, step)),
+            _ => (None, Some(edge + 4.5), (0.0, -step)),
+        };
+        assert!(row.is_none_or(|row| y0 == row && y1 == row), "lane {}", car.lane);
+        assert!(column.is_none_or(|column| x0 == column && x1 == column), "lane {}", car.lane);
+        // A car that goes back to the start of its lane at this tick moves by a lap less.
+        let near = |a: f32, b: f32| (a - b).abs() < 1e-3 || (a - b).abs() > scene::LANE_SPAN - 1.0;
+        assert!(near(moved.0, wanted.0) && near(moved.1, wanted.1), "lane {}: {moved:?}", car.lane);
+    }
+    // The two cars of a lane are half a lap apart.
+    for pair in plan.chunks(2) {
+        let apart = (pair[0].phase - pair[1].phase).abs();
+        assert!((apart - 0.5).abs() < 1e-6, "{apart}");
+    }
+}
+
+#[test]
+fn cars_of_the_two_streets_never_meet_at_the_crossing() {
+    let plan = scene::traffic_plan();
+    let hz = 60;
+    let lap_ticks = (scene::LANE_SPAN / scene::TRAFFIC_SPEED * hz as f32).round() as u64;
+    assert_eq!(lap_ticks, 1_200, "a lap is 20 seconds");
+    let middle = scene::CROSSING_MIDDLE;
+    // The crossing is 3 tiles wide. A car is in it when its middle is nearer than this.
+    let reach = 1.5 + scene::CAR_HALF_LENGTH;
+    let mut crossings = [0u32; 2];
+    let mut nearest = f32::MAX;
+    for tick in 0..2 * lap_ticks {
+        let places: Vec<(u8, f32, f32)> = plan
+            .iter()
+            .map(|car| (car.lane, scene::traffic_at(car, tick, hz)))
+            .map(|(lane, (x, y, _))| (lane, x, y))
+            .collect();
+        let front = places.iter().filter(|(lane, x, _)| *lane < 2 && (x - middle).abs() < reach);
+        let side = places.iter().filter(|(lane, _, y)| *lane >= 2 && (y - middle).abs() < reach);
+        let (front, side) = (front.count(), side.count());
+        assert!(front == 0 || side == 0, "tick {tick}: {front} and {side} cars in the crossing");
+        crossings[0] += u32::from(front > 0);
+        crossings[1] += u32::from(side > 0);
+        // No two cars overlap anywhere: each is 2 tiles long and less than 1 tile wide.
+        for (a, first) in places.iter().enumerate() {
+            for second in &places[a + 1..] {
+                let half = |lane: u8| if lane < 2 { (1.0, 0.5) } else { (0.5, 1.0) };
+                let (first_half, second_half) = (half(first.0), half(second.0));
+                let gap_x = (first.1 - second.1).abs() - first_half.0 - second_half.0;
+                let gap_y = (first.2 - second.2).abs() - first_half.1 - second_half.1;
+                nearest = nearest.min(gap_x.max(gap_y));
+            }
+        }
+    }
+    assert!(crossings[0] > 100 && crossings[1] > 100, "both streets use the crossing");
+    assert!(nearest >= 0.0, "two cars overlap by {nearest} tiles");
+    // The cars of one street cross a quarter of a lap after the cars of the other street.
+    let in_crossing = |car: &TrafficCar| -> u64 {
+        let best = (0..lap_ticks / 2).min_by(|a, b| {
+            let off = |tick: u64| {
+                let (x, y, _) = scene::traffic_at(car, tick, hz);
+                (if car.lane < 2 { x } else { y } - middle).abs()
+            };
+            off(*a).total_cmp(&off(*b))
+        });
+        best.unwrap()
+    };
+    let front = in_crossing(&plan[0]) as i64;
+    let side = in_crossing(&plan[4]) as i64;
+    let apart = (front - side).rem_euclid(lap_ticks as i64 / 2);
+    assert_eq!(apart, lap_ticks as i64 / 4, "front at tick {front}, side at tick {side}");
+}
+
+#[test]
+fn a_car_has_no_size_while_it_goes_back_to_the_start_of_its_lane() {
+    let plan = scene::traffic_plan();
+    let hz = 60;
+    let lap_ticks = 1_200;
+    let first = scene::EXTERIOR_MIN as f32;
+    let last = scene::EXTERIOR_MAX as f32 + 1.0;
+    for car in &plan {
+        let mut hidden = 0;
+        let mut before = scene::traffic_at(car, 0, hz);
+        for tick in 1..=lap_ticks {
+            let now = scene::traffic_at(car, tick, hz);
+            let along = |place: (f32, f32, bool)| if car.lane < 2 { place.0 } else { place.1 };
+            // A shown car is on the part of the street that is drawn.
+            if now.2 {
+                assert!((first..=last).contains(&along(now)), "lane {}: {}", car.lane, along(now));
+            }
+            hidden += u32::from(!now.2);
+            // The jump from one end of the lane to the other is between two hidden ticks, so
+            // the renderer has no car to draw on the way.
+            if (along(now) - along(before)).abs() > 1.0 {
+                assert!(!now.2 && !before.2, "lane {} jumps at tick {tick}", car.lane);
+            }
+            before = now;
+        }
+        let margin_ticks = (2.0 * scene::LANE_MARGIN / scene::TRAFFIC_SPEED * hz as f32) as u32;
+        assert!(hidden.abs_diff(margin_ticks) <= 2, "{hidden} hidden ticks, {margin_ticks} wanted");
+    }
+}
+
+#[test]
+fn the_cars_are_drawn_where_they_drive_and_the_simulation_rests() {
+    let mut game = start();
+    let all = cars(&game);
+    assert_eq!(all.len(), 24, "a body, a headlight and a rear light for each of 8 cars");
+    for part in [scene::CAR_BODY, scene::CAR_HEADLIGHT, scene::CAR_TAILLIGHT] {
+        assert_eq!(all.iter().filter(|(_, car)| car.part == part).count(), 8);
+    }
+    assert!(all.iter().all(|(entity, _)| game.world().has::<Ambient>(*entity)));
+    // The lights are bright enough to bloom.
+    let tints = |part: u8| -> Vec<[f32; 4]> {
+        let of_part = all.iter().filter(|(_, car)| car.part == part);
+        of_part.map(|(entity, _)| game.world().require::<Sprite>(*entity).color.0).collect()
+    };
+    assert_eq!(tints(scene::CAR_HEADLIGHT), [[1.45, 1.25, 0.72, 0.34]; 8]);
+    assert_eq!(tints(scene::CAR_TAILLIGHT), [[1.60, 0.16, 0.24, 0.55]; 8]);
+    // Each body shows a car that faces the way its lane goes.
+    let atlas = atlas();
+    for (entity, car) in all.iter().filter(|(_, car)| car.part == scene::CAR_BODY) {
+        let facing = [2, 0, 1, 3][usize::from(car.lane)];
+        let frame = game.world().require::<Sprite>(*entity).frame;
+        let colours = ["red", "blue", "gold", "mint"];
+        let shows = |colour: &&str| {
+            let name = format!("world/car_{colour}.{facing}");
+            atlas.find(&name).unwrap().frame() == frame
+        };
+        assert!(colours.iter().any(shows), "lane {}", car.lane);
+    }
+    let poses = |game: &Sim<ArcadeEmpire>| -> Vec<(Vec3, Offset)> {
+        let poses = all.iter().map(|(entity, _)| {
+            let at = game.world().require::<Transform>(*entity).position;
+            (at, *game.world().get::<Offset>(*entity).unwrap())
+        });
+        poses.collect()
+    };
+    let before = poses(&game);
+    let tick_before = game.world().tick();
+    game.run(1_000.0);
+    let after = poses(&game);
+    let tick = game.world().tick();
+    assert!(tick > tick_before);
+    let mut moved = 0;
+    for (index, (entity, car)) in all.iter().enumerate() {
+        assert_eq!(after[index].0, before[index].0, "the simulation leaves the car alone");
+        let (x, y, shown) = scene::traffic_at(car, tick, 60);
+        let (home_x, home_y, _) = scene::traffic_at(car, 0, 60);
+        let offset = after[index].1 .0;
+        let wanted = iso::to_world(x - home_x, y - home_y);
+        assert_eq!(offset.position.truncate(), wanted, "{entity:?}");
+        assert_eq!(offset.scale, if shown { Vec3::ONE } else { Vec3::ZERO });
+        // The light on the road keeps its depth, and the body takes the depth of its place.
+        let depth = if car.part == scene::CAR_HEADLIGHT { 0.0 } else { (x - home_x) + (y - home_y) };
+        assert_eq!(offset.position.z, depth);
+        moved += usize::from(after[index].1 != before[index].1);
+    }
+    assert_eq!(moved, 24, "every part of every car moved in a second");
+    // The cars are no reason for the simulation to stay awake: they report no work, and no
+    // component of theirs changes. The arcade's own clock is the one thing that still runs.
+    let settled = game.settle();
+    let why = game.world().journal().iter().last().map(|event| event.line.clone());
+    let only_the_arcade = why
+        .as_deref()
+        .is_some_and(|line| line.ends_with("settle exhausted: resource.Arcade"));
+    assert!(settled || only_the_arcade, "{why:?}");
+}
+
+#[test]
+fn a_layout_change_writes_the_sprites_that_changed_and_leaves_the_others() {
+    let mut game = start();
+    let layout = |game: &Sim<ArcadeEmpire>| -> Vec<Entity> {
+        let mut tiles = game.world().query::<&LayoutTile>();
+        tiles.iter().map(|(entity, _)| entity).collect()
+    };
+    let journal_from = |game: &Sim<ArcadeEmpire>, tick: u64| -> usize {
+        let journal = game.world().journal();
+        let lines = journal.iter().filter(|event| event.tick >= tick);
+        lines.filter(|event| event.line.contains("spawn #")).count()
+    };
+    let before = layout(&game);
+    assert!(before.len() > 48 * 48, "{} sprites of the plot", before.len());
+    // One more floor tile changes its ground and the walls around it.
+    let tick = game.world().tick();
+    post(&mut game, "tool floor checker_purple");
+    tap_tile(&mut game, 27, 33);
+    assert_eq!(game.world().resource::<Arcade>().plot.floor_count(), 37);
+    let after = layout(&game);
+    let kept = after.iter().filter(|entity| before.contains(entity)).count();
+    let (made, gone) = (after.len() - kept, before.len() - kept);
+    assert!(made <= 4 && gone <= 4, "{made} made and {gone} gone of {}", before.len());
+    assert!(journal_from(&game, tick) <= 8, "{} spawns and despawns", journal_from(&game, tick));
+    // An item is one sprite of its own, and the plot's sprites stay.
+    let tick = game.world().tick();
+    let before = layout(&game);
+    place(&mut game, "cabinet_retro", &[(22, 34)]);
+    assert_eq!(layout(&game), before);
+    assert_eq!(count::<ObjectSprite>(&game), 1);
+    let cabinet = game.world().named("object-1").unwrap();
+    place(&mut game, "plant_palm", &[(24, 36)]);
+    assert_eq!(game.world().named("object-1"), Some(cabinet), "the first item keeps its sprite");
+    assert_eq!(count::<ObjectSprite>(&game), 2);
+    // A moved item moves its sprite.
+    tap_tile(&mut game, 22, 34);
+    post(&mut game, "move");
+    tap_tile(&mut game, 25, 34);
+    assert_eq!(game.world().named("object-1"), Some(cabinet));
+    let at = game.world().require::<Transform>("object-1").position;
+    assert_eq!(at.truncate(), iso::to_world(26.0, 35.0));
+    post(&mut game, "sell");
+    assert_eq!(count::<ObjectSprite>(&game), 1);
+    assert!(game.world().named("object-1").is_none());
+    assert_eq!(layout(&game), before);
+    // The whole of this play wrote a few lines, where one rebuild of the plot wrote thousands.
+    let lines = journal_from(&game, tick);
+    assert!(lines < 150, "{lines} spawns and despawns");
+}
+
+#[test]
+fn the_diffed_layout_draws_the_same_plot_as_a_fresh_world() {
+    let pictures = |game: &Sim<ArcadeEmpire>| -> Vec<(String, [u16; 4], [f32; 4])> {
+        let mut sprites = game.world().query::<(&Transform, &Sprite)>().with::<LayoutTile>();
+        let mut found: Vec<(String, [u16; 4], [f32; 4])> = sprites
+            .iter()
+            .map(|(_, (transform, sprite))| {
+                (format!("{:?}", transform.position), sprite.frame, sprite.color.0)
+            })
+            .collect();
+        found.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        found
+    };
+    // Many edits, one after the other.
+    let mut game = start();
+    game.world_mut().resource_mut::<Arcade>().cash = 100_000;
+    post(&mut game, "tool floor checker_purple");
+    let (from, to) = (common::screen_of(&game, 27, 34), common::screen_of(&game, 29, 37));
+    drag(&mut game, from, to);
+    place(&mut game, "cabinet_retro", &[(21, 33), (25, 33)]);
+    apply(&mut game, Command::SetInteriorWalls { edges: row(35, 21, 26), present: true, auto_door: true });
+    apply(&mut game, Command::SetDoor { edge: Edge::new(30, 36, Side::West), open: true });
+    apply(&mut game, Command::SetDoor { edge: Arcade::START_DOOR, open: false });
+    apply(&mut game, Command::RemoveFloor { from: Tile::new(26, 38), to: Tile::new(26, 38) });
+    game.run(100.0);
+    // The same arcade in a world that draws it in one step.
+    let saved = arcade_empire_logic::save::encode(&game.world().resource::<Arcade>(), 0.0);
+    let mut fresh = start();
+    post(&mut fresh, &format!("load 0 {saved}"));
+    assert_eq!(
+        fresh.world().resource::<Arcade>().plot,
+        game.world().resource::<Arcade>().plot
+    );
+    let (edited, loaded) = (pictures(&game), pictures(&fresh));
+    assert_eq!(edited.len(), loaded.len());
+    assert_eq!(edited, loaded);
 }

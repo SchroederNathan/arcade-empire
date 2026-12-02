@@ -20,6 +20,7 @@ pub mod manage;
 pub mod objects;
 pub mod path;
 pub mod perks;
+pub mod pick;
 pub mod play;
 pub mod plot;
 pub mod save;
@@ -62,6 +63,9 @@ pub struct Lens {
     pub motion: PanMotion,
     /// The canvas size in points, once the host has reported one.
     pub viewport: Vec2,
+    /// Where the pointer was at the last tick. A pointer that moved without a contact hovers.
+    /// The pointer of a finger that lifted rests, and it does not hover.
+    pub pointer_seen: Vec2,
 }
 
 /// The player's tool and selection.
@@ -153,6 +157,10 @@ struct Beat {
 const WHEEL_PER_DOUBLING: f32 = 400.0;
 /// Art pixels per second that the keyboard pans at zoom 1.
 const KEY_PAN_SPEED: f32 = 480.0;
+/// A contact that carries an item this near to the border of the canvas scrolls the camera.
+const EDGE_SCROLL_POINTS: f32 = 56.0;
+/// Art pixels per second that the camera scrolls at zoom 1 when the contact is at the border.
+const EDGE_SCROLL_SPEED: f32 = 320.0;
 
 pub struct ArcadeEmpire;
 impl Game for ArcadeEmpire {
@@ -193,6 +201,9 @@ impl Game for ArcadeEmpire {
         w.register::<scene::JackpotSprite>();
         w.register::<scene::Trouble>();
         w.register::<scene::Sparkler>();
+        w.register::<scene::LayoutTile>();
+        w.register::<scene::ObjectSprite>();
+        w.register::<scene::TrafficCar>();
         w.register_resource::<AudioGate>();
     }
 
@@ -552,17 +563,16 @@ fn read_pointers(w: &mut World, input: &Input) -> Vec<Gesture> {
     drop(lens);
     let mut ghost_drag = w.resource::<Player>().ui.ghost_dragging;
     if !tool_drags && viewport != Vec2::ZERO {
-        if let Ok(catalog) = w.table::<Catalog>(catalog::TABLE) {
+        if let (Ok(catalog), Ok(atlas)) = (
+            w.table::<Catalog>(catalog::TABLE),
+            w.table::<atlas::Atlas>(atlas::TABLE),
+        ) {
             for gesture in &gestures {
                 if let Gesture::DragStart { from } = *gesture {
-                    let floor_pt = iso::to_floor(view_snapshot.to_world(viewport, from));
-                    let on_ghost = {
-                        let arcade = w.resource::<Arcade>();
-                        let player = w.resource::<Player>();
-                        play::point_on_ghost(&arcade, &player.ui, catalog, floor_pt)
-                    };
-                    if on_ghost {
-                        w.resource_mut::<Player>().ui.ghost_dragging = true;
+                    let at = view_snapshot.to_world(viewport, from);
+                    let arcade = w.resource::<Arcade>();
+                    let mut player = w.resource_mut::<Player>();
+                    if play::grab_ghost(&arcade, &mut player.ui, catalog, atlas, at) {
                         ghost_drag = true;
                     }
                 }
@@ -597,6 +607,17 @@ fn read_pointers(w: &mut World, input: &Input) -> Vec<Gesture> {
     if camera_can_pan && !panned && matches!(lens.tracking, Tracking::Dragging { .. }) {
         lens.motion.hold(dt);
     }
+    // One contact that carries an item to the border of the canvas scrolls the camera on.
+    let mut edge_scrolling = false;
+    if let ([contact], true) = (down.as_slice(), ghost_drag && viewport != Vec2::ZERO) {
+        let push = view::edge_push(viewport, contact.position, EDGE_SCROLL_POINTS);
+        if push != Vec2::ZERO {
+            lens.motion.stop();
+            let zoom = lens.view.zoom;
+            lens.view.centre += Vec2::new(push.x, -push.y) * EDGE_SCROLL_SPEED * dt / zoom;
+            edge_scrolling = true;
+        }
+    }
     let wheel = input.wheel().y;
     if wheel != 0.0 && viewport != Vec2::ZERO {
         lens.motion.target_zoom = None;
@@ -623,6 +644,9 @@ fn read_pointers(w: &mut World, input: &Input) -> Vec<Gesture> {
     drop(lens);
     if camera_moving {
         w.busy("camera gliding");
+    }
+    if edge_scrolling {
+        w.busy("carrying an item at the border of the canvas");
     }
     gestures
 }
@@ -727,20 +751,44 @@ fn keep(w: &mut World, input: &Input) {
 
 /// Applies the HUD's messages, the shortcut keys and the pointer gestures to the arcade.
 fn play(w: &mut World, input: &Input, gestures: &[Gesture], beat: &mut Beat) {
-    let (Ok(catalog), Ok(tuning), Ok(perks)) = (
+    let (Ok(catalog), Ok(atlas), Ok(tuning), Ok(perks)) = (
         w.table::<Catalog>(catalog::TABLE),
+        w.table::<atlas::Atlas>(atlas::TABLE),
         w.table::<Tuning>(tuning::TABLE),
         w.table::<Perks>(perks::TABLE),
     ) else {
         return;
     };
-    let (view, viewport) = {
+    let (view, viewport, pinching) = {
         let lens = w.resource::<Lens>();
-        (lens.view, lens.viewport)
+        let pinching = matches!(lens.tracking, Tracking::Pinching { .. });
+        (lens.view, lens.viewport, pinching)
     };
-    let floor = |screen: Vec2| iso::to_floor(view.to_world(viewport, screen));
+    let world = |screen: Vec2| view.to_world(viewport, screen);
+    let floor = |screen: Vec2| iso::to_floor(world(screen));
     let focus = play::tile_of(iso::to_floor(view.centre));
     let tick = w.tick();
+    // A second contact, or a contact that the host took away, ends a carry and moves nothing.
+    let interrupted = pinching
+        || input
+            .pointer_events()
+            .iter()
+            .any(|edge| edge.phase == PointerPhase::Cancel);
+    let down: Vec<Vec2> = input
+        .pointers()
+        .iter()
+        .filter(|pointer| pointer.down)
+        .map(|pointer| pointer.position)
+        .collect();
+    let hovers = {
+        let seen = w.resource::<Lens>().pointer_seen;
+        let at = input.pointer().map_or(seen, |pointer| pointer.position);
+        if at != seen {
+            w.resource_mut::<Lens>().pointer_seen = at;
+        }
+        at != seen && down.is_empty()
+    };
+    let mut lifted_at = None;
     let feedback = {
         let mut arcade = w.resource_mut::<Arcade>();
         let mut player = w.resource_mut::<Player>();
@@ -748,6 +796,7 @@ fn play(w: &mut World, input: &Input, gestures: &[Gesture], beat: &mut Beat) {
             arcade: &mut arcade,
             ui: &mut player.ui,
             catalog,
+            atlas,
             tuning,
             perks,
             tick,
@@ -769,45 +818,60 @@ fn play(w: &mut World, input: &Input, gestures: &[Gesture], beat: &mut Beat) {
             }
         }
         if viewport != Vec2::ZERO {
+            if interrupted {
+                table.cancel_carry();
+            }
             for gesture in gestures {
                 match *gesture {
-                    Gesture::Tap { at } => table.tap(floor(at)),
+                    Gesture::Tap { at } => table.tap(world(at), view.zoom),
+                    Gesture::LongPress { at } => {
+                        if table.lift(world(at)) {
+                            lifted_at = Some(at);
+                        }
+                    }
                     Gesture::DragStart { from } => {
                         if table.ui.ghost_dragging {
-                            table.ui.hover = play::tile_of(floor(from));
-                            table.ui.hovering = true;
+                            table.drag_ghost(world(from));
                         } else {
                             table.drag(DragPhase::Start, floor(from), floor(from));
                         }
                     }
                     Gesture::Drag { from, to, .. } => {
                         if table.ui.ghost_dragging {
-                            table.ui.hover = play::tile_of(floor(to));
-                            table.ui.hovering = true;
+                            table.drag_ghost(world(to));
                         } else {
                             table.drag(DragPhase::Move, floor(from), floor(to));
                         }
                     }
                     Gesture::DragEnd { from, to } => {
                         if table.ui.ghost_dragging {
-                            table.drop_ghost(floor(to));
+                            table.drop_ghost(world(to));
                         } else {
                             table.drag(DragPhase::End, floor(from), floor(to));
                         }
                     }
-                    Gesture::Pinch { .. } => {
-                        table.ui.ghost_dragging = false;
-                    }
+                    Gesture::Pinch { .. } => table.cancel_carry(),
                 }
             }
-            let hovering_mouse = input.pointer().filter(|_| input.pointers().is_empty());
-            if let Some(pointer) = hovering_mouse {
-                table.ui.hover = play::tile_of(floor(pointer.position));
+            // A contact that holds still carries the preview on while the camera scrolls.
+            if let ([at], true) = (down.as_slice(), table.ui.ghost_dragging) {
+                table.drag_ghost(world(*at));
+            }
+            if let Some(pointer) = input.pointer().filter(|_| hovers) {
+                let point = floor(pointer.position);
+                table.ui.hover = play::tile_of(point);
+                table.ui.hover_point = [point.0, point.1];
                 table.ui.hovering = true;
             }
         }
+        play::remember(table.arcade, table.ui, catalog);
         table.feedback
     };
+    // The contact that pressed long now drags the item, and its lift is no tap.
+    if let Some(at) = lifted_at {
+        w.resource_mut::<Lens>().tracking.grab(at);
+    }
+    let mut lifted = false;
     let mut effects = w.resource_mut::<scene::Effects>();
     for cue in feedback {
         match cue {
@@ -845,7 +909,14 @@ fn play(w: &mut World, input: &Input, gestures: &[Gesture], beat: &mut Beat) {
             }
             Feedback::Boosted => beat.cues.push("claim"),
             Feedback::Selected => beat.cues.push("tap"),
+            Feedback::Lifted { .. } => {
+                beat.cues.push("tap");
+                lifted = true;
+            }
         }
+    }
+    if lifted {
+        w.emit("haptic lift");
     }
 }
 

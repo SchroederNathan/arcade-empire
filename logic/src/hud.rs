@@ -337,6 +337,20 @@ fn drag_summary(arcade: &Arcade, ui: &Ui, catalog: &Catalog, tuning: &Tuning) ->
             let word = if count == 1 { "tile" } else { "tiles" };
             (format!("Remove {count} floor {word}"), count > 0)
         }
+        Tool::Wall { .. } => match play::wall_preview(arcade, ui, catalog) {
+            Some(plan) if plan.refusal.is_empty() => {
+                let count = plan.edges.len();
+                let word = if count == 1 { "wall" } else { "walls" };
+                let label = match (plan.present, plan.door) {
+                    (false, _) => format!("Remove {count} {word}"),
+                    (true, Some(_)) => format!("{count} {word} + door"),
+                    (true, None) => format!("{count} {word}"),
+                };
+                (label, true)
+            }
+            Some(plan) => (plan.refusal.clone(), false),
+            None => (String::new(), true),
+        },
         _ => (String::new(), true),
     }
 }
@@ -501,7 +515,7 @@ pub fn snapshot(
             .unwrap_or_default(),
         Tool::Land => ("Expand Land".to_owned(), arcade.land_price(tuning)),
         Tool::Erase => ("Remove Floor".to_owned(), 0),
-        Tool::Wall => ("Interior Wall".to_owned(), 0),
+        Tool::Wall { .. } => ("Interior Wall".to_owned(), 0),
         Tool::Door => ("Doorway".to_owned(), 0),
         Tool::Inspect => (String::new(), 0),
     };
