@@ -7,13 +7,14 @@ use crate::crowd::{
     Activity, Archetype, Customer, Emote, Pop, EMOTE_SECONDS, FIRST_GUEST, INTERESTS, LOOKS,
     MAX_WALKERS, VIP_LOOKS,
 };
+use crate::goals;
 use crate::grid::{Edge, Rotation, Side, Tile};
 use crate::hype::{HypeChange, FEVER_ARRIVALS, FEVER_PAY, FEVER_PLAY_TIME, FEVER_TICKETS};
 use crate::ledger::LedgerReason;
 use crate::objects::Placed;
 use crate::path::Ground;
 use crate::perks::{amount, total, wages, Effect, Perks};
-use crate::plot::Wall;
+use crate::plot::{Plot, Wall};
 use crate::tuning::Tuning;
 use exact_game::math;
 
@@ -104,7 +105,7 @@ pub enum Event {
 }
 
 /// What a jackpot pays, as a multiple of the play that hit it.
-pub const JACKPOT_PAYS: i64 = 10;
+pub const JACKPOT_PAYS: i64 = 6;
 /// The Hype for a trade at the prize counter.
 pub const REDEEM_HYPE: f32 = 2.0;
 /// Seconds before a jackpot pays by itself.
@@ -199,6 +200,72 @@ pub(crate) fn street_for(arcade: &Arcade, door: Edge) -> (Tile, Tile) {
     (street, inner)
 }
 
+/// The first row and column of the neighbourhood that the scene draws behind the plot.
+pub const EXTERIOR_MIN: i32 = -6;
+/// How fast a guest walks outside the plot, as a multiple of the pace on the floor.
+pub const STREET_PACE: f32 = 2.0;
+
+/// The side of the plot that a walker outside it is on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Outside {
+    /// Past the last row: the front street.
+    Front,
+    /// Past the last column: the side street.
+    Side,
+    /// Before the first row, and before the first column: the gardens.
+    Back,
+    Left,
+}
+
+/// The tiles from the plot's border out of sight, nearest first. On a street side the walker
+/// steps over the kerb to the far row of the pavement and follows it to the end of the drawn
+/// street, toward the higher coordinates when `go_positive`. On a garden side the walker goes
+/// straight out.
+fn leg_from(plot: &Plot, border: Tile, outside: Outside, go_positive: bool) -> Vec<Tile> {
+    let (w, h) = (plot.width(), plot.height());
+    let far = EXTERIOR_MIN - 2;
+    let along = |from: i32, least: i32, most: i32| -> Vec<i32> {
+        if go_positive {
+            (from + 1..=most).collect()
+        } else {
+            (least..from).rev().collect()
+        }
+    };
+    match outside {
+        Outside::Front => {
+            let mut leg = vec![Tile::new(border.x, h), Tile::new(border.x, h + 1)];
+            leg.extend(along(border.x, far, w + 8).into_iter().map(|x| Tile::new(x, h + 1)));
+            leg
+        }
+        Outside::Side => {
+            let mut leg = vec![Tile::new(w, border.y), Tile::new(w + 1, border.y)];
+            leg.extend(along(border.y, far, h + 8).into_iter().map(|y| Tile::new(w + 1, y)));
+            leg
+        }
+        Outside::Back => (far..0).rev().map(|y| Tile::new(border.x, y)).collect(),
+        Outside::Left => (far..0).rev().map(|x| Tile::new(x, border.y)).collect(),
+    }
+}
+
+/// The walk between a door's border tile and the place where a guest is out of sight: the
+/// tiles outside the plot, the tile next to `border` first. A guest who goes home follows it,
+/// and a guest who arrives follows it backwards.
+pub fn sidewalk_leg(plot: &Plot, border: Tile, door: Edge, go_positive: bool) -> Vec<Tile> {
+    let outside = match (door.side, plot.has_floor(door.near())) {
+        (Side::North, false) => Outside::Front,
+        (Side::West, false) => Outside::Side,
+        (Side::North, true) => Outside::Back,
+        (Side::West, true) => Outside::Left,
+    };
+    leg_from(plot, border, outside, go_positive)
+}
+
+/// Whether a guest uses the higher end of the pavement. It follows from the guest's id, so it
+/// takes no roll of the dice.
+pub fn heads_positive(id: u32) -> bool {
+    (id.wrapping_mul(0x9e37_79b1) >> 16) & 1 == 1
+}
+
 struct StepCtx<'a> {
     catalog: &'a Catalog,
     tuning: &'a Tuning,
@@ -245,18 +312,12 @@ impl Arcade {
             .filter_map(|placed| catalog.item(&placed.item))
             .map(|def| def.decoration)
             .sum();
-        let mut floors = 0;
-        for style in &catalog.floors {
-            if style.decoration == 0 {
-                continue;
-            }
-            let laid = self
-                .plot
-                .tiles()
-                .filter(|tile| self.plot.floor(*tile) == Some(style.id.as_str()))
-                .count();
-            floors += style.decoration * laid as u32;
-        }
+        let floors: u32 = self
+            .plot
+            .floor_census()
+            .into_iter()
+            .filter_map(|(style, laid)| Some(catalog.floor(style)?.decoration * laid as u32))
+            .sum();
         let wall = catalog
             .wall(&self.plot.wall_style)
             .map_or(0, |style| style.decoration);
@@ -343,7 +404,9 @@ impl Arcade {
         (slots as f32 * tuning.customers_per_slot).ceil() as usize
     }
 
-    /// The average price of a play, weighted by places, and the highest price.
+    /// The average list price of a play, weighted by places, and the highest list price. The
+    /// player's price steps do not count: a guest brings the same money to a dear arcade and to
+    /// a cheap one.
     pub fn play_prices(&self, catalog: &Catalog, perks: &Perks) -> (f32, i64) {
         let (mut sum, mut places, mut top) = (0.0, 0.0, 0);
         for placed in self.objects.iter().filter(|placed| placed.condition > 0.0) {
@@ -353,7 +416,7 @@ impl Arcade {
             if def.behavior() != Some(Behavior::TimedAttraction) {
                 continue;
             }
-            let price = self.price_of(catalog, perks, placed.id);
+            let price = self.list_price_of(catalog, perks, placed.id);
             sum += price as f32 * def.capacity as f32;
             places += def.capacity as f32;
             top = top.max(price);
@@ -365,8 +428,9 @@ impl Arcade {
         }
     }
 
-    /// The money that a guest brings: enough for the plays the guest wants at the average
-    /// price, and never less than one play at the dearest machine. `eager` runs from 0 to 1.
+    /// The money that a guest brings: enough for the plays the guest wants at the average list
+    /// price, and never less than one play at the dearest machine's list price. `eager` runs
+    /// from 0 to 1.
     pub fn guest_budget(
         &self,
         catalog: &Catalog,
@@ -382,23 +446,31 @@ impl Arcade {
         (wallet.round() as i64).max(tuning.base_budget)
     }
 
+    /// The upkeep of every item for one minute. A machine's upkeep grows with its level as its
+    /// pay does.
+    pub fn upkeep_per_minute(&self, catalog: &Catalog) -> i64 {
+        self.objects
+            .iter()
+            .filter_map(|placed| Some((placed, catalog.item(&placed.item)?)))
+            .map(|(placed, def)| (def.upkeep_per_minute as f32 * placed.stats().pay).round() as i64)
+            .sum()
+    }
+
     /// What the arcade would earn in a minute with every paying place half in use, less the
     /// upkeep and the wages. A save from before the first whole minute uses it.
     pub fn estimated_income_per_minute(&self, catalog: &Catalog, perks: &Perks) -> i64 {
         let mut takings = 0.0;
-        let mut upkeep = 0;
         for placed in self.objects.iter() {
             let Some(def) = catalog.item(&placed.item) else {
                 continue;
             };
-            upkeep += i64::from(def.upkeep_per_minute);
             if placed.condition <= 0.0 || def.duration_seconds <= 0.0 {
                 continue;
             }
             let plays = 60.0 / def.duration_seconds * placed.stats().speed * def.capacity as f32;
             takings += 0.5 * plays * self.price_of(catalog, perks, placed.id) as f32;
         }
-        takings.round() as i64 - upkeep - wages(perks, &self.perks)
+        takings.round() as i64 - self.upkeep_per_minute(catalog) - wages(perks, &self.perks)
     }
 
     /// Brings the combos and the decoration score up to the present layout. The first time a
@@ -479,6 +551,11 @@ impl Arcade {
     ) -> Vec<Event> {
         let mut events = std::mem::take(&mut self.outbox);
         events.extend(self.refresh_layout(catalog, tuning, combos));
+        if self.board.unsettled {
+            // A loaded arcade without baselines takes them now that its combos are known.
+            goals::activate_all(self, catalog, perks);
+            self.dirty += 1;
+        }
         let covered = self.objects.covered(catalog, None);
         if self.paths_revision != self.revision {
             self.paths_revision = self.revision;
@@ -515,16 +592,13 @@ impl Arcade {
             .retain(|customer| customer.activity != Activity::Leaving || customer.is_walking());
         let minute = u64::from(clock.hz) * 60;
         if clock.tick > 0 && clock.tick % minute == 0 {
-            let upkeep: i64 = self
-                .objects
-                .iter()
-                .filter_map(|placed| catalog.item(&placed.item))
-                .map(|def| i64::from(def.upkeep_per_minute))
-                .sum();
+            let upkeep = self.upkeep_per_minute(catalog);
             let pay = wages(perks, &self.perks);
             self.charge(LedgerReason::Upkeep, upkeep);
             self.charge(LedgerReason::Wage, pay);
+            let net = self.ledger.minute_operating_income - (upkeep + pay);
             self.ledger.close_minute(upkeep + pay);
+            goals::on_minute(self, net);
             self.hype.close_minute();
         }
         while self.level < tuning.max_level && self.xp >= self.xp_needed(tuning) {
@@ -564,7 +638,7 @@ impl Arcade {
             return;
         }
         self.visit_of_a_vip(ctx, dice, events);
-        let here = self.crowd.customers.len();
+        let here = self.guests_here();
         if here >= places.min(MAX_WALKERS) {
             if places <= MAX_WALKERS {
                 self.crowd.arrival_progress = 0.0;
@@ -617,7 +691,7 @@ impl Arcade {
             self.crowd.next_vip_tick = ctx.clock.tick + wait;
             return;
         }
-        let room = self.crowd.customers.len() < MAX_WALKERS;
+        let room = self.guests_here() < MAX_WALKERS;
         if ctx.clock.tick < self.crowd.next_vip_tick || self.crowd.has_vip() || !room {
             return;
         }
@@ -630,7 +704,12 @@ impl Arcade {
             ctx.covered,
             dice,
         ) {
-            let stay = ctx.clock.after(ctx.tuning.vip_visit_seconds as f32);
+            // The visit starts at the door: the walk along the street does not use it up.
+            let street = self.crowd.customers.last().map_or(0, |vip| {
+                vip.path.iter().filter(|tile| !self.plot.contains(**tile)).count()
+            });
+            let walk = street as f32 / (ctx.tuning.customer_speed * STREET_PACE).max(0.1);
+            let stay = ctx.clock.after(ctx.tuning.vip_visit_seconds as f32 + walk);
             if let Some(vip) = self.crowd.customers.last_mut() {
                 vip.leave_by = stay;
                 vip.emote = Some((Emote::Vip, ctx.clock.after(EMOTE_SECONDS * 2.0)));
@@ -639,7 +718,18 @@ impl Arcade {
         }
     }
 
-    /// Lets one guest in from the street. Returns the guest's id, or `None` when no door can be
+    /// The guests who hold a place in the arcade: everyone but a guest who has left the plot
+    /// on the way home.
+    pub fn guests_here(&self) -> usize {
+        self.crowd
+            .customers
+            .iter()
+            .filter(|guest| guest.activity != Activity::Leaving || self.plot.contains(guest.tile()))
+            .count()
+    }
+
+    /// Lets one guest in. The guest comes into sight at the far end of the pavement, walks to
+    /// the plot and then to the door. Returns the guest's id, or `None` when no door can be
     /// reached.
     fn admit(
         &mut self,
@@ -652,7 +742,15 @@ impl Arcade {
     ) -> Option<u32> {
         let door = self.plot.entrances().next()?;
         let (street, inner) = street_for(self, door);
-        let path = self.route(covered, &[], street, inner)?;
+        let in_plot = self.route(covered, &[], street, inner)?;
+        let id = self.crowd.last_id + 1;
+        let mut path = sidewalk_leg(&self.plot, street, door, heads_positive(id));
+        let spawn = path.pop().unwrap_or(street);
+        path.reverse();
+        if spawn != street {
+            path.push(street);
+        }
+        path.extend(in_plot);
         let mut pick = |count: usize| ((dice.roll() * count as f32) as usize).min(count - 1);
         let interests = vec![
             INTERESTS[pick(INTERESTS.len())].to_owned(),
@@ -671,8 +769,8 @@ impl Arcade {
         self.crowd.last_id += 1;
         self.crowd.customers.push(Customer {
             id: self.crowd.last_id,
-            x: street.x as f32 + 0.5,
-            y: street.y as f32 + 0.5,
+            x: spawn.x as f32 + 0.5,
+            y: spawn.y as f32 + 0.5,
             path,
             facing: Rotation::new(2),
             activity: Activity::Arriving,
@@ -692,19 +790,116 @@ impl Arcade {
         Some(self.crowd.last_id)
     }
 
+    /// The way home from a tile of the plot: to the border tile of the entrance, and from there
+    /// along the pavement out of sight. `None` when the arcade has no entrance in reach.
+    fn way_home(&self, covered: &[Tile], from: Tile, id: u32) -> Option<Vec<Tile>> {
+        let door = self.plot.entrances().next()?;
+        let (street, _) = street_for(self, door);
+        let mut path = self.route(covered, &[], from, street)?;
+        path.extend(sidewalk_leg(&self.plot, street, door, heads_positive(id)));
+        Some(path)
+    }
+
+    /// The new path of a guest who is still outside the plot on the way in. The guest keeps the
+    /// walk to the border tile and takes the new way from there to any entrance that still uses
+    /// that border tile. `None` when no entrance at that border tile is reachable.
+    fn way_in_from_outside(&self, covered: &[Tile], customer: &Customer) -> Option<Vec<Tile>> {
+        let outside = customer
+            .path
+            .iter()
+            .take_while(|tile| !self.plot.contains(**tile))
+            .count();
+        let target_street = *customer.path.get(outside)?;
+        for door in self.plot.entrances() {
+            let (street, inner) = street_for(self, door);
+            if street != target_street {
+                continue;
+            }
+            if let Some(in_plot) = self.route(covered, &[], street, inner) {
+                let mut path = customer.path[..=outside].to_vec();
+                path.extend(in_plot);
+                return Some(path);
+            }
+        }
+        None
+    }
+
+    /// The walk back out of sight for a guest outside the plot whose entrance is gone: along the
+    /// pavement, away from where the entrance was.
+    fn way_back_from_outside(&self, customer: &Customer) -> Vec<Tile> {
+        let at = customer.tile();
+        let (w, h) = (self.plot.width(), self.plot.height());
+        let entry_idx = customer.path.iter().position(|tile| self.plot.contains(*tile));
+        let entry = entry_idx
+            .map(|i| customer.path[i])
+            .unwrap_or(Tile::new(at.x.clamp(0, w - 1), at.y.clamp(0, h - 1)));
+        let kerb = entry_idx
+            .and_then(|i| i.checked_sub(1))
+            .map(|i| customer.path[i])
+            .unwrap_or(at);
+        let preferred = if kerb.x >= w && kerb.y < h {
+            Outside::Side
+        } else if kerb.y >= h && kerb.x < w {
+            Outside::Front
+        } else if kerb.y < 0 {
+            Outside::Back
+        } else if kerb.x < 0 {
+            Outside::Left
+        } else if at.x >= w {
+            Outside::Side
+        } else {
+            Outside::Front
+        };
+        let go_positive = heads_positive(customer.id);
+        for outside in [
+            preferred,
+            Outside::Side,
+            Outside::Front,
+            Outside::Back,
+            Outside::Left,
+        ] {
+            let leg = leg_from(&self.plot, entry, outside, go_positive);
+            if let Some(index) = leg.iter().position(|tile| *tile == at) {
+                return leg[index + 1..].to_vec();
+            }
+        }
+        Vec::new()
+    }
+
     /// Plans every customer's path again after the layout changed. A customer whose item is
-    /// gone, or whose place has moved, picks something else.
+    /// gone, or whose place has moved, picks something else. A guest on the pavement keeps the
+    /// walk outside the plot, which no layout change touches.
     fn replan(&mut self, catalog: &Catalog, covered: &[Tile], clock: Clock) {
         for index in 0..self.crowd.customers.len() {
             let customer = &self.crowd.customers[index];
             let from = customer.tile();
+            if !self.plot.contains(from) {
+                if customer.activity == Activity::Arriving {
+                    // The entrance that the guest walks to is still there, or the guest turns
+                    // back. A guest who never came in rates nothing.
+                    let way_in = self.way_in_from_outside(covered, customer);
+                    let turns_back = way_in.is_none();
+                    let path = way_in.unwrap_or_else(|| self.way_back_from_outside(customer));
+                    let customer = &mut self.crowd.customers[index];
+                    customer.path = path;
+                    if turns_back {
+                        customer.activity = Activity::Leaving;
+                    }
+                }
+                continue;
+            }
+            if customer.activity == Activity::Leaving {
+                let path = self.way_home(covered, from, customer.id);
+                self.crowd.customers[index].path = path.unwrap_or_default();
+                continue;
+            }
             let goal = match customer.activity {
                 Activity::Arriving => self
                     .plot
                     .entrances()
                     .next()
                     .map(|door| street_for(self, door).1),
-                Activity::Leaving => customer.path.last().copied(),
+                Activity::Leaving => None,
                 Activity::Walking { object, slot } | Activity::Using { object, slot, .. } => {
                     self.slot_tile(catalog, object, slot)
                 }
@@ -720,7 +915,6 @@ impl Arcade {
             let customer = &mut self.crowd.customers[index];
             match (path, goal) {
                 (Some(path), Some(goal)) if !(was_using && goal != from) => customer.path = path,
-                _ if customer.activity == Activity::Leaving => customer.path.clear(),
                 _ => {
                     customer.path.clear();
                     customer.activity = Activity::Choosing { until: clock.tick };
@@ -733,9 +927,12 @@ impl Arcade {
     fn slot_tile(&self, catalog: &Catalog, object: u32, slot: u32) -> Option<Tile> {
         let placed = self.objects.get(object)?;
         let def = catalog.item(&placed.item)?;
-        def.interaction_tiles(placed.at, placed.rotation)
+        let spot = def
+            .interaction_tiles(placed.at, placed.rotation)
             .get(slot as usize)
-            .copied()
+            .copied()?;
+        let body: Vec<Tile> = def.tiles(placed.at, placed.rotation).collect();
+        self.plot.open_to(&body, spot).then_some(spot)
     }
 
     fn advance(
@@ -747,20 +944,26 @@ impl Arcade {
     ) {
         let dt = 1.0 / ctx.clock.hz as f32;
         {
+            // On the street a guest walks briskly, and the visit has not begun or is over: the
+            // needs stand still.
+            let on_street = !self.plot.contains(self.crowd.customers[index].tile());
             let customer = &mut self.crowd.customers[index];
-            customer.hunger =
-                (customer.hunger + ctx.tuning.hunger_per_minute / 60.0 * dt).min(100.0);
-            customer.energy =
-                (customer.energy - ctx.tuning.energy_per_minute / 60.0 * dt).max(0.0);
+            if !on_street {
+                customer.hunger =
+                    (customer.hunger + ctx.tuning.hunger_per_minute / 60.0 * dt).min(100.0);
+                customer.energy =
+                    (customer.energy - ctx.tuning.energy_per_minute / 60.0 * dt).max(0.0);
+            }
             if customer.emote.is_some_and(|(_, until)| ctx.clock.tick >= until) {
                 customer.emote = None;
             }
+            let pace = if on_street { STREET_PACE } else { 1.0 };
             walk(
                 &mut customer.x,
                 &mut customer.y,
                 &mut customer.path,
                 &mut customer.facing,
-                ctx.tuning.customer_speed * dt,
+                ctx.tuning.customer_speed * pace * dt,
             );
             if customer.is_walking() {
                 return;
@@ -786,7 +989,7 @@ impl Arcade {
             Activity::Waiting { object, .. } => {
                 let id = self.crowd.customers[index].id;
                 let first = self.crowd.queue(object).first() == Some(&id);
-                let free = self.free_slot(ctx.catalog, object);
+                let free = self.free_slot(ctx.catalog, ctx.covered, object);
                 let calm = self.staff.host_near(self.crowd.customers[index].tile());
                 let customer = &mut self.crowd.customers[index];
                 if !calm {
@@ -809,13 +1012,18 @@ impl Arcade {
         }
     }
 
-    fn free_slot(&self, catalog: &Catalog, object: u32) -> Option<u32> {
+    fn free_slot(&self, catalog: &Catalog, covered: &[Tile], object: u32) -> Option<u32> {
         let placed = self
             .objects
             .get(object)
             .filter(|placed| placed.condition > 0.0)?;
         let def = catalog.item(&placed.item)?;
-        (0..def.capacity).find(|slot| !self.crowd.slot_taken(object, *slot))
+        (0..def.capacity).find(|slot| {
+            !self.crowd.slot_taken(object, *slot)
+                && self
+                    .slot_tile(catalog, object, *slot)
+                    .is_some_and(|spot| covered.binary_search(&spot).is_err())
+        })
     }
 
     fn decide(&mut self, index: usize, ctx: &StepCtx<'_>, dice: &mut dyn Dice) {
@@ -837,20 +1045,14 @@ impl Arcade {
                 dice,
             )
         };
-        let exit = self
-            .plot
-            .entrances()
-            .next()
-            .map(|door| street_for(self, door).0);
-        let from = self.crowd.customers[index].tile();
-        let way_out = exit.and_then(|street| self.route(ctx.covered, &[], from, street));
-        let customer = &mut self.crowd.customers[index];
         match choice {
             Choice::Use { object, slot, path } => {
+                let customer = &mut self.crowd.customers[index];
                 customer.path = path;
                 customer.activity = Activity::Walking { object, slot };
             }
             Choice::Wait { object, path } => {
+                let customer = &mut self.crowd.customers[index];
                 customer.path = path;
                 customer.activity = Activity::Waiting {
                     object,
@@ -858,6 +1060,9 @@ impl Arcade {
                 };
             }
             Choice::Leave { emote, mood } => {
+                let guest = &self.crowd.customers[index];
+                let way_out = self.way_home(ctx.covered, guest.tile(), guest.id);
+                let customer = &mut self.crowd.customers[index];
                 customer.mood = (customer.mood - mood).max(0.0);
                 if customer.plays == 0 {
                     customer.mood = (customer.mood - 30.0).max(0.0);
@@ -886,9 +1091,11 @@ impl Arcade {
         standing: &[Tile],
     ) -> Option<Choice> {
         let from = customer.tile();
+        let body: Vec<Tile> = def.tiles(placed.at, placed.rotation).collect();
         let spots = def.interaction_tiles(placed.at, placed.rotation);
-        let usable =
+        let free_floor =
             |tile: &Tile| self.plot.has_floor(*tile) && covered.binary_search(tile).is_err();
+        let usable = |tile: &Tile| self.plot.open_to(&body, *tile) && covered.binary_search(tile).is_err();
         let free = (0..def.capacity).find(|slot| {
             !self.crowd.slot_taken(placed.id, *slot) && usable(&spots[*slot as usize])
         });
@@ -906,8 +1113,13 @@ impl Arcade {
         }
         let path = spots
             .iter()
-            .flat_map(|spot| spot.neighbours())
-            .filter(|tile| usable(tile) && !spots.contains(tile))
+            .filter(|spot| self.plot.open_to(&body, **spot))
+            .flat_map(|spot| {
+                spot.neighbours()
+                    .into_iter()
+                    .filter(|tile| self.plot.passable(*spot, *tile))
+            })
+            .filter(|tile| free_floor(tile) && !spots.contains(tile))
             .find_map(|tile| self.route(covered, standing, from, tile))?;
         Some(Choice::Wait {
             object: placed.id,
@@ -1205,7 +1417,7 @@ impl Arcade {
             let tip = ctx
                 .tuning
                 .vip_min_tip
-                .max(2 * self.ledger.base_income_per_minute);
+                .max(self.ledger.base_income_per_minute);
             self.credit_cash(LedgerReason::Tip, tip);
             self.credit_tokens(LedgerReason::Tip, 1);
             self.hype.add(15.0);

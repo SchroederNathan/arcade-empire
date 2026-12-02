@@ -1,6 +1,8 @@
 use crate::arcade::Arcade;
 use crate::catalog::{Behavior, Catalog};
 use crate::grid::{Rotation, Tile};
+use crate::ledger::LedgerReason;
+use crate::manage::TECHNICIAN_PARTS;
 use crate::perks::{count, Effect, Owned, Perks};
 use crate::sim::{street_for, walk, Clock, Dice, Event};
 use exact_game::Data;
@@ -240,18 +242,26 @@ impl Arcade {
                         self.find_work(index, catalog, covered, dice);
                     }
                 }
-                StaffJob::Repair { object } => match self.objects.get_mut(object) {
-                    Some(placed) if worked >= ticks(REPAIR_SECONDS) => {
-                        placed.condition = 1.0;
-                        events.push(Event::Fixed {
-                            object,
-                            tile: placed.at,
-                        });
-                        done = true;
+                StaffJob::Repair { object } => {
+                    let parts = (self.repair_cost(catalog, object) as f32 * TECHNICIAN_PARTS)
+                        .round() as i64;
+                    match self.objects.get_mut(object) {
+                        Some(placed) if worked >= ticks(REPAIR_SECONDS) => {
+                            placed.condition = 1.0;
+                            events.push(Event::Fixed {
+                                object,
+                                tile: placed.at,
+                            });
+                            // The parts take the cash that is there, so an arcade without
+                            // money still gets its machines back.
+                            self.charge(LedgerReason::Repair, parts);
+                            self.repairs += 1;
+                            done = true;
+                        }
+                        Some(_) => {}
+                        None => done = true,
                     }
-                    Some(_) => {}
-                    None => done = true,
-                },
+                }
                 StaffJob::Sweep { litter } => {
                     let there = self.staff.litter.iter().any(|l| l.id == litter);
                     if !there || worked >= ticks(SWEEP_SECONDS) {
@@ -293,7 +303,9 @@ impl Arcade {
     ) -> Option<Vec<Tile>> {
         let placed = self.objects.get(object)?;
         let def = catalog.item(&placed.item)?;
-        let free = |tile: &Tile| self.plot.has_floor(*tile) && covered.binary_search(tile).is_err();
+        let body: Vec<Tile> = def.tiles(placed.at, placed.rotation).collect();
+        let free =
+            |tile: &Tile| self.plot.open_to(&body, *tile) && covered.binary_search(tile).is_err();
         let spots = def.interaction_tiles(placed.at, placed.rotation);
         let mut places: Vec<Tile> = Vec::new();
         if behind {

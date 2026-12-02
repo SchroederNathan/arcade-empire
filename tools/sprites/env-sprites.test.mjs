@@ -45,9 +45,14 @@ test('every sprite the catalog and the scene name is generated', () => {
   }
   for (const floor of catalog.floors) for (const variant of ['', '.1', '.2', '.3']) expect(sprites.has(`${floor.sprite}${variant}`)).toBe(true);
   for (const wall of catalog.walls) {
-    for (const part of ['back_n', 'back_w', 'door_n', 'door_w', 'curb_s', 'curb_e', 'gate_s', 'gate_e', 'back_n.1', 'back_n.2', 'back_w.1', 'back_w.2']) expect(sprites.has(`${wall.sprite}/${part}`)).toBe(true);
+    for (const part of ['back_n', 'back_w', 'door_n', 'door_w', 'arch_n', 'arch_w', 'curb_s', 'curb_e', 'gate_s', 'gate_e', 'back_n.1', 'back_n.2', 'back_w.1', 'back_w.2']) expect(sprites.has(`${wall.sprite}/${part}`)).toBe(true);
   }
-  for (const name of ['floors/neon_grid', 'ground/grass', 'ground/lot', 'ui/tile_ok', 'ui/tile_combo', 'world/mat', 'world/tree_a', 'world/car_gold_y', 'fx/coin', 'fx/coin.3', 'fx/sparkle', 'fx/wrench', 'fx/no_prizes']) expect(sprites.has(name)).toBe(true);
+  for (const colour of ['red', 'blue', 'gold', 'mint']) {
+    for (let rot = 0; rot < 4; rot++) {
+      expect(sprites.has(`world/car_${colour}.${rot}`)).toBe(true);
+    }
+  }
+  for (const name of ['floors/neon_grid', 'ground/grass', 'ground/lot', 'ui/tile_ok', 'ui/tile_combo', 'world/mat', 'world/tree_a', 'world/bench_out', 'world/bench_out_e', 'fx/coin', 'fx/coin.3', 'fx/sparkle', 'fx/wrench', 'fx/no_prizes']) expect(sprites.has(name)).toBe(true);
 });
 
 test('animation frames count up from 0 with no gap', () => {

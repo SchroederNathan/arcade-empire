@@ -13,10 +13,12 @@ use crate::staff::CASHIER_PAY;
 use crate::tuning::Tuning;
 use exact_game::math;
 
-/// The player can repair a machine for free, and for a tip, when its condition is below this.
+/// A tap repairs a machine for free, and for a tip, when its condition is below this.
 pub const QUICK_FIX_BELOW: f32 = 0.35;
 /// What a quick fix pays, as a multiple of one play.
-pub const QUICK_FIX_TIP: i64 = 3;
+pub const QUICK_FIX_TIP: i64 = 1;
+/// The share of a repair's cost that a technician's repair charges for parts.
+pub const TECHNICIAN_PARTS: f32 = 0.5;
 pub const QUICK_FIX_HYPE: f32 = 4.0;
 /// What a jackpot pays when the player collects it before its time ends.
 pub const EARLY_POP_BONUS: f32 = 1.5;
@@ -24,7 +26,7 @@ pub const EARLY_POP_HYPE: f32 = 6.0;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Order {
-    /// A full repair. It is free for a machine that is close to failing.
+    /// A full repair, paid by how worn the machine is.
     Repair {
         id: u32,
     },
@@ -50,7 +52,10 @@ pub enum Order {
     Dismiss {
         perk: String,
     },
-    ClaimGoal,
+    /// Claims the reward of a lane's contract: lane 0, 1 or 2.
+    ClaimGoal {
+        lane: u32,
+    },
     /// Collects a jackpot before its time ends, for more money.
     CollectPop {
         id: u32,
@@ -68,15 +73,12 @@ pub enum Order {
 }
 
 impl Arcade {
-    /// What a full repair of an item costs now. A machine that is close to failing is repaired
-    /// for free.
+    /// What a full repair of an item costs now: the item's repair cost by the share of its
+    /// condition that is gone. Only a quick fix is free.
     pub fn repair_cost(&self, catalog: &Catalog, id: u32) -> i64 {
         let Some(placed) = self.objects.get(id) else {
             return 0;
         };
-        if placed.condition < QUICK_FIX_BELOW {
-            return 0;
-        }
         let cost = catalog.item(&placed.item).map_or(0, |def| def.repair_cost);
         (cost as f32 * (1.0 - placed.condition)).ceil() as i64
     }
@@ -102,6 +104,17 @@ impl Arcade {
     /// step, the machine's level, the Token Bonus, the combos, a cashier and the permanent
     /// bonuses. A Fever and a boost pay the arcade more and cost the customer the same.
     pub fn price_of(&self, catalog: &Catalog, perks: &Perks, id: u32) -> i64 {
+        let step = self.objects.get(id).map_or(1.0, |placed| placed.price_factor());
+        self.price_at(catalog, perks, id, step)
+    }
+
+    /// What one use of an item costs before the player's price step. A guest's money follows
+    /// this price, so a dearer step buys the guest fewer plays.
+    pub fn list_price_of(&self, catalog: &Catalog, perks: &Perks, id: u32) -> i64 {
+        self.price_at(catalog, perks, id, 1.0)
+    }
+
+    fn price_at(&self, catalog: &Catalog, perks: &Perks, id: u32, step: f32) -> i64 {
         let Some(placed) = self.objects.get(id) else {
             return 0;
         };
@@ -113,7 +126,7 @@ impl Arcade {
         }
         let served = def.behavior() == Some(Behavior::FoodService) && self.staff.serving(id);
         let price = def.revenue_per_use as f32
-            * placed.price_factor()
+            * step
             * placed.stats().pay
             * compound(perks, &self.perks, Effect::Revenue)
             * (1.0 + self.combos.bonus(id).pay)
@@ -168,6 +181,7 @@ impl Arcade {
                 if let Some(placed) = self.objects.get_mut(id) {
                     placed.condition = 1.0;
                 }
+                self.repairs += 1;
             }
             Order::RepairAll => {
                 let ids: Vec<u32> = self
@@ -184,6 +198,7 @@ impl Arcade {
                 for id in ids {
                     if let Some(placed) = self.objects.get_mut(id) {
                         placed.condition = 1.0;
+                        self.repairs += 1;
                     }
                 }
             }
@@ -201,6 +216,7 @@ impl Arcade {
                 self.hype.add_scaled(QUICK_FIX_HYPE);
                 self.xp += tuning.xp_quick_fix;
                 self.quick_fixes += 1;
+                self.repairs += 1;
                 self.outbox.push(Event::Fixed { object: id, tile });
             }
             Order::StepPrice { id, up } => {
@@ -248,18 +264,10 @@ impl Arcade {
                     _ => return Err(Refusal::NoneHired),
                 }
             }
-            Order::ClaimGoal => {
-                let def = goals::GOALS
-                    .get(self.goal_step as usize)
-                    .ok_or(Refusal::AllGoalsDone)?;
-                let progress = goals::progress_of(self, catalog, perks, def.kind);
-                if progress < def.target {
-                    return Err(Refusal::GoalNotReady);
-                }
-                self.credit_cash(LedgerReason::Goal, def.reward_cash);
-                self.credit_tokens(LedgerReason::Goal, def.reward_tokens);
-                self.xp += def.reward_xp;
-                self.goal_step += 1;
+            Order::ClaimGoal { lane } => {
+                goals::claim(self, catalog, perks, lane as usize)?;
+                // An undo after a claim would return the price of what the contract counted.
+                self.undo.clear();
             }
             Order::CollectPop { id } => {
                 let at = self
@@ -271,6 +279,7 @@ impl Arcade {
                 let amount = (pop.amount as f32 * EARLY_POP_BONUS).round() as i64;
                 self.credit_cash(LedgerReason::Jackpot, amount);
                 self.hype.add_scaled(EARLY_POP_HYPE);
+                self.early_pops += 1;
                 self.outbox.push(Event::PopCollected {
                     pop: pop.id,
                     tile: pop.tile,
@@ -299,7 +308,7 @@ impl Arcade {
                 self.credit_tokens(LedgerReason::Grant, tokens);
             }
             Order::Franchise => {
-                self.franchise(tuning)?;
+                self.franchise(catalog, tuning, perks)?;
             }
         }
         self.dirty += 1;

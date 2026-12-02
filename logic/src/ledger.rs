@@ -64,7 +64,7 @@ pub struct ActiveBoost {
 
 pub fn boost_offer(kind: &str) -> Option<(u32, u32)> {
     match kind {
-        INCOME_2X => Some((5, 30 * 60)),
+        INCOME_2X => Some((5, 5 * 60)),
         FEVER_NOW => Some((3, 0)),
         _ => None,
     }
@@ -94,6 +94,9 @@ pub struct Ledger {
     /// reload sets it, because the first minutes after a reload start with an empty floor.
     pub settling_minutes: u32,
     pub lifetime_earned: i64,
+    /// What guests paid for plays, food and prizes since the first game. A goal reward, a tip
+    /// and a jackpot do not count.
+    pub lifetime_takings: i64,
     pub tokens_earned: u32,
     pub tokens_spent: u32,
     pub boosts: Vec<ActiveBoost>,
@@ -105,6 +108,7 @@ impl Ledger {
         if reason.is_operating_income() {
             self.minute_operating_income += amount;
             self.minute_base_income += base;
+            self.lifetime_takings += amount.max(0);
         }
         if reason.is_earning() {
             self.lifetime_earned += amount.max(0);

@@ -65,7 +65,7 @@ fn the_shop_lists_every_item_floor_and_wall_with_its_lock_and_whether_the_player
     );
     assert_eq!(
         (cabinet.price, cabinet.locked, cabinet.affordable),
-        (150, false, true)
+        (200, false, true)
     );
     let racer = row("racing_sim");
     assert_eq!(
@@ -111,7 +111,7 @@ fn the_selected_item_shows_its_condition_takings_and_sale_price() {
             &tuning,
             Command::Place {
                 item: "cabinet_retro".into(),
-                at: Tile::new(10, 10),
+                at: Tile::new(22, 34),
                 rotation: Rotation::new(0),
             },
         )
@@ -136,7 +136,7 @@ fn the_selected_item_shows_its_condition_takings_and_sale_price() {
         (selected.condition, selected.uses, selected.earned),
         (64, 9, 18)
     );
-    assert_eq!(selected.sell_price, 75);
+    assert_eq!(selected.sell_price, 100);
 }
 
 #[test]
@@ -156,7 +156,7 @@ fn the_selected_item_shows_its_price_and_what_a_repair_costs() {
     let mut arcade = Arcade::starter(&tuning);
     let id = arcade
         .objects
-        .add("cabinet_retro", Tile::new(10, 10), Rotation::new(0));
+        .add("cabinet_retro", Tile::new(22, 34), Rotation::new(0));
     let ui = Ui {
         selected: id,
         ..Ui::default()
@@ -184,16 +184,20 @@ fn the_selected_item_shows_its_price_and_what_a_repair_costs() {
     assert_eq!((worn.selected.price, worn.selected.price_step), (15, 1));
     assert_eq!(
         (worn.selected.repair_cost, worn.selected.broken),
-        (5, false)
+        (20, false)
     );
-    assert_eq!(worn.repair_all, 5);
+    assert_eq!(worn.repair_all, 20);
     assert!(worn.has_worn);
-    assert_eq!((worn.items, worn.upkeep, worn.wages), (1, 3, 0));
+    assert_eq!((worn.items, worn.upkeep, worn.wages), (1, 8, 0));
 
     arcade.objects.get_mut(id).unwrap().condition = 0.2;
     let failing = hud(&arcade, &ui, 0);
-    assert_eq!(failing.repair_all, 0);
-    assert!(failing.has_worn);
+    assert_eq!(failing.repair_all, 32, "a paid repair of a failing machine is not free");
+    assert!(failing.has_worn && failing.selected.quick_fix);
+
+    // The upkeep follows the machine's level as its pay does: 8 x 2.86 at level 5.
+    arcade.objects.get_mut(id).unwrap().level = 5;
+    assert_eq!(hud(&arcade, &ui, 0).upkeep, 23);
 }
 
 #[test]
@@ -205,10 +209,12 @@ fn staff_and_upgrades_are_listed_with_their_level_price_and_lock() {
     let technician = rows.iter().find(|row| row.id == "technician").unwrap();
     assert_eq!(
         (technician.kind.as_str(), technician.level, technician.price),
-        ("staff", 0, 400)
+        ("staff", 0, 800)
     );
-    assert!(technician.locked && technician.affordable);
+    assert!(technician.locked && !technician.affordable);
+    assert_eq!(technician.wage, 32);
     arcade.level = 2;
+    arcade.cash = 1_000;
     arcade
         .manage(
             &catalog,
@@ -223,10 +229,11 @@ fn staff_and_upgrades_are_listed_with_their_level_price_and_lock() {
     let technician = hud.perks.iter().find(|row| row.id == "technician").unwrap();
     assert_eq!(
         (technician.level, technician.price, technician.locked),
-        (1, 640, false)
+        (1, 1280, false)
     );
     assert!(!technician.affordable);
-    assert_eq!((hud.cash, hud.wages), (600, 8));
+    assert_eq!(technician.wage, 48, "the next technician draws half more");
+    assert_eq!((hud.cash, hud.wages), (200, 32));
 }
 
 #[test]
@@ -238,7 +245,7 @@ fn the_hud_shows_the_fever_the_boost_the_tokens_and_the_waiting_jackpots() {
     arcade.pops.push(Pop {
         id: 1,
         object: 0,
-        tile: Tile::new(10, 10),
+        tile: Tile::new(22, 34),
         amount: 50,
         until_tick: 600,
     });
@@ -249,7 +256,7 @@ fn the_hud_shows_the_fever_the_boost_the_tokens_and_the_waiting_jackpots() {
             charge: 42,
             active: false,
             seconds_left: 0,
-            mult: 2
+            mult: 1.5
         }
     );
     assert_eq!(
@@ -264,15 +271,16 @@ fn the_hud_shows_the_fever_the_boost_the_tokens_and_the_waiting_jackpots() {
 #[test]
 fn the_combo_book_lists_every_combo_and_marks_the_found_and_the_active_ones() {
     let mut arcade = Arcade::starter(&common::tuning());
+    arcade.cash = 5_000;
     let none = hud(&arcade, &Ui::default(), 0);
     assert_eq!(
         (none.combos_total, none.combos_found, none.combos_active),
         (10, 0, 0)
     );
     assert_eq!(none.combos.len(), 10);
-    let first = place(&mut arcade, "cabinet_retro", 9, 9);
-    place(&mut arcade, "cabinet_retro", 10, 9);
-    place(&mut arcade, "cabinet_retro", 11, 9);
+    let first = place(&mut arcade, "cabinet_retro", 21, 33);
+    place(&mut arcade, "cabinet_retro", 22, 33);
+    place(&mut arcade, "cabinet_retro", 23, 33);
     refresh(&mut arcade);
     let found = hud(&arcade, &selecting(first), 0);
     assert_eq!((found.combos_found, found.combos_active), (1, 1));
@@ -320,6 +328,7 @@ fn a_combo_bonus_names_everything_that_the_combo_gives() {
 #[test]
 fn a_shop_row_hints_at_a_combo_that_one_more_item_completes() {
     let mut arcade = Arcade::starter(&common::tuning());
+    arcade.cash = 5_000;
     let hinted = |arcade: &Arcade| -> Vec<String> {
         hud(arcade, &Ui::default(), 0)
             .shop
@@ -329,13 +338,13 @@ fn a_shop_row_hints_at_a_combo_that_one_more_item_completes() {
             .collect()
     };
     assert!(hinted(&arcade).is_empty(), "an empty floor hints at nothing");
-    place(&mut arcade, "cabinet_retro", 9, 9);
+    place(&mut arcade, "cabinet_retro", 21, 33);
     refresh(&mut arcade);
     assert!(
         hinted(&arcade).is_empty(),
         "one cabinet is two items away from Retro Row"
     );
-    place(&mut arcade, "cabinet_retro", 10, 9);
+    place(&mut arcade, "cabinet_retro", 22, 33);
     refresh(&mut arcade);
     assert_eq!(
         hinted(&arcade),
@@ -351,15 +360,15 @@ fn a_shop_row_hints_at_a_combo_that_one_more_item_completes() {
     assert!(!open.contains(&"claw_plush".to_owned()));
 
     let mut apart = Arcade::starter(&common::tuning());
-    place(&mut apart, "cabinet_retro", 9, 9);
-    place(&mut apart, "cabinet_retro", 14, 12);
+    place(&mut apart, "cabinet_retro", 21, 33);
+    place(&mut apart, "cabinet_retro", 26, 36);
     refresh(&mut apart);
     assert!(
         hinted(&apart).is_empty(),
         "two cabinets far apart are not one item away"
     );
 
-    place(&mut arcade, "cabinet_retro", 11, 9);
+    place(&mut arcade, "cabinet_retro", 23, 33);
     refresh(&mut arcade);
     assert!(
         !hinted(&arcade).contains(&"cabinet_retro".to_owned()),
@@ -370,10 +379,10 @@ fn a_shop_row_hints_at_a_combo_that_one_more_item_completes() {
 #[test]
 fn the_selected_machine_shows_its_level_its_upgrade_and_its_state() {
     let mut arcade = Arcade::starter(&common::tuning());
-    let id = place(&mut arcade, "cabinet_retro", 10, 10);
+    let id = place(&mut arcade, "cabinet_retro", 22, 34);
     let fresh = hud(&arcade, &selecting(id), 0).selected;
     assert_eq!((fresh.level, fresh.max_level), (1, 5));
-    assert_eq!((fresh.upgrade_cost, fresh.affordable_upgrade), (75, true));
+    assert_eq!((fresh.upgrade_cost, fresh.affordable_upgrade), (200, true));
     assert_eq!((fresh.status.as_str(), fresh.quick_fix), ("idle", false));
     assert!(fresh.income_per_min > 0);
     assert!(fresh.next_income_per_min > fresh.income_per_min);
@@ -395,7 +404,7 @@ fn the_selected_machine_shows_its_level_its_upgrade_and_its_state() {
     assert_eq!(broken.income_per_min, 0);
 
     arcade.cash = 1000;
-    let palm = place(&mut arcade, "plant_palm", 12, 12);
+    let palm = place(&mut arcade, "plant_palm", 24, 36);
     let decor = hud(&arcade, &selecting(palm), 0).selected;
     assert_eq!((decor.level, decor.max_level, decor.upgrade_cost), (0, 0, 0));
     assert_eq!((decor.status.as_str(), decor.quick_fix), ("idle", false));
@@ -446,6 +455,8 @@ fn the_franchise_panel_shows_the_stars_and_what_they_add() {
         }
     );
     arcade.ledger.lifetime_earned = 150_000;
+    assert!(!hud(&arcade, &Ui::default(), 0).franchise.unlocked, "the earnings alone do not open it");
+    arcade.level = 10;
     arcade.franchise_stars = 2;
     arcade.stars_awarded = 1;
     arcade.location = 1;
@@ -475,7 +486,7 @@ fn the_welcome_panel_shows_the_time_away_the_money_and_a_tip() {
         welcome_tip(&arcade, &catalog, &perks),
         "Place a machine to bring in guests."
     );
-    let id = place(&mut arcade, "cabinet_retro", 10, 10);
+    let id = place(&mut arcade, "cabinet_retro", 22, 34);
     assert_eq!(
         welcome_tip(&arcade, &catalog, &perks),
         "Upgrade your busiest machine to earn more every minute."
@@ -509,4 +520,82 @@ fn the_welcome_panel_shows_the_time_away_the_money_and_a_tip() {
             tip,
         }
     );
+}
+
+#[test]
+fn the_hud_shows_the_featured_contract_and_the_whole_board() {
+    let mut arcade = Arcade::starter(&common::tuning());
+    let start = hud(&arcade, &Ui::default(), 0);
+    assert_eq!(start.goal.title, "First cabinet");
+    assert_eq!((start.goal.lane, start.goal.lane_name.as_str()), (0, "Growth"));
+    assert_eq!((start.goal.progress, start.goal.target, start.goal.ready), (0, 1, false));
+    assert_eq!(start.board.lanes.len(), 3);
+    let names: Vec<&str> = start.board.lanes.iter().map(|lane| lane.lane_name.as_str()).collect();
+    assert_eq!(names, ["Growth", "Mastery", "Operations"]);
+    let titles: Vec<&str> = start.board.lanes.iter().map(|lane| lane.title.as_str()).collect();
+    assert_eq!(titles, ["First cabinet", "Combo hunter", "First regulars"]);
+    assert_eq!(
+        (start.board.chapter, start.board.chapter_name.as_str(), start.board.chapter_done, start.board.chapter_total),
+        (1, "Opening Night", 0, 9)
+    );
+    assert_eq!((start.board.bonus_cash, start.board.bonus_tokens, start.board.ready), (150, 5, 0));
+    assert_eq!(
+        (start.board.lanes[1].reward_cash, start.board.lanes[1].reward_xp, start.board.lanes[1].reward_tokens),
+        (60, 5, 1)
+    );
+
+    place(&mut arcade, "cabinet_retro", 22, 34);
+    arcade.crowd.served = 4;
+    let later = hud(&arcade, &Ui::default(), 0);
+    assert_eq!(later.board.ready, 1);
+    assert!(later.goal.ready && later.board.lanes[0].ready && !later.board.lanes[2].ready);
+    assert_eq!((later.board.lanes[2].progress, later.board.lanes[2].target), (4, 5));
+    assert_eq!(later.goal, later.board.lanes[0], "the featured contract is the ready lane");
+}
+
+#[test]
+fn a_wall_drag_shows_how_many_walls_it_builds_or_removes() {
+    use arcade_empire_logic::grid::{Edge, Side};
+    let (catalog, tuning) = (common::catalog(), common::tuning());
+    let mut arcade = Arcade::starter(&tuning);
+    let mut ui = Ui {
+        tool: Tool::Wall { side: Side::North },
+        dragging: true,
+        drag_start: [21.5, 35.1],
+        drag_end: [24.5, 35.2],
+        ..Ui::default()
+    };
+    let label = |arcade: &Arcade, ui: &Ui| {
+        let hud = hud(arcade, ui, 0);
+        (hud.drag_label, hud.drag_ok)
+    };
+    assert_eq!(label(&arcade, &ui), ("4 walls".to_owned(), true));
+    assert_eq!(hud(&arcade, &ui, 0).tool, "wall");
+    assert_eq!(hud(&arcade, &ui, 0).active_name, "Interior Wall");
+    ui.drag_end = [21.6, 35.2];
+    assert_eq!(label(&arcade, &ui), ("1 wall".to_owned(), true));
+    // A run across the room closes its back half, and the plan opens a doorway.
+    ui.drag_end = [26.5, 35.2];
+    assert_eq!(label(&arcade, &ui), ("6 walls + door".to_owned(), true));
+    let edges: Vec<Edge> = (21..=24).map(|x| Edge::new(x, 35, Side::North)).collect();
+    let run = Command::SetInteriorWalls {
+        edges,
+        present: true,
+        auto_door: true,
+    };
+    arcade.apply(&catalog, &tuning, run).unwrap();
+    // The drag begins on a wall, so it removes the walls that it covers.
+    ui.drag_start = [22.5, 35.0];
+    ui.drag_end = [26.5, 35.0];
+    assert_eq!(label(&arcade, &ui), ("Remove 3 walls".to_owned(), true));
+    ui.drag_end = [22.6, 35.0];
+    assert_eq!(label(&arcade, &ui), ("Remove 1 wall".to_owned(), true));
+    // A run with no floor under it is refused with the reason.
+    ui.drag_start = [21.5, 31.0];
+    ui.drag_end = [26.5, 31.0];
+    let refused = ("A wall needs floor on both sides.".to_owned(), false);
+    assert_eq!(label(&arcade, &ui), refused);
+    // Without a drag the label is empty.
+    ui.dragging = false;
+    assert_eq!(label(&arcade, &ui), (String::new(), true));
 }

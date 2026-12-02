@@ -108,6 +108,17 @@ pub enum Side {
     West,
 }
 
+impl Side {
+    /// The other side. A wall on the north side runs along x, and a wall on the west side
+    /// runs along y, so a turn is a quarter turn of the wall.
+    pub const fn turned(self) -> Self {
+        match self {
+            Self::North => Self::West,
+            Self::West => Self::North,
+        }
+    }
+}
+
 /// The edge between two adjacent tiles. Each edge has one name: the north or west side of the
 /// tile with the larger coordinate.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Data)]

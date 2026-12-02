@@ -2,7 +2,7 @@ use crate::arcade::Arcade;
 use crate::catalog::{Behavior, Catalog, ItemDef};
 use crate::combos::{self, ComboDef, Combos, PAY_PER_DISCOVERY};
 use crate::franchise::PAY_PER_STAR;
-use crate::goals::{self, GoalHud};
+use crate::goals::{self, BoardHud, GoalHud};
 use crate::grid::Tile;
 use crate::hype::FEVER_PAY;
 use crate::ledger::INCOME_2X;
@@ -86,7 +86,7 @@ pub struct FeverHud {
     pub active: bool,
     pub seconds_left: u32,
     /// What a Fever multiplies takings by.
-    pub mult: u32,
+    pub mult: f32,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Data)]
@@ -123,6 +123,7 @@ pub struct PerkRow {
     pub max_level: u32,
     /// The price of the next level, or 0 at the top level.
     pub price: i64,
+    /// What the next person of a staff role draws each minute, or the last person at the top.
     pub wage: u32,
     pub unlock_level: u32,
     pub locked: bool,
@@ -150,7 +151,10 @@ pub struct Hud {
     pub land_price: i64,
     pub toast: String,
     pub selected: Selected,
+    /// The featured contract: the first that can be claimed, else the nearest to its target.
     pub goal: GoalHud,
+    /// The contract of every lane, and the chapter.
+    pub board: BoardHud,
     pub shop: Vec<ShopRow>,
     pub perks: Vec<PerkRow>,
     /// Numbers for the Manage panel.
@@ -333,6 +337,20 @@ fn drag_summary(arcade: &Arcade, ui: &Ui, catalog: &Catalog, tuning: &Tuning) ->
             let word = if count == 1 { "tile" } else { "tiles" };
             (format!("Remove {count} floor {word}"), count > 0)
         }
+        Tool::Wall { .. } => match play::wall_preview(arcade, ui, catalog) {
+            Some(plan) if plan.refusal.is_empty() => {
+                let count = plan.edges.len();
+                let word = if count == 1 { "wall" } else { "walls" };
+                let label = match (plan.present, plan.door) {
+                    (false, _) => format!("Remove {count} {word}"),
+                    (true, Some(_)) => format!("{count} {word} + door"),
+                    (true, None) => format!("{count} {word}"),
+                };
+                (label, true)
+            }
+            Some(plan) => (plan.refusal.clone(), false),
+            None => (String::new(), true),
+        },
         _ => (String::new(), true),
     }
 }
@@ -497,7 +515,7 @@ pub fn snapshot(
             .unwrap_or_default(),
         Tool::Land => ("Expand Land".to_owned(), arcade.land_price(tuning)),
         Tool::Erase => ("Remove Floor".to_owned(), 0),
-        Tool::Wall => ("Interior Wall".to_owned(), 0),
+        Tool::Wall { .. } => ("Interior Wall".to_owned(), 0),
         Tool::Door => ("Doorway".to_owned(), 0),
         Tool::Inspect => (String::new(), 0),
     };
@@ -510,7 +528,7 @@ pub fn snapshot(
     Hud {
         cash: arcade.cash,
         income: (arcade.ledger.last_operating_income - arcade.ledger.last_operating_expense) * 60,
-        customers: arcade.crowd.customers.len() as u32,
+        customers: arcade.guests_here() as u32,
         satisfaction: arcade.crowd.satisfaction.round() as u32,
         level: arcade.level,
         xp: arcade.xp.floor() as u32,
@@ -530,6 +548,7 @@ pub fn snapshot(
         },
         selected,
         goal: goals::current(arcade, catalog, perks),
+        board: goals::board_hud(arcade, catalog, perks),
         shop,
         perks: perks
             .perks
@@ -544,7 +563,7 @@ pub fn snapshot(
                     level: level_of(&arcade.perks, &perk.id),
                     max_level: perk.max_level,
                     price,
-                    wage: perk.wage_per_minute,
+                    wage: perk.wage_of(level_of(&arcade.perks, &perk.id).min(perk.max_level.saturating_sub(1))) as u32,
                     unlock_level: perk.unlock_level,
                     locked: perk.unlock_level > arcade.level,
                     affordable: price <= arcade.cash,
@@ -555,12 +574,7 @@ pub fn snapshot(
         floor_tiles: arcade.plot.floor_count() as u32,
         owned_tiles: arcade.plot.owned_count() as u32,
         served: arcade.crowd.served,
-        upkeep: arcade
-            .objects
-            .iter()
-            .filter_map(|placed| catalog.item(&placed.item))
-            .map(|def| i64::from(def.upkeep_per_minute))
-            .sum(),
+        upkeep: arcade.upkeep_per_minute(catalog),
         wages: wages(perks, &arcade.perks),
         repair_all: arcade
             .objects
@@ -576,7 +590,7 @@ pub fn snapshot(
             charge: arcade.hype.charge.round().clamp(0.0, 100.0) as u32,
             active: arcade.hype.in_fever(),
             seconds_left: arcade.hype.fever_ticks.div_ceil(hz.max(1)),
-            mult: FEVER_PAY.round() as u32,
+            mult: FEVER_PAY,
         },
         boost_2x_left: arcade.ledger.boost_seconds(INCOME_2X),
         gain: cheer.gain,

@@ -16,7 +16,7 @@ import {resolve} from 'node:path';
 import {readFileSync} from 'node:fs';
 import { proof, axNames, completedWorldFrame, worldPixels } from "./.exact/checkout/game/proof.mjs";
 
-// The arcade has no title screen: a fresh session is already in the world.
+// The world canvas mounts immediately so tick 0 can be pinned before tapping Play.
 const play = async session => session.world('world');
 
 const node = (tree, id) => tree.nodes.find(n => n.props?.testId === id);
@@ -25,7 +25,9 @@ if (import.meta.main) await proof(import.meta, async ({open, check, out, host, p
   if (process.argv.includes('--screenshot-only')) {
     check('screenshot uses web', host === 'web');
     const shot = await open();
-    await play(shot);
+    const w = await play(shot);
+    await w.run(500);
+    await shot.tap('btn-play');
     await shot.screenshot(resolve(out, 'game.png'));
     await shot.close();
     return;
@@ -62,14 +64,22 @@ if (import.meta.main) await proof(import.meta, async ({open, check, out, host, p
   check('continuation saves are byte-identical', readFileSync(resolve(out, 'continued.world')).equals(readFileSync(resolve(out, 'restored.world'))));
   await restored.close();
 
-  // The game's own checks: the shop, a placement, customers, takings and the HUD.
-  if (shown) check('the arcade covers most of the canvas', shown.share > 0.1, shown);
+  // The game's own checks: the start menu, shop, placement, customers, takings and HUD.
   const s = await open();
   const game = await play(s);
   await game.run(500);
   let tree = await s.tree();
   check('the loading cover is gone once a frame is presented', !node(tree, 'loading'));
-  check('the HUD opens with $1,000 at level 1', node(tree, 'hud-cash')?.props.text === '$1,000' && node(tree, 'hud-level')?.props.text === 'LV 1', node(tree, 'hud-cash')?.props);
+  check('the start menu appears with the Play CTA', !!node(tree, 'start-menu') && !!node(tree, 'btn-play'));
+  await s.tap('btn-play');
+  tree = await s.tree();
+  check('tapping Play dismisses the start menu', !node(tree, 'start-menu'));
+  if (host !== 'linux') {
+    const shot = await s.screenshot(resolve(out, 'arcade.png'));
+    const live = worldPixels(readFileSync(resolve(out, 'arcade.png')), shot, await s.layout(), tree);
+    check('the arcade covers most of the canvas', live.share > 0.1, live);
+  }
+  check('the HUD opens with $600 at level 1', node(tree, 'hud-cash')?.props.text === '$600' && node(tree, 'hud-level')?.props.text === 'LV 1', node(tree, 'hud-cash')?.props);
   check('the cash is a polite live region', node(tree, 'hud-cash')?.props.accessibilityLive === 'polite');
   const names = await axNames(s);
   check('the five tabs are named for a screen reader', names.unavailable || ['Build', 'Shop', 'Upgrades', 'Staff', 'Manage'].every((name, i) => names.name(['nav-build', 'nav-shop', 'nav-upgrades', 'nav-staff', 'nav-manage'][i]) === name));
@@ -85,14 +95,14 @@ if (import.meta.main) await proof(import.meta, async ({open, check, out, host, p
   const placed = await game.snapshot({all: true});
   check('a tap on the floor places the item', placed.entities.some(e => e.name === 'object-1'), placed.entities.filter(e => e.name).length);
   tree = await s.tree();
-  check('the item costs its price', dollars(node(tree, 'hud-cash')?.props.text) === 850, node(tree, 'hud-cash')?.props);
+  check('the item costs its price', dollars(node(tree, 'hud-cash')?.props.text) === 400, node(tree, 'hud-cash')?.props);
   await s.tap('tool-done');
-  await game.run(70000);
+  await game.run(75000);
   const open_ = await game.snapshot({all: true});
   const customers = open_.entities.filter(e => e.name?.startsWith('customer-'));
   check('customers arrive and each one is drawn', customers.length >= 1, customers.length);
   tree = await s.tree();
-  check('takings reach the HUD', dollars(node(tree, 'hud-cash')?.props.text) > 850, node(tree, 'hud-cash')?.props);
+  check('takings reach the HUD', dollars(node(tree, 'hud-cash')?.props.text) > 400, node(tree, 'hud-cash')?.props);
   check('the income rate shows after a whole minute', dollars(node(tree, 'hud-income')?.props.text) > 0, node(tree, 'hud-income')?.props);
   await game.save(resolve(out, 'open.world'));
   pinSave('open-arcade', resolve(out, 'open.world'));

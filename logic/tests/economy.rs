@@ -1,13 +1,13 @@
-//! The economy as a player meets it: two bots play thirty minutes each through
+//! The economy as a player meets it: two bots play sixty minutes each through
 //! `Arcade::apply` and `Arcade::manage`, and the tables are checked for the order that the
-//! balance promises. The last test builds the fullest legal arcade and measures its save.
+//! balance promises. The last tests build the fullest legal arcade and measure its save.
 //!
 //! Run `cargo test --test economy -- --nocapture` to read the bots' summaries.
 mod common;
 
 use arcade_empire_logic::build::{Command, Refusal};
 use arcade_empire_logic::catalog::{Behavior, ItemDef};
-use arcade_empire_logic::goals::{self, GoalKind};
+use arcade_empire_logic::goals::{self, Board, Contract, Metric};
 use arcade_empire_logic::grid::{Edge, Rotation, Side, Tile};
 use arcade_empire_logic::ledger::INCOME_2X;
 use arcade_empire_logic::manage::{Order, QUICK_FIX_BELOW};
@@ -21,7 +21,7 @@ use exact_game::Data;
 use std::collections::BTreeMap;
 
 const HZ: u32 = 60;
-const MINUTES: u64 = 30;
+const MINUTES: u64 = 60;
 const TICKS: u64 = MINUTES * 60 * HZ as u64;
 /// A guest who is still on the floor after this many seconds is stuck.
 const LONGEST_VISIT_SECONDS: u64 = 8 * 60;
@@ -38,11 +38,11 @@ struct Summary {
     level: u32,
     /// Takings less upkeep and wages for each whole minute.
     net_per_minute: Vec<i64>,
-    /// The base income rate after minutes 5, 10, 15, 20, 25 and 30.
+    /// The base income rate after every fifth minute.
     base_rate_at_5_minute_marks: Vec<i64>,
     /// Every dollar earned so far, after the same minutes.
     lifetime_at_5_minute_marks: Vec<i64>,
-    /// Seconds until a franchise opened: level 10, or $150,000 earned. Zero when it did not.
+    /// Seconds until a franchise opened: level 10 and $150,000 earned. Zero when it did not.
     franchise_open_seconds: u32,
     cash: i64,
     lifetime_earned: i64,
@@ -53,6 +53,17 @@ struct Summary {
     staff: u32,
     upgrade_levels: u32,
     goals_claimed: u32,
+    /// The contracts claimed after minutes 5, 10, 20, 30, 45 and 60.
+    goals_claimed_at_marks: Vec<u32>,
+    /// The rank of each lane at the end.
+    goal_ranks: Vec<u32>,
+    /// The most contracts that one look claimed.
+    most_claims_in_one_look: u32,
+    /// Upkeep and wages paid, and what guests paid for plays, food and prizes.
+    running_costs: i64,
+    takings: i64,
+    repairs: u32,
+    early_pops: u32,
     golden_tokens: u32,
     combos: Vec<String>,
     fevers: u32,
@@ -63,11 +74,16 @@ struct Summary {
     quick_fixes: u32,
     served: u32,
     satisfaction: u32,
+    /// The most guests that held a place at once, and the most people that walked at once
+    /// with the guests on the pavement who have left.
     most_walkers: u32,
+    most_people_in_sight: u32,
     /// The longest time without a paid play, after the first minute.
     longest_quiet_seconds: u32,
     stars_available: u32,
     save_bytes: u32,
+    /// The save as the host keeps it: a JSON string with its quotes and escapes.
+    save_persisted_bytes: u32,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -93,20 +109,27 @@ struct Bot {
     levels_bought: u32,
 }
 
-/// Where the bots put machines: (x, y, quarter turns). Column 12 stays free, so that every aisle
-/// reaches the entrance.
+/// The first lot's far corner. The bots' places are written as steps from it.
+const LOT: Tile = Arcade::START_LAND.0;
+
+fn at(dx: i32, dy: i32) -> Tile {
+    LOT.offset(dx, dy)
+}
+
+/// Where the bots put machines: (step x, step y, quarter turns) from the lot's far corner. The
+/// door's column stays free, so that every aisle reaches the entrance.
 fn machine_slots() -> Vec<(i32, i32, u8)> {
-    let mut slots = vec![(13, 9, 0), (14, 9, 0), (11, 12, 2)];
-    for (y, turns) in [(9, 0), (12, 2), (13, 0)] {
-        for x in [8, 7, 15, 16] {
+    let mut slots = vec![(6, 2, 0), (7, 2, 0), (4, 5, 2)];
+    for (y, turns) in [(2, 0), (5, 2), (6, 0)] {
+        for x in [1, 0, 8, 9] {
             slots.push((x, y, turns));
         }
     }
-    for x in [9, 10, 11, 13, 14, 8, 15, 7, 16] {
-        slots.push((x, 7, 0));
+    for x in [2, 3, 4, 6, 7, 1, 8, 0, 9] {
+        slots.push((x, 0, 0));
     }
-    for x in [17, 18, 19, 20, 6, 5, 4, 3] {
-        for (y, turns) in [(9, 0), (12, 2), (13, 0), (7, 0)] {
+    for x in [10, 11, 12, 13, -1, -2, -3, -4] {
+        for (y, turns) in [(2, 0), (5, 2), (6, 0), (0, 0)] {
             slots.push((x, y, turns));
         }
     }
@@ -116,11 +139,11 @@ fn machine_slots() -> Vec<(i32, i32, u8)> {
 /// The parts of the plot that the bots lay floor on, in order. The first three are on the land
 /// that a new arcade owns, and the last two need more land.
 const WINGS: [((i32, i32), (i32, i32)); 5] = [
-    ((7, 9), (8, 14)),
-    ((15, 9), (16, 14)),
-    ((7, 7), (16, 8)),
-    ((17, 7), (20, 14)),
-    ((3, 7), (6, 14)),
+    ((0, 2), (1, 7)),
+    ((8, 2), (9, 7)),
+    ((0, 0), (9, 1)),
+    ((10, 0), (13, 7)),
+    ((-4, 0), (-1, 7)),
 ];
 
 impl Bot {
@@ -209,7 +232,7 @@ impl Bot {
         let placed = self
             .apply(Command::Place {
                 item: item.into(),
-                at: Tile::new(x, y),
+                at: at(x, y),
                 rotation: Rotation::new(turns),
             })
             .is_ok();
@@ -224,13 +247,7 @@ impl Bot {
         for (x, y, turns) in machine_slots() {
             let free = self
                 .arcade
-                .can_place(
-                    &self.rules.catalog,
-                    item,
-                    Tile::new(x, y),
-                    Rotation::new(turns),
-                    None,
-                )
+                .can_place(&self.rules.catalog, item, at(x, y), Rotation::new(turns), None)
                 .is_ok();
             if free {
                 return self.buy(item, x, y, turns);
@@ -242,13 +259,7 @@ impl Bot {
     fn free_slot(&self) -> bool {
         machine_slots().into_iter().any(|(x, y, turns)| {
             self.arcade
-                .can_place(
-                    &self.rules.catalog,
-                    "cabinet_retro",
-                    Tile::new(x, y),
-                    Rotation::new(turns),
-                    None,
-                )
+                .can_place(&self.rules.catalog, "cabinet_retro", at(x, y), Rotation::new(turns), None)
                 .is_ok()
         })
     }
@@ -269,7 +280,7 @@ impl Bot {
     /// The next wing without floor, and what its land and floor cost.
     fn next_wing(&self) -> Option<(Command, i64)> {
         WINGS.iter().find_map(|(from, to)| {
-            let (from, to) = (Tile::new(from.0, from.1), Tile::new(to.0, to.1));
+            let (from, to) = (at(from.0, from.1), at(to.0, to.1));
             let style = Arcade::START_FLOOR;
             let quote = self
                 .arcade
@@ -298,84 +309,135 @@ impl Bot {
             - def.upkeep_per_minute as f32
     }
 
-    /// The things that the opening goals ask for, and the items of the planned combos. Returns
-    /// whether the bot did one.
+    /// The items of the planned combos and what the first guests need. Returns whether the bot
+    /// did one.
     fn follow_the_plan(&mut self) -> bool {
         let level = self.arcade.level;
         // Three retro cabinets in a row: the first machines and the first combo.
-        for x in [9, 10, 11] {
-            if self.arcade.objects.covering(&self.rules.catalog, Tile::new(x, 9)).is_none() {
-                return self.buy("cabinet_retro", x, 9, 0);
+        for x in [2, 3, 4] {
+            if self.arcade.objects.covering(&self.rules.catalog, at(x, 2)).is_none() {
+                return self.buy("cabinet_retro", x, 2, 0);
             }
         }
         let wants = |bot: &Bot, item: &str| bot.has(item) == 0 && bot.item(item).unlock_level <= level;
         if wants(self, "vending_soda") {
-            return self.buy("vending_soda", 13, 12, 2);
+            return self.buy("vending_soda", 6, 5, 2);
         }
         if self.has("plant_palm") < 2 {
-            let x = if self.has("plant_palm") == 0 { 14 } else { 11 };
-            return self.buy("plant_palm", x, 13, 0);
+            let x = if self.has("plant_palm") == 0 { 7 } else { 4 };
+            return self.buy("plant_palm", x, 6, 0);
         }
         if wants(self, "prize_counter") {
-            return self.buy("prize_counter", 9, 13, 0);
+            return self.buy("prize_counter", 2, 6, 0);
         }
         if wants(self, "vending_snack") && self.arcade.cash > 800 {
-            return self.buy("vending_snack", 14, 12, 2);
+            return self.buy("vending_snack", 7, 5, 2);
         }
         if wants(self, "bench") && self.has("vending_snack") > 0 {
-            return self.buy("bench", 13, 13, 0);
+            return self.buy("bench", 6, 6, 0);
         }
         if self.has("claw_plush") < 2 && level >= 2 && self.arcade.cash > 600 {
-            let x = if self.has("claw_plush") == 0 { 9 } else { 10 };
-            return self.buy("claw_plush", x, 12, 2);
+            let x = if self.has("claw_plush") == 0 { 2 } else { 3 };
+            return self.buy("claw_plush", x, 5, 2);
         }
         if wants(self, "plush_shelf") && self.has("claw_plush") == 2 && self.arcade.cash > 1500 {
-            return self.arcade.plot.has_floor(Tile::new(8, 13)) && self.buy("plush_shelf", 8, 13, 0);
+            return self.arcade.plot.has_floor(at(1, 6)) && self.buy("plush_shelf", 1, 6, 0);
         }
         false
     }
 
-    /// What the present goal asks for, when the bot can buy it. Returns whether it did.
+    /// The cheapest machine that fits a free slot, or the machine with the cheapest next level.
+    fn cheapest_machine(&self) -> Option<String> {
+        let mut offers: Vec<(i64, String)> = self
+            .rules
+            .catalog
+            .items
+            .iter()
+            .filter(|def| {
+                def.footprint == [1, 1]
+                    && def.behavior() == Some(Behavior::TimedAttraction)
+                    && def.unlock_level <= self.arcade.level
+            })
+            .map(|def| (self.arcade.item_price(def), def.id.clone()))
+            .collect();
+        offers.sort();
+        offers.into_iter().next().map(|(_, id)| id)
+    }
+
+    /// The machines that can get a level, with the price of the level.
+    fn level_offers(&self) -> Vec<(i64, u32, u8)> {
+        self.machines()
+            .iter()
+            .filter_map(|placed| {
+                let price = self.arcade.upgrade_price(&self.rules.catalog, placed.id)?;
+                Some((price, placed.id, placed.level))
+            })
+            .collect()
+    }
+
+    /// What the active contracts ask for, when the bot can buy or do it. Returns whether it did.
     fn follow_the_goal(&mut self) -> bool {
-        let rules = &self.rules;
-        let goal = goals::GOALS.get(self.arcade.goal_step as usize).copied();
-        let Some(goal) = goal else {
-            return false;
-        };
-        if goals::progress_of(&self.arcade, &rules.catalog, &rules.perks, goal.kind) >= goal.target {
-            return false;
-        }
-        match goal.kind {
-            GoalKind::MachineLevel => {
-                let best = self
-                    .machines()
-                    .iter()
-                    .max_by_key(|placed| (placed.level, std::cmp::Reverse(placed.id)))
-                    .map(|placed| placed.id);
-                best.is_some_and(|id| self.upgrade(id))
+        for lane in 0..goals::LANES {
+            let rules = &self.rules;
+            let progress = goals::progress(&self.arcade, &rules.catalog, &rules.perks, lane);
+            let Some((done, target)) = progress else {
+                continue;
+            };
+            if done >= target {
+                continue;
             }
-            GoalKind::StaffHired => {
-                for perk in ["technician", "cleaner", "host", "cashier", "manager"] {
-                    if self.hire(perk) {
-                        return true;
+            let rank = self.arcade.board.lane(lane).rank;
+            let did = match goals::def(lane, rank).unwrap().metric {
+                Metric::Machines => self
+                    .cheapest_machine()
+                    .is_some_and(|item| self.buy_machine(&item)),
+                Metric::FoodItems => self.buy_machine("vending_soda"),
+                Metric::DecorItems => self.buy_machine("plant_palm"),
+                Metric::FloorTiles => self.expand(),
+                Metric::MachineLevels => {
+                    let mut offers = self.level_offers();
+                    offers.sort();
+                    offers.first().copied().is_some_and(|(_, id, _)| self.upgrade(id))
+                }
+                Metric::MaxedMachines => {
+                    // The machine nearest to the top, then the cheapest.
+                    let mut offers = self.level_offers();
+                    offers.sort_by_key(|(price, _, level)| (std::cmp::Reverse(*level), *price));
+                    offers.first().copied().is_some_and(|(_, id, _)| self.upgrade(id))
+                }
+                Metric::Staff => ["technician", "cleaner", "host", "cashier", "manager"]
+                    .into_iter()
+                    .any(|perk| self.hire(perk)),
+                Metric::Repairs => {
+                    let worst = self
+                        .arcade
+                        .objects
+                        .iter()
+                        .filter(|placed| {
+                            let def = self.item(&placed.item);
+                            placed.condition < 0.9 && def.earns() && def.repair_cost > 0
+                        })
+                        .min_by(|a, b| a.condition.total_cmp(&b.condition))
+                        .map(|placed| (placed.id, placed.condition));
+                    match worst {
+                        Some((id, condition)) if condition < QUICK_FIX_BELOW => {
+                            self.order(Order::QuickFix { id }).is_ok()
+                        }
+                        Some((id, _)) => self.order(Order::Repair { id }).is_ok(),
+                        None => false,
                     }
                 }
-                false
-            }
-            GoalKind::Upgrades => {
-                for perk in ["posters", "tokens", "parts", "hype_speakers", "loyalty"] {
-                    if self.hire(perk) {
-                        return true;
-                    }
+                Metric::EarlyPops => {
+                    let pop = self.arcade.pops.first().map(|pop| pop.id);
+                    pop.is_some_and(|id| self.order(Order::CollectPop { id }).is_ok())
                 }
-                false
+                _ => false,
+            };
+            if did {
+                return true;
             }
-            GoalKind::FloorTiles => self.expand(),
-            GoalKind::TotalItems => {
-                self.buy_machine("cabinet_retro") || self.buy_machine("plant_palm")
-            }
-            _ => false,
         }
+        false
     }
 
     /// The purchase that pays back fastest: a new machine, a machine level or an upgrade.
@@ -478,9 +540,30 @@ impl Bot {
 
     /// One look at the arcade by the player.
     fn act(&mut self) {
-        while self.order(Order::ClaimGoal).is_ok() {
+        let mut claims = 0;
+        for lane in 0..goals::LANES {
+            let others: Vec<_> = (0..goals::LANES)
+                .filter(|other| *other != lane)
+                .map(|other| self.arcade.board.lane(other))
+                .collect();
+            if self.order(Order::ClaimGoal { lane: lane as u32 }).is_err() {
+                continue;
+            }
+            claims += 1;
             self.summary.goals_claimed += 1;
+            // A new contract starts from nothing, and a claim leaves the other lanes alone.
+            let rules = &self.rules;
+            if let Some((done, _)) = goals::progress(&self.arcade, &rules.catalog, &rules.perks, lane)
+            {
+                assert_eq!(done, 0, "lane {lane}: a contract had progress when it became active");
+            }
+            let after: Vec<_> = (0..goals::LANES)
+                .filter(|other| *other != lane)
+                .map(|other| self.arcade.board.lane(other))
+                .collect();
+            assert_eq!(others, after, "a claim in lane {lane} changed another lane");
         }
+        self.summary.most_claims_in_one_look = self.summary.most_claims_in_one_look.max(claims);
         let failing: Vec<u32> = self
             .arcade
             .objects
@@ -555,8 +638,10 @@ impl Bot {
         if self.summary.franchise_open_seconds == 0 && self.arcade.franchise_unlocked() {
             self.summary.franchise_open_seconds = self.seconds() as u32;
         }
-        let walkers = self.arcade.crowd.customers.len() as u32;
+        let walkers = self.arcade.guests_here() as u32;
         self.summary.most_walkers = self.summary.most_walkers.max(walkers);
+        let people = self.arcade.crowd.customers.len() as u32;
+        self.summary.most_people_in_sight = self.summary.most_people_in_sight.max(people);
         if self.tick % u64::from(HZ) == 0 {
             // No guest stays for ever: a guest who cannot move on is a deadlock.
             let here: Vec<u32> = self.arcade.crowd.customers.iter().map(|c| c.id).collect();
@@ -575,7 +660,12 @@ impl Bot {
             self.summary
                 .net_per_minute
                 .push(ledger.last_operating_income - ledger.last_operating_expense);
-            if (self.tick / (60 * u64::from(HZ))) % 5 == 0 {
+            self.summary.running_costs += ledger.last_operating_expense;
+            let minute = self.tick / (60 * u64::from(HZ));
+            if [5, 10, 20, 30, 45, 60].contains(&minute) {
+                self.summary.goals_claimed_at_marks.push(self.summary.goals_claimed);
+            }
+            if minute % 5 == 0 {
                 self.summary
                     .base_rate_at_5_minute_marks
                     .push(ledger.base_income_per_minute);
@@ -633,14 +723,25 @@ impl Bot {
             served: arcade.crowd.served,
             satisfaction: arcade.crowd.satisfaction.round() as u32,
             stars_available: arcade.stars_available(),
+            goal_ranks: (0..goals::LANES).map(|lane| arcade.board.lane(lane).rank).collect(),
+            takings: arcade.ledger.lifetime_takings,
+            repairs: arcade.repairs,
+            early_pops: arcade.early_pops,
             save_bytes: text.len() as u32,
+            save_persisted_bytes: persisted_json_bytes(&text) as u32,
             ..self.summary
         };
         (summary, text)
     }
 }
 
-/// What every thirty-minute game must show, whoever plays it.
+/// The bytes that a save takes in the host's string: the text, its two quotes, and one more for
+/// each quote and backslash.
+fn persisted_json_bytes(text: &str) -> usize {
+    text.len() + 2 + text.bytes().filter(|&b| b == b'"' || b == b'\\').count()
+}
+
+/// What every sixty-minute game must show, whoever plays it.
 fn check(summary: &Summary) {
     let who = &summary.bot;
     assert!(
@@ -648,7 +749,7 @@ fn check(summary: &Summary) {
         "{who}: the first upgrade came after {} seconds",
         summary.first_upgrade_seconds
     );
-    assert!(summary.level >= 5, "{who}: level {} after 30 minutes", summary.level);
+    assert!(summary.level >= 10, "{who}: level {} after 60 minutes", summary.level);
     let levels = &summary.level_seconds;
     assert!(
         levels.windows(2).all(|pair| pair[0] <= pair[1]),
@@ -658,7 +759,7 @@ fn check(summary: &Summary) {
         levels[0] < levels[1] && levels[1] < levels[3],
         "{who}: levels 2, 3 and 5 did not come one after the other: {levels:?}"
     );
-    assert!(levels[0] <= 120, "{who}: level 2 after {} seconds", levels[0]);
+    assert!(levels[0] <= 150, "{who}: level 2 after {} seconds", levels[0]);
     assert!(levels[1] <= 300, "{who}: level 3 after {} seconds", levels[1]);
     assert!(levels[3] <= 900, "{who}: level 5 after {} seconds", levels[3]);
     assert!(!summary.combos.is_empty(), "{who}: no combo was found");
@@ -666,7 +767,18 @@ fn check(summary: &Summary) {
     assert!(summary.tickets_redeemed >= 1, "{who}: no tickets were redeemed");
     assert!(summary.staff >= 1, "{who}: no staff were hired");
     assert!(summary.machine_levels_bought >= 1, "{who}: no machine got a level");
-    assert!(summary.goals_claimed >= 9, "{who}: {} goals", summary.goals_claimed);
+    // The board keeps pace with the game: contracts come all through the hour, a few at a time.
+    let marks = &summary.goals_claimed_at_marks;
+    assert_eq!(marks.len(), 6);
+    assert!(marks[0] >= 5, "{who}: {} contracts in 5 minutes", marks[0]);
+    assert!(marks[3] >= 24, "{who}: {} contracts in 30 minutes", marks[3]);
+    assert!(marks[5] >= 36, "{who}: {} contracts in 60 minutes", marks[5]);
+    assert!(marks[1] <= 24, "{who}: {} contracts in the first 10 minutes", marks[1]);
+    assert!(
+        summary.most_claims_in_one_look <= goals::LANES as u32,
+        "{who}: {} claims at one look",
+        summary.most_claims_in_one_look
+    );
     assert_eq!(summary.net_per_minute.len() as u64, MINUTES);
     // No stall: from the second minute on, every minute earns more than it costs, and plays
     // never stop for long.
@@ -679,18 +791,30 @@ fn check(summary: &Summary) {
         summary.longest_quiet_seconds
     );
     let early: i64 = summary.net_per_minute[1..6].iter().sum();
-    let late: i64 = summary.net_per_minute[24..].iter().sum::<i64>() * 5 / 6;
+    let late: i64 = summary.net_per_minute[55..].iter().sum();
     assert!(
         late > 3 * early,
         "{who}: the arcade earns ${late} in five late minutes and ${early} in five early ones"
     );
+    // Running the arcade costs money that the player notices.
+    let share = summary.running_costs as f64 / summary.takings.max(1) as f64;
+    assert!(
+        (0.05..=0.30).contains(&share),
+        "{who}: upkeep and wages are {:.1} percent of the takings",
+        share * 100.0
+    );
     assert!(summary.most_walkers <= 48);
+    assert!(
+        summary.most_people_in_sight <= 72,
+        "{who}: {} people walked at once",
+        summary.most_people_in_sight
+    );
     assert!(summary.satisfaction >= 50, "{who}: happiness {}", summary.satisfaction);
-    assert!(summary.save_bytes < 15_000);
+    assert!(summary.save_persisted_bytes < 15_500);
 }
 
 #[test]
-fn an_optimal_player_and_an_average_player_both_grow_for_thirty_minutes() {
+fn an_optimal_player_and_an_average_player_both_grow_for_sixty_minutes() {
     let (optimal, optimal_save) = Bot::new(Style::Optimal, 11).play();
     let (average, average_save) = Bot::new(Style::Average, 11).play();
     for summary in [&optimal, &average] {
@@ -709,16 +833,18 @@ fn an_optimal_player_and_an_average_player_both_grow_for_thirty_minutes() {
         average.lifetime_earned,
         optimal.lifetime_earned
     );
-    // The pace of a first session: the franchise opens inside it, and not in its first minutes.
-    for summary in [&optimal, &average] {
-        let open = summary.franchise_open_seconds;
-        assert!(
-            (5 * 60..=30 * 60).contains(&open),
-            "{}: the franchise opened after {open} seconds",
-            summary.bot
-        );
-    }
-    assert!(optimal.franchise_open_seconds < average.franchise_open_seconds);
+    // The pace of a first session: a franchise needs level 10 and $150,000. A player who pays
+    // attention opens it in about 25 minutes, and an average player before the hour is out.
+    let open = optimal.franchise_open_seconds;
+    assert!(
+        (18 * 60..=27 * 60).contains(&open),
+        "optimal: the franchise opened after {open} seconds"
+    );
+    let open = average.franchise_open_seconds;
+    assert!(
+        (30 * 60..=45 * 60).contains(&open),
+        "average: the franchise opened after {open} seconds"
+    );
 
     // The same seed and the same player give the same game, byte for byte.
     let (again, again_save) = Bot::new(Style::Optimal, 11).play();
@@ -729,6 +855,7 @@ fn an_optimal_player_and_an_average_player_both_grow_for_thirty_minutes() {
     assert_eq!(again_save, average_save);
     let (other, other_save) = Bot::new(Style::Average, 12).play();
     assert_ne!(other_save, average_save, "another seed gives another game");
+    println!("{}", exact_game::json::to_string(&other).unwrap());
     check(&other);
 }
 
@@ -778,16 +905,33 @@ fn a_machine_of_a_higher_level_earns_more_for_each_tile_than_every_machine_below
         );
         let payback = machine.price as f32 / (net_per_tile(machine, 0.7) * tiles(machine));
         assert!(
-            (2.0..=95.0).contains(&payback),
+            (3.0..=150.0).contains(&payback),
             "{} pays back in {payback:.1} minutes",
+            machine.id
+        );
+        // Upkeep is a cost that counts: about 15 percent of what the machine takes in full use.
+        let full = 60.0 / machine.duration_seconds
+            * machine.revenue_per_use as f32
+            * machine.capacity as f32;
+        let share = machine.upkeep_per_minute as f32 / full;
+        assert!(
+            (0.07..=0.16).contains(&share),
+            "{}: upkeep is {:.0} percent of full takings",
+            machine.id,
+            share * 100.0
+        );
+        assert_eq!(
+            machine.repair_cost,
+            machine.price / 5,
+            "{}: a full repair costs a fifth of the price",
             machine.id
         );
     }
     let retro = catalog.item("cabinet_retro").unwrap();
-    assert_eq!((retro.price, retro.revenue_per_use), (150, 10));
-    assert_eq!((retro.duration_seconds, retro.upkeep_per_minute), (6.0, 3));
-    let payback = 150.0 / net_per_tile(retro, 0.7);
-    assert!((2.0..=2.4).contains(&payback), "the first cabinet pays back in {payback:.2} minutes");
+    assert_eq!((retro.price, retro.revenue_per_use), (200, 10));
+    assert_eq!((retro.duration_seconds, retro.upkeep_per_minute), (6.0, 8));
+    let payback = 200.0 / net_per_tile(retro, 0.7);
+    assert!((3.0..=3.5).contains(&payback), "the first cabinet pays back in {payback:.2} minutes");
 }
 
 #[test]
@@ -836,23 +980,24 @@ fn food_earns_less_for_each_tile_than_the_machines_of_its_level() {
 }
 
 #[test]
-fn the_first_machine_level_is_in_reach_at_once_and_the_first_guest_pays_within_15_seconds() {
+fn the_start_cash_buys_one_cabinet_and_its_first_level_and_the_first_guest_pays_within_20_seconds() {
     let rules = common::rules();
     let mut arcade = Arcade::starter(&rules.tuning);
-    assert_eq!(arcade.cash, 1000);
+    assert_eq!(arcade.cash, 600);
     let place = Command::Place {
         item: "cabinet_retro".into(),
-        at: Tile::new(12, 11),
+        at: at(5, 4),
         rotation: Rotation::new(0),
     };
     arcade.apply(&rules.catalog, &rules.tuning, place).unwrap();
-    assert_eq!(arcade.cash, 850);
-    assert_eq!(arcade.upgrade_price(&rules.catalog, 1), Some(75));
+    assert_eq!(arcade.cash, 400);
+    assert_eq!(arcade.upgrade_price(&rules.catalog, 1), Some(200));
     arcade
         .manage(&rules.catalog, &rules.tuning, &rules.perks, Order::UpgradeMachine { id: 1 })
         .unwrap();
-    assert_eq!(arcade.cash, 775);
+    assert_eq!(arcade.cash, 200);
     assert_eq!(arcade.price_of(&rules.catalog, &rules.perks, 1), 13);
+    assert_eq!(arcade.upgrade_price(&rules.catalog, 1), Some(400), "the next level is out of reach");
 
     let mut dice = Lcg(3);
     let mut paid_at = None;
@@ -868,92 +1013,104 @@ fn the_first_machine_level_is_in_reach_at_once_and_the_first_guest_pays_within_1
             }
         }
     }
+    println!("{{\"first_guest_paid_at_seconds\":{paid_at:?},\"first_minute_takings\":{earned_in_a_minute}}}");
     assert!(
-        paid_at.is_some_and(|seconds| seconds <= 15),
+        paid_at.is_some_and(|seconds| seconds <= 20),
         "the first guest paid after {paid_at:?} seconds"
     );
     assert!(
-        earned_in_a_minute >= 75,
-        "the cabinet took ${earned_in_a_minute} in its first minute, and its level cost $75"
+        earned_in_a_minute >= 50,
+        "the cabinet took ${earned_in_a_minute} in its first minute"
     );
 }
 
 #[test]
-fn land_costs_a_little_more_for_each_tile_and_the_first_tile_costs_60() {
+fn land_costs_more_for_each_tile_and_the_whole_plot_stays_a_price_a_player_can_reach() {
     let rules = common::rules();
     let mut arcade = Arcade::starter(&rules.tuning);
-    assert_eq!(arcade.land_price(&rules.tuning), 60);
-    assert_eq!(arcade.land_batch_price(&rules.tuning, 3), 60 + 61 + 61);
+    assert_eq!(arcade.land_price(&rules.tuning), 120);
+    assert_eq!(arcade.land_batch_price(&rules.tuning, 3), 120 + 122 + 124);
+    let first_200 = arcade.land_batch_price(&rules.tuning, 200);
+    assert!((87_000..89_500).contains(&first_200), "200 tiles cost ${first_200}");
     arcade.cash = 100_000_000;
+    let last = Arcade::PLOT_SIZE - 1;
     let all = Command::BuyLandRect {
         from: Tile::new(0, 0),
-        to: Tile::new(23, 23),
+        to: Tile::new(last, last),
     };
     let cash = arcade.cash;
     arcade.apply(&rules.catalog, &rules.tuning, all).unwrap();
     let paid = cash - arcade.cash;
-    assert_eq!(arcade.plot.owned_count(), 576);
+    assert_eq!(arcade.plot.owned_count(), 48 * 48);
+    println!("{{\"whole_plot_land_price\":{paid},\"tiles_bought\":{}}}", 48 * 48 - 100);
     assert!(
-        (1_300_000..1_600_000).contains(&paid),
+        (27_000_000..29_500_000).contains(&paid),
         "the whole plot costs ${paid}"
     );
-    let last = (60.0 * 1.012_f64.powi(475)).round() as i64;
-    assert!((arcade.land_price(&rules.tuning) - last * 1012 / 1000).abs() <= last / 100);
+    // The tile after the last one: 120 x (1 + 2204 / 100) ^ 1.8.
+    let next = arcade.land_price(&rules.tuning);
+    assert!((33_500..34_500).contains(&next), "the last tile costs ${next}");
 }
 
-/// The fullest legal arcade: every tile has floor, items of every kind stand wherever the rules
-/// allow until the plot holds no more, and every counter in the save is as long as it gets.
-#[test]
-fn the_fullest_legal_arcade_saves_in_less_than_15_000_bytes_and_loads_back_the_same() {
-    let rules = common::rules();
+/// The fullest arcade that the rules allow, with everything in its save as long as it gets: a
+/// 48 by 48 checkerboard of two floors, which no run shortens, MAX_INTERIOR_WALLS (180) interior
+/// walls, MAX_DOORS (32) doors, 400 items with the longest numbers, and every counter at its top.
+fn fullest_arcade(rules: &Rules) -> Arcade {
+    let size = Arcade::PLOT_SIZE;
     let mut arcade = Arcade::starter(&rules.tuning);
     arcade.level = rules.tuning.max_level;
     arcade.cash = 900_000_000_000;
+    let all = (Tile::new(0, 0), Tile::new(size - 1, size - 1));
     arcade
         .apply(
             &rules.catalog,
             &rules.tuning,
             Command::ExpandFloor {
-                from: Tile::new(0, 0),
-                to: Tile::new(23, 23),
+                from: all.0,
+                to: all.1,
                 style: "neon_grid".into(),
             },
         )
         .unwrap();
-    for y in (0..24).step_by(2) {
-        arcade
-            .apply(
-                &rules.catalog,
-                &rules.tuning,
-                Command::BuildFloor {
-                    from: Tile::new(0, y),
-                    to: Tile::new(23, y),
-                    style: "carpet_confetti".into(),
-                },
-            )
-            .unwrap();
+    for tile in Tile::rectangle(all.0, all.1).filter(|tile| (tile.x + tile.y) % 2 == 0) {
+        arcade.plot.set_floor(tile, Some("carpet_confetti"));
     }
-    for edge in [Edge::new(5, 5, Side::West), Edge::new(5, 6, Side::West), Edge::new(9, 20, Side::North)] {
-        arcade
-            .apply(&rules.catalog, &rules.tuning, Command::SetInteriorWall { edge, present: true })
-            .unwrap();
+    let max_walls = arcade_empire_logic::build::MAX_INTERIOR_WALLS as usize;
+    let mut walls = 0;
+    for y in (2..size - 2).step_by(2) {
+        for x in (2..size - 2).step_by(3) {
+            if walls < max_walls {
+                let edge = Edge::new(x, y, if walls % 2 == 0 { Side::West } else { Side::North });
+                let wall = Command::SetInteriorWall { edge, present: true };
+                if arcade.apply(&rules.catalog, &rules.tuning, wall).is_ok() {
+                    walls += 1;
+                }
+            }
+        }
     }
-    arcade
-        .apply(
+    assert_eq!(walls, max_walls);
+    let max_doors = arcade_empire_logic::build::MAX_DOORS as usize;
+    for x in 1..size - 1 {
+        if arcade.plot.door_count() >= max_doors {
+            break;
+        }
+        let _ = arcade.apply(
             &rules.catalog,
             &rules.tuning,
             Command::SetDoor {
-                edge: Edge::new(0, 10, Side::West),
+                edge: Edge::new(x, 0, Side::North),
                 open: true,
             },
-        )
-        .unwrap();
+        );
+    }
+    assert_eq!(arcade.plot.door_count(), max_doors);
     arcade
         .apply(&rules.catalog, &rules.tuning, Command::SetWallStyle { style: "neon".into() })
         .unwrap();
 
     // Every item of the catalogue in turn, at the first tile and rotation that the rules allow.
     let most = rules.tuning.max_items as usize;
+    assert_eq!(most, 400);
     let mut next = 0;
     let mut refused = None;
     'fill: for tile in arcade.plot.tiles().collect::<Vec<_>>() {
@@ -979,7 +1136,7 @@ fn the_fullest_legal_arcade_saves_in_less_than_15_000_bytes_and_loads_back_the_s
             }
         }
     }
-    assert_eq!(arcade.objects.len(), most, "the plot is full");
+    assert_eq!(arcade.objects.len(), most, "the arcade holds as many items as the rules allow");
     assert_eq!(refused, Some(most as u32), "one item more is refused");
     let kinds: std::collections::BTreeSet<&str> =
         arcade.objects.iter().map(|placed| placed.item.as_str()).collect();
@@ -998,10 +1155,10 @@ fn the_fullest_legal_arcade_saves_in_less_than_15_000_bytes_and_loads_back_the_s
         worst.restore(
             Some(Placed {
                 id: placed.id + 987_000,
-                condition: 0.123,
+                condition: 0.999,
                 uses: u32::MAX,
                 earned: i64::MAX,
-                price_step: -2,
+                price_step: 2,
                 level: MAX_LEVEL,
                 ..placed.clone()
             }),
@@ -1020,13 +1177,25 @@ fn the_fullest_legal_arcade_saves_in_less_than_15_000_bytes_and_loads_back_the_s
         .collect();
     arcade.cash = 987_654_321_987;
     arcade.xp = 123_456.79;
-    arcade.goal_step = goals::GOALS.len() as u32;
+    arcade.board = Board {
+        lanes: vec![
+            Contract {
+                rank: goals::PER_LANE - 1,
+                baseline: 9_007_199_254_740_991,
+                banked: u32::MAX,
+            };
+            goals::LANES
+        ],
+        unsettled: false,
+    };
     arcade.crowd.satisfaction = 71.333_336;
     arcade.crowd.served = u32::MAX;
     arcade.jackpots = u32::MAX;
     arcade.tickets_redeemed = u32::MAX;
     arcade.vips_served = u32::MAX;
     arcade.quick_fixes = u32::MAX;
+    arcade.repairs = u32::MAX;
+    arcade.early_pops = u32::MAX;
     arcade.hype.fevers_triggered = u32::MAX;
     arcade.hype.charge = 99.0;
     arcade.golden_tokens = u32::MAX;
@@ -1037,25 +1206,47 @@ fn the_fullest_legal_arcade_saves_in_less_than_15_000_bytes_and_loads_back_the_s
     arcade.cosmetics = (0..12).map(|n| format!("cosmetic_with_a_long_name_{n:02}")).collect();
     arcade.equipped = "cosmetic_with_a_long_name_11".into();
     arcade.ledger.lifetime_earned = 9_876_543_210_987_654;
+    arcade.ledger.lifetime_takings = 9_876_543_210_987_654;
     arcade.ledger.base_income_per_minute = 987_654_321;
     arcade.ledger.entitlements = (0..12).map(|n| format!("entitlement.with.a.long.id.{n:02}")).collect();
     arcade.ledger.add_boost(INCOME_2X, u32::MAX);
     arcade.ledger.add_boost("another_boost_kind", u32::MAX);
+    arcade
+}
+
+#[test]
+fn the_fullest_48_by_48_arcade_saves_in_15_500_persisted_bytes_and_loads_back_the_same() {
+    let rules = common::rules();
+    let arcade = fullest_arcade(&rules);
+    let most = rules.tuning.max_items as usize;
+    assert_eq!(arcade.plot.floor_count(), 48 * 48);
 
     let text = save::encode(&arcade, 1_795_996_112_395.0);
+    let persisted = persisted_json_bytes(&text);
     println!(
-        "{{\"fullest_arcade_save_bytes\":{},\"items\":{},\"floor_tiles\":{}}}",
+        "{{\"fullest_arcade_save_bytes\":{},\"persisted_json_bytes\":{persisted},\"items\":{},\"floor_tiles\":{}}}",
         text.len(),
         arcade.objects.len(),
         arcade.plot.floor_count()
     );
-    assert!(text.len() < 15_000, "{} bytes", text.len());
+    assert_eq!(persisted, save::persisted_bytes(&text));
+    assert!(text.is_ascii(), "the host escapes nothing but quotes and backslashes");
+    assert!(persisted <= 15_500, "{persisted} bytes in the host's string");
+    assert!(save::MAX_PERSISTED_BYTES < 16_384, "the host refuses a string of 16,384 bytes");
 
-    let back = save::restore(&save::decode(&text).unwrap(), &rules.catalog, &rules.perks).unwrap();
+    let decoded = save::decode(&text).unwrap();
+    assert_eq!(decoded.version, 5);
+    let back = save::restore(&decoded, &rules.catalog, &rules.perks).unwrap();
     assert_eq!(back.plot, arcade.plot);
     assert_eq!(back.objects.len(), most, "every item fits again");
+    assert_eq!(back.objects.last_id(), arcade.objects.last_id());
     assert_eq!(back.perks, arcade.perks);
     assert_eq!(back.discovered_combos, arcade.discovered_combos);
+    assert_eq!(back.board, arcade.board);
+    assert_eq!(
+        (back.repairs, back.early_pops, back.ledger.lifetime_takings),
+        (u32::MAX, u32::MAX, 9_876_543_210_987_654)
+    );
     assert_eq!(
         save::encode(&back, 1_795_996_112_395.0),
         text,
@@ -1066,11 +1257,44 @@ fn the_fullest_legal_arcade_saves_in_less_than_15_000_bytes_and_loads_back_the_s
             (now.id, &now.item, now.at, now.rotation, now.level, now.price_step),
             (before.id, &before.item, before.at, before.rotation, before.level, before.price_step)
         );
-        assert_eq!(now.condition, 0.123);
+        assert_eq!(now.condition, 0.999);
         assert_eq!(
             (i64::from(now.uses), now.earned),
             (save::MAX_SAVED_USES, save::MAX_SAVED_EARNED),
             "a save caps the two counters that grow without end"
+        );
+    }
+}
+
+#[test]
+fn a_save_whose_item_ids_are_far_apart_numbers_the_items_again_to_fit() {
+    let rules = common::rules();
+    let mut arcade = fullest_arcade(&rules);
+    // A very long game: 50,000 items were sold between each two that stand.
+    let mut sparse = arcade_empire_logic::objects::Objects::default();
+    for (index, placed) in arcade.objects.iter().enumerate() {
+        sparse.restore(
+            Some(Placed {
+                id: 1_000_000 + index as u32 * 50_000,
+                ..placed.clone()
+            }),
+            0,
+        );
+    }
+    arcade.objects = sparse;
+    let text = save::encode(&arcade, 1_795_996_112_395.0);
+    let persisted = persisted_json_bytes(&text);
+    println!("{{\"sparse_ids_persisted_json_bytes\":{persisted}}}");
+    assert!(persisted <= save::MAX_PERSISTED_BYTES, "{persisted} bytes");
+    let back = save::restore(&save::decode(&text).unwrap(), &rules.catalog, &rules.perks).unwrap();
+    assert_eq!(back.plot, arcade.plot);
+    assert_eq!(back.objects.len(), 400);
+    assert_eq!(back.objects.last_id(), 400);
+    for (index, (now, before)) in back.objects.iter().zip(arcade.objects.iter()).enumerate() {
+        assert_eq!(now.id, index as u32 + 1, "the items are numbered from 1");
+        assert_eq!(
+            (&now.item, now.at, now.rotation, now.level, now.price_step, now.condition),
+            (&before.item, before.at, before.rotation, before.level, before.price_step, before.condition)
         );
     }
 }

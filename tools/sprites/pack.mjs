@@ -43,6 +43,30 @@ export function layout(sprites) {
   throw new Error(`pack: the sprites do not fit in ${MAX_SIZE} by ${MAX_SIZE}`);
 }
 
+const ITEM_IDLE_HIT = /^(machines|food|services|decor)\/.+\/idle\.\d+\.0$/;
+
+export function hitSpans({ name, width, height, pixels }) {
+  if (!ITEM_IDLE_HIT.test(name)) return '';
+  if (width > 255) throw new Error(`pack: ${name} is ${width}px wide; hit spans require width <= 255`);
+  let out = '';
+  for (let y = 0; y < height; y++) {
+    let minX = width, maxX = -1;
+    const rowStart = y * width * 4;
+    for (let x = 0; x < width; x++) {
+      if (pixels[rowStart + x * 4 + 3] >= 64) {
+        if (x < minX) minX = x;
+        maxX = x;
+      }
+    }
+    if (maxX < minX) {
+      out += '0000';
+    } else {
+      out += minX.toString(16).padStart(2, '0') + (maxX + 1).toString(16).padStart(2, '0');
+    }
+  }
+  return out;
+}
+
 function packOnePage(sprites, pageIndex) {
   const first = new Map(), same = new Map();
   for (const sprite of sprites) {
@@ -56,7 +80,12 @@ function packOnePage(sprites, pageIndex) {
     const { x, y, w, h } = at.get(sprite.name);
     for (let row = 0; row < h; row++) pixels.set(sprite.pixels.subarray(row * w * 4, (row + 1) * w * 4), ((y + row) * size + x) * 4);
   }
-  const named = sprites.map((sprite) => ({ ...at.get(same.get(sprite.name)), name: sprite.name, page: pageIndex }));
+  const named = sprites.map((sprite) => ({
+    ...at.get(same.get(sprite.name)),
+    name: sprite.name,
+    page: pageIndex,
+    hit: hitSpans(sprite),
+  }));
   return { image: { width: size, height: size, pixels }, sprites: named };
 }
 

@@ -1,3 +1,4 @@
+use arcade_empire_logic::grid::Side;
 use arcade_empire_logic::ui::{Cheer, HudMessage, Tool, Welcome, BANNER_TICKS};
 
 #[test]
@@ -69,14 +70,16 @@ fn a_message_the_world_does_not_know_is_ignored() {
 }
 
 #[test]
-fn floor_erase_and_land_tools_take_a_one_finger_drag_from_the_camera() {
+fn floor_erase_land_and_wall_tools_take_a_one_finger_drag_from_the_camera() {
     let floor = Tool::Floor {
         style: "marble".into(),
     };
-    assert!(floor.drags() && Tool::Erase.drags() && Tool::Land.drags());
-    for tool in [Tool::Inspect, Tool::Wall, Tool::Door] {
+    let wall = Tool::Wall { side: Side::West };
+    assert!(floor.drags() && Tool::Erase.drags() && Tool::Land.drags() && wall.drags());
+    for tool in [Tool::Inspect, Tool::Door] {
         assert!(!tool.drags(), "{}", tool.name());
     }
+    assert_eq!(wall.name(), "wall", "the HUD knows the tool by one name on both sides");
     assert_eq!(floor.name(), "floor");
     assert_eq!(Tool::default().name(), "inspect");
 }
@@ -165,4 +168,22 @@ fn a_loaded_save_keeps_the_counts_and_drops_the_banners() {
     assert!(!kept.level_up_shown(100) && !kept.combo_shown(100));
     assert_eq!(kept.welcome, Welcome::default());
     assert_eq!(kept.gain, 0);
+}
+
+#[test]
+fn a_claim_names_a_lane_or_leaves_the_choice_to_the_world() {
+    assert_eq!(
+        HudMessage::parse("claim goal"),
+        Some(HudMessage::ClaimGoal { lane: None })
+    );
+    for lane in 0..3 {
+        assert_eq!(
+            HudMessage::parse(&format!("claim goal {lane}")),
+            Some(HudMessage::ClaimGoal { lane: Some(lane) })
+        );
+    }
+    assert_eq!(HudMessage::parse("claim goal 3"), None, "the board has three lanes");
+    assert_eq!(HudMessage::parse("claim goal growth"), None);
+    assert_eq!(HudMessage::parse("claim goal -1"), None);
+    assert_eq!(HudMessage::parse("claim"), None);
 }

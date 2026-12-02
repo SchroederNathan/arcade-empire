@@ -213,6 +213,60 @@ function doorway(style, plane) {
   return wall.finish();
 }
 
+function archway(style, plane) {
+  const wall = new Wall(plane), face = wallFace(style, (colour) => wall.tone(colour), 1);
+  const column = (i0, i1) => [face[0].map((row) => row.slice(i0, i1)), face[1]];
+  const header = [face[0].slice(0, 20), face[1]];
+  const frame = dark(style.trim, 0.35);
+  const frameHi = light(style.trim, 0.14);
+  const trimStrip = texture(24, 5, (i, j) => {
+    if (j === 0 || j === 4 || i === 0 || i === 23) return wall.tone('#120a1e');
+    if (j === 2 && i >= 2 && i < 22) return wall.tone(light(style.accent, 0.5));
+    return wall.tone(style.accent);
+  });
+  const leftPillar = () => {
+    wall.box([0, 4 / 32], [0, THICK], [0, TALL], style.trim);
+    wall.stamp(column(0, 4), [0, 4 / 32], THICK, [0, TALL]);
+  };
+  const leftJamb = () => {
+    wall.box([4 / 32, 5.5 / 32], [0, THICK], [0, 60], frame);
+    wall.box([5.5 / 32, 6.8 / 32], [0, THICK], [53, 56], frame);
+    wall.box([5.5 / 32, 8 / 32], [0, THICK], [56, 60], frame);
+    wall.line([5.5 / 32, THICK, 0], [5.5 / 32, THICK, 53], wall.tone(frameHi));
+  };
+  const rightPillar = () => {
+    wall.box([28 / 32, 1], [0, THICK], [0, TALL], style.trim);
+    wall.stamp(column(28, 32), [28 / 32, 1], THICK, [0, TALL]);
+  };
+  const rightJamb = () => {
+    wall.box([26.5 / 32, 28 / 32], [0, THICK], [0, 60], frame);
+    wall.box([25.2 / 32, 26.5 / 32], [0, THICK], [53, 56], frame);
+    wall.box([24 / 32, 26.5 / 32], [0, THICK], [56, 60], frame);
+    wall.line([26.5 / 32, THICK, 0], [26.5 / 32, THICK, 53], wall.tone(frameHi));
+  };
+  const lintel = () => {
+    wall.box([5.5 / 32, 26.5 / 32], [0, THICK], [58, 60], frame);
+    wall.line([8 / 32, THICK, 58], [24 / 32, THICK, 58], wall.tone(frameHi));
+  };
+  if (plane === 'n') {
+    leftPillar();
+    leftJamb();
+    lintel();
+    rightJamb();
+    rightPillar();
+  } else {
+    rightPillar();
+    rightJamb();
+    lintel();
+    leftJamb();
+    leftPillar();
+  }
+  wall.box([0, 1], [0, THICK], [60, TALL], style.trim);
+  wall.stamp(header, [0, 1], THICK, [60, TALL]);
+  wall.stamp(trimStrip, [4 / 32, 28 / 32], THICK, [64, 69]);
+  return wall.finish();
+}
+
 function curb(style, plane) {
   const wall = new Wall(plane);
   wall.box([0, 1], [1 - THICK, 1], [0, 8], style.trim, { top: light(style.accent, 0.1) });
@@ -252,6 +306,7 @@ export function generateWalls(write) {
     for (const [side, plane] of [['n', 'n'], ['w', 'w']]) {
       for (const variant of [0, 1, 2]) write(`walls/${name}/back_${side}${variant ? `.${variant}` : ''}`, backWall(style, plane, variant));
       write(`walls/${name}/door_${side}`, doorway(style, plane));
+      write(`walls/${name}/arch_${side}`, archway(style, plane));
     }
     for (const [side, plane] of [['s', 'n'], ['e', 'w']]) {
       write(`walls/${name}/curb_${side}`, curb(style, plane));

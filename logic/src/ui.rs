@@ -1,5 +1,6 @@
 //! What the player is doing: the active tool, the selection, and the messages from the HUD.
-use crate::grid::{Rotation, Tile};
+use crate::goals::LANES;
+use crate::grid::{Edge, Rotation, Side, Tile};
 use exact_game::Data;
 
 /// The active tool decides what a tap or a drag on the floor does.
@@ -16,8 +17,9 @@ pub enum Tool {
     /// A drag removes a rectangle of floor.
     Erase,
     Land,
-    /// A tap builds or removes the interior wall on the nearest tile edge.
-    Wall,
+    /// A tap builds or removes the interior wall on the nearest tile edge of `side`, and a
+    /// drag builds or removes a straight run of walls.
+    Wall { side: Side },
     /// A tap opens or closes a doorway in the nearest wall.
     Door,
 }
@@ -32,14 +34,17 @@ impl Tool {
             Self::Floor { .. } => "floor",
             Self::Erase => "erase",
             Self::Land => "land",
-            Self::Wall => "wall",
+            Self::Wall { .. } => "wall",
             Self::Door => "door",
         }
     }
 
     /// Whether a one-finger drag belongs to the tool. Otherwise it pans the camera.
     pub fn drags(&self) -> bool {
-        matches!(self, Self::Floor { .. } | Self::Erase | Self::Land)
+        matches!(
+            self,
+            Self::Floor { .. } | Self::Erase | Self::Land | Self::Wall { .. }
+        )
     }
 }
 
@@ -76,7 +81,10 @@ pub enum HudMessage {
     Dismiss {
         perk: String,
     },
-    ClaimGoal,
+    /// Claims a contract. Without a lane it is the featured contract.
+    ClaimGoal {
+        lane: Option<u32>,
+    },
     /// Buys the next level of the selected machine.
     UpgradeSelected,
     /// Repairs the selected machine for free when it is close to failing.
@@ -94,6 +102,10 @@ pub enum HudMessage {
     ZoomIn,
     ZoomOut,
     Recenter,
+    /// Loads a built-in decorated test world (`starter`, `small`, `medium`, `large`).
+    Preset {
+        name: String,
+    },
     /// The host has no save. `now_ms` is its clock in milliseconds since 1970.
     Start {
         now_ms: f64,
@@ -148,7 +160,10 @@ impl HudMessage {
             ["dismiss", perk] => Self::Dismiss {
                 perk: (*perk).to_owned(),
             },
-            ["claim", "goal"] => Self::ClaimGoal,
+            ["claim", "goal"] => Self::ClaimGoal { lane: None },
+            ["claim", "goal", lane] => Self::ClaimGoal {
+                lane: Some(lane.parse().ok().filter(|lane| (*lane as usize) < LANES)?),
+            },
             ["upgrade"] => Self::UpgradeSelected,
             ["quickfix"] => Self::QuickFixSelected,
             ["boost", kind] => Self::UseBoost {
@@ -161,6 +176,9 @@ impl HudMessage {
             ["zoom", "in"] => Self::ZoomIn,
             ["zoom", "out"] => Self::ZoomOut,
             ["recenter"] => Self::Recenter,
+            ["preset", name] => Self::Preset {
+                name: (*name).to_owned(),
+            },
             ["start", now] => Self::Start {
                 now_ms: now.parse().ok()?,
             },
@@ -240,6 +258,36 @@ impl Cheer {
     }
 }
 
+/// Whether the arcade takes the item preview. The answer costs two searches of the floor, so
+/// it is kept until the layout, the tool, the tile or the money for it changes.
+#[derive(Clone, Debug, Default, PartialEq, Data)]
+pub struct GhostMemo {
+    pub known: bool,
+    pub revision: u32,
+    pub tool: Tool,
+    pub hover: Tile,
+    pub affordable: bool,
+    pub allowed: bool,
+}
+
+/// What the wall tool would do to the edges under the pointer, kept until the layout or the
+/// edges change.
+#[derive(Clone, Debug, Default, PartialEq, Data)]
+pub struct WallMemo {
+    pub known: bool,
+    pub revision: u32,
+    /// The edges that the pointer asks for.
+    pub asked: Vec<Edge>,
+    /// Whether the tool builds the walls or removes them.
+    pub present: bool,
+    /// The edges that change. Empty when the arcade refuses.
+    pub edges: Vec<Edge>,
+    /// The doorway that keeps the new room open.
+    pub door: Option<Edge>,
+    /// Why the arcade refuses, or empty.
+    pub refusal: String,
+}
+
 /// The player's tool, selection and pointer, and the last thing the game told them.
 #[derive(Clone, Debug, Default, PartialEq, Data)]
 pub struct Ui {
@@ -249,11 +297,22 @@ pub struct Ui {
     /// The tile under the pointer or the last tap, when there is one.
     pub hover: Tile,
     pub hovering: bool,
+    /// The floor point under the pointer or the last tap, in tile units. The wall tool reads
+    /// it, because an edge is finer than a tile.
+    pub hover_point: [f32; 2],
     /// The corners of the rectangle a drag tool covers so far.
     pub drag_from: Tile,
     pub drag_to: Tile,
+    /// The floor points where the drag began and where it is now.
+    pub drag_start: [f32; 2],
+    pub drag_end: [f32; 2],
     pub dragging: bool,
     pub ghost_dragging: bool,
+    /// The floor point that holds a carried preview, less the preview's tile. A tall item
+    /// that is lifted by its top keeps its place under the finger.
+    pub grab: [f32; 2],
+    pub ghost: GhostMemo,
+    pub wall: WallMemo,
     pub toast: String,
     pub toast_tick: u64,
     pub cheer: Cheer,

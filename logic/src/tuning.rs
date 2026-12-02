@@ -8,8 +8,10 @@ pub struct Tuning {
     pub starting_cash: i64,
     /// The price of the first land tile that the player buys.
     pub land_base_price: i64,
-    /// Each bought tile costs this many times the tile before.
-    pub land_price_growth: f32,
+    /// A tile costs the base price times `(1 + bought / land_price_tiles) ^ land_price_power`,
+    /// where `bought` counts the tiles bought so far.
+    pub land_price_tiles: f32,
+    pub land_price_power: f32,
     /// The share of an item's list price, and of the money spent on its levels, that a sale
     /// returns.
     pub sell_refund: f32,

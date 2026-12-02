@@ -67,7 +67,7 @@ pub struct PerkDef {
     pub price: u32,
     /// Each level costs this many times the level before.
     pub price_growth: f32,
-    /// Paid each minute for each level.
+    /// Paid each minute for the first person of a staff role. See `wage_of`.
     pub wage_per_minute: u32,
     pub max_level: u32,
     pub unlock_level: u32,
@@ -178,11 +178,25 @@ pub fn amount(perks: &Perks, effect: Effect) -> f32 {
         .map_or(0.0, |perk| perk.amount)
 }
 
-/// The wages for one minute.
+/// Each person hired for a role draws this many times the wage of the person before.
+pub const WAGE_GROWTH: f32 = 1.5;
+
+impl PerkDef {
+    /// The wage for one minute of the person hired after `before` others of the role.
+    pub fn wage_of(&self, before: u32) -> i64 {
+        (self.wage_per_minute as f32 * math::powf(WAGE_GROWTH, before as f32)).round() as i64
+    }
+}
+
+/// The wages for one minute. A larger crew of one role costs more for each person.
 pub fn wages(perks: &Perks, owned: &[Owned]) -> i64 {
     perks
         .perks
         .iter()
-        .map(|perk| i64::from(perk.wage_per_minute) * i64::from(level_of(owned, &perk.id)))
+        .map(|perk| {
+            (0..level_of(owned, &perk.id))
+                .map(|before| perk.wage_of(before))
+                .sum::<i64>()
+        })
         .sum()
 }

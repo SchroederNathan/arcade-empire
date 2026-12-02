@@ -145,8 +145,9 @@ pub struct Catalog {
     pub walls: Vec<SurfaceDef>,
 }
 
-const WALL_PARTS: [&str; 8] = [
-    "back_n", "back_w", "door_n", "door_w", "curb_s", "curb_e", "gate_s", "gate_e",
+const WALL_PARTS: [&str; 10] = [
+    "back_n", "back_w", "door_n", "door_w", "arch_n", "arch_w", "curb_s", "curb_e", "gate_s",
+    "gate_e",
 ];
 
 impl Catalog {
@@ -235,6 +236,16 @@ impl Catalog {
                         wrong(format!(
                             "{} is {} wide, and a {} by {} footprint needs {expected}",
                             frame.name, frame.w, turned.width, turned.depth
+                        ));
+                    }
+                }
+                if let Some(idle) = atlas.find(&format!("{}/idle.{rotation}.0", item.sprite)) {
+                    let expected_hit = usize::from(idle.h) * 4;
+                    if idle.hit.len() != expected_hit {
+                        wrong(format!(
+                            "{} has {} hit hex chars, expected {expected_hit}",
+                            idle.name,
+                            idle.hit.len()
                         ));
                     }
                 }

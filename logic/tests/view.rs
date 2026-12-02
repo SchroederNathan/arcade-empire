@@ -1,6 +1,6 @@
 use arcade_empire_logic::grid::Tile;
 use arcade_empire_logic::iso;
-use arcade_empire_logic::view::{PanMotion, View};
+use arcade_empire_logic::view::{edge_push, PanMotion, View};
 use exact_game::Vec2;
 
 const PHONE: Vec2 = Vec2::new(390.0, 844.0);
@@ -66,6 +66,11 @@ fn the_zoom_stops_at_its_limits() {
     assert_eq!(view.zoom, View::MAX_ZOOM);
     view.zoom_about(PHONE, PHONE / 2.0, 0.0001);
     assert_eq!(view.zoom, View::MIN_ZOOM);
+    assert_eq!(
+        (View::MIN_ZOOM, View::MAX_ZOOM),
+        (0.25, 4.0),
+        "the far zoom shows a large part of the 48 by 48 plot"
+    );
 }
 
 #[test]
@@ -117,4 +122,19 @@ fn a_fast_flick_glides_and_decelerates_to_rest_while_holding_cancels_inertia() {
     }
     held.release();
     assert_eq!(held.velocity, Vec2::ZERO);
+}
+
+#[test]
+fn a_contact_near_the_border_of_the_canvas_pushes_the_camera_outward() {
+    let band = 56.0;
+    let push = |x: f32, y: f32| edge_push(PHONE, Vec2::new(x, y), band);
+    assert_eq!(push(195.0, 422.0), Vec2::ZERO, "the middle of the canvas");
+    assert_eq!(push(56.0, 56.0), Vec2::ZERO, "the inner edge of the band");
+    assert_eq!(push(334.0, 788.0), Vec2::ZERO);
+    assert_eq!(push(0.0, 422.0), Vec2::new(-1.0, 0.0), "the left border");
+    assert_eq!(push(390.0, 422.0), Vec2::new(1.0, 0.0));
+    assert_eq!(push(195.0, 0.0), Vec2::new(0.0, -1.0), "the top border: screen y is down");
+    assert_eq!(push(195.0, 844.0), Vec2::new(0.0, 1.0));
+    assert_eq!(push(28.0, 816.0), Vec2::new(-0.5, 0.5), "half way into the band, in a corner");
+    assert_eq!(push(-40.0, 900.0), Vec2::new(-1.0, 1.0), "past the border the push stays 1");
 }

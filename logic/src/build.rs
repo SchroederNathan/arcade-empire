@@ -12,9 +12,12 @@ use exact_game::{math, Data};
 
 /// Each copy of an item costs this many times the copy before: machines, food and services,
 /// and decorations.
-pub const COPY_GROWTH_ARCADE: f32 = 1.15;
+pub const COPY_GROWTH_ARCADE: f32 = 1.18;
 pub const COPY_GROWTH_SERVICE: f32 = 1.12;
 pub const COPY_GROWTH_DECOR: f32 = 1.06;
+/// The most interior walls and doors a plot holds, keeping every save under Exact's 16 KB cap.
+pub const MAX_INTERIOR_WALLS: u32 = 180;
+pub const MAX_DOORS: u32 = 32;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Command {
@@ -59,6 +62,13 @@ pub enum Command {
         edge: Edge,
         present: bool,
     },
+    /// Builds or removes a run of interior walls in one step. With `auto_door`, new walls that
+    /// close a room get a doorway.
+    SetInteriorWalls {
+        edges: Vec<Edge>,
+        present: bool,
+        auto_door: bool,
+    },
     SetDoor {
         edge: Edge,
         open: bool,
@@ -96,6 +106,8 @@ pub enum Refusal {
     GoalNotReady,
     AllGoalsDone,
     TooManyItems { most: u32 },
+    TooManyWalls { most: u32 },
+    TooManyDoors { most: u32 },
     NotFailing,
     NoLevels,
     NoSuchPop,
@@ -135,9 +147,11 @@ impl Refusal {
             Self::MaxLevel => "That is at its top level.".into(),
             Self::NoneHired => "Nobody to dismiss.".into(),
             Self::PriceLimit => "The price cannot go further.".into(),
-            Self::GoalNotReady => "Finish the current goal first.".into(),
-            Self::AllGoalsDone => "All goals are complete.".into(),
+            Self::GoalNotReady => "Finish the contract first.".into(),
+            Self::AllGoalsDone => "All contracts are complete.".into(),
             Self::TooManyItems { most } => format!("The arcade holds {most} items."),
+            Self::TooManyWalls { most } => format!("The arcade holds {most} interior walls."),
+            Self::TooManyDoors { most } => format!("The arcade holds {most} doors."),
             Self::NotFailing => "Only a failing machine needs a quick fix.".into(),
             Self::NoLevels => "This item has no levels.".into(),
             Self::NoSuchPop => "That jackpot is gone.".into(),
@@ -145,7 +159,7 @@ impl Refusal {
             Self::NotEnoughTokens { price } => format!("You need {price} Golden Tokens."),
             Self::FeverRunning => "A Fever is already running.".into(),
             Self::AlreadyGranted => "You already have this.".into(),
-            Self::FranchiseLocked => "A franchise opens at level 10.".into(),
+            Self::FranchiseLocked => "A franchise opens at level 10 with $150,000 earned.".into(),
             Self::NoStarsYet => "Earn more before you franchise.".into(),
         }
     }
@@ -174,6 +188,15 @@ impl ExpandQuote {
     }
 }
 
+/// What a run of interior walls changes.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct WallPlan {
+    /// The edges that gain or lose a wall, in the order they were asked for.
+    pub edges: Vec<Edge>,
+    /// The doorway that keeps the floor behind the new walls open. It is one of `edges`.
+    pub door: Option<Edge>,
+}
+
 impl Arcade {
     /// The land tiles bought so far.
     fn land_bought(&self) -> i64 {
@@ -182,7 +205,7 @@ impl Arcade {
         (self.plot.owned_count() as i64 - start).max(0)
     }
 
-    /// The price of the next land tile: each tile costs a little more than the tile before.
+    /// The price of the next land tile: each tile costs more than the tile before.
     pub fn land_price(&self, tuning: &Tuning) -> i64 {
         land_price_at(tuning, self.land_bought())
     }
@@ -335,6 +358,125 @@ impl Arcade {
         Ok((tiles, price))
     }
 
+    /// The interior walls that a run of edges would build or remove. An edge without floor on
+    /// both sides, and an edge that is already as asked, is left out. With `auto_door`, new
+    /// walls that cut floor off from the entrances get a doorway: the edge nearest to the
+    /// middle of the run that opens all of that floor again. When no edge does, it is the edge
+    /// that keeps every item in reach and opens most. The walls are refused when they cut
+    /// customers off from an item.
+    pub fn wall_quote(
+        &self,
+        catalog: &Catalog,
+        edges: &[Edge],
+        present: bool,
+        auto_door: bool,
+    ) -> Result<WallPlan, Refusal> {
+        self.wall_plan(catalog, edges, present, auto_door)
+            .map(|(plan, _)| plan)
+    }
+
+    /// The plan of `wall_quote`, and the plot after it.
+    fn wall_plan(
+        &self,
+        catalog: &Catalog,
+        edges: &[Edge],
+        present: bool,
+        auto_door: bool,
+    ) -> Result<(WallPlan, Plot), Refusal> {
+        let mut between_floors = false;
+        let mut changed: Vec<Edge> = Vec::new();
+        for edge in edges {
+            if !(self.plot.has_floor(edge.far()) && self.plot.has_floor(edge.near())) {
+                continue;
+            }
+            between_floors = true;
+            if self.plot.is_interior_wall(*edge) != present && !changed.contains(edge) {
+                changed.push(*edge);
+            }
+        }
+        if changed.is_empty() {
+            return Err(if between_floors {
+                Refusal::NothingToChange
+            } else {
+                Refusal::NeedsFloorOnBothSides
+            });
+        }
+        if present {
+            for placed in self.objects.iter() {
+                let Some(def) = catalog.item(&placed.item) else {
+                    continue;
+                };
+                let tiles: Vec<Tile> = def.tiles(placed.at, placed.rotation).collect();
+                let splits = |edge: &Edge| tiles.contains(&edge.near()) && tiles.contains(&edge.far());
+                if tiles.len() > 1 && changed.iter().any(splits) {
+                    return Err(Refusal::Occupied);
+                }
+            }
+        }
+        let mut plot = self.plot.clone();
+        for edge in &changed {
+            plot.set_interior_wall(*edge, present);
+        }
+        if present && plot.interior_wall_count() > MAX_INTERIOR_WALLS as usize {
+            return Err(Refusal::TooManyWalls {
+                most: MAX_INTERIOR_WALLS,
+            });
+        }
+        let covered = self.objects.covered(catalog, None);
+        let mut door = None;
+        if present && auto_door {
+            let was = reach_on(&self.plot, &covered).count();
+            let now = reach_on(&plot, &covered).count();
+            if now < was {
+                struct DoorCandidate {
+                    keeps_items: bool,
+                    opened: usize,
+                    edge: Edge,
+                }
+                let mut best: Option<DoorCandidate> = None;
+                for edge in middle_out(&changed) {
+                    plot.set_door(edge, true);
+                    let opened = reach_on(&plot, &covered).count();
+                    if opened >= was {
+                        best = Some(DoorCandidate {
+                            keeps_items: true,
+                            opened,
+                            edge,
+                        });
+                    } else if opened > now {
+                        let keeps_items = self.items_reachable(catalog, &self.plot, &plot).is_ok();
+                        if best.as_ref().is_none_or(|b| {
+                            (keeps_items, opened) > (b.keeps_items, b.opened)
+                        }) {
+                            best = Some(DoorCandidate {
+                                keeps_items,
+                                opened,
+                                edge,
+                            });
+                        }
+                    }
+                    plot.set_door(edge, false);
+                    if opened >= was {
+                        break;
+                    }
+                }
+                door = best.map(|candidate| candidate.edge);
+                if let Some(edge) = door {
+                    if plot.door_count() >= MAX_DOORS as usize {
+                        return Err(Refusal::TooManyDoors { most: MAX_DOORS });
+                    }
+                    plot.set_door(edge, true);
+                }
+            }
+        }
+        self.items_reachable(catalog, &self.plot, &plot)?;
+        let plan = WallPlan {
+            edges: changed,
+            door,
+        };
+        Ok((plan, plot))
+    }
+
     /// Whether an item can stand at a place. `moving` names the placed item that is being
     /// moved, so that it does not collide with itself.
     pub fn can_place(
@@ -359,6 +501,17 @@ impl Arcade {
                 return Err(Refusal::Occupied);
             }
         }
+        if footprint.len() > 1 {
+            for a in &footprint {
+                for b in &footprint {
+                    if let Some(edge) = Edge::between(*a, *b) {
+                        if self.plot.wall(edge).is_some() {
+                            return Err(Refusal::Occupied);
+                        }
+                    }
+                }
+            }
+        }
         let inside_doors: Vec<Tile> = self
             .plot
             .entrances()
@@ -372,15 +525,16 @@ impl Arcade {
         after.sort_unstable();
         let before = self.reach(&covered);
         let reach = self.reach(&after);
-        let usable = |reach: &crate::path::Reach, blocked: &[Tile], tiles: &[Tile]| {
-            tiles.iter().any(|tile| {
-                self.plot.has_floor(*tile)
-                    && blocked.binary_search(tile).is_err()
-                    && reach.contains(*tile)
-            })
-        };
+        let usable =
+            |reach: &crate::path::Reach, blocked: &[Tile], body: &[Tile], tiles: &[Tile]| {
+                tiles.iter().any(|tile| {
+                    self.plot.open_to(body, *tile)
+                        && blocked.binary_search(tile).is_err()
+                        && reach.contains(*tile)
+                })
+            };
         if def.behavior() != Some(Behavior::Decoration)
-            && !usable(&reach, &after, &def.interaction_tiles(at, rotation))
+            && !usable(&reach, &after, &footprint, &def.interaction_tiles(at, rotation))
         {
             return Err(Refusal::Unreachable {
                 item: def.name.clone(),
@@ -393,8 +547,11 @@ impl Arcade {
             if other_def.behavior() == Some(Behavior::Decoration) {
                 continue;
             }
+            let other_body: Vec<Tile> = other_def.tiles(other.at, other.rotation).collect();
             let spots = other_def.interaction_tiles(other.at, other.rotation);
-            if usable(&before, &covered, &spots) && !usable(&reach, &after, &spots) {
+            if usable(&before, &covered, &other_body, &spots)
+                && !usable(&reach, &after, &other_body, &spots)
+            {
                 return Err(Refusal::Unreachable {
                     item: other_def.name.clone(),
                 });
@@ -406,20 +563,7 @@ impl Arcade {
     /// The tiles that a customer can walk to from the entrances, when `blocked` tiles hold
     /// items. `blocked` is sorted.
     fn reach(&self, blocked: &[Tile]) -> crate::path::Reach {
-        let ground = Ground {
-            width: self.plot.width(),
-            height: self.plot.height(),
-            step: |from, to| {
-                (self.plot.passable(from, to) && blocked.binary_search(&to).is_err()).then_some(0)
-            },
-        };
-        let starts: Vec<Tile> = self
-            .plot
-            .entrances()
-            .map(|door| inner_tile(&self.plot, door))
-            .filter(|tile| blocked.binary_search(tile).is_err())
-            .collect();
-        ground.reachable(starts)
+        reach_on(&self.plot, blocked)
     }
 
     pub fn apply(
@@ -592,26 +736,28 @@ impl Arcade {
                 Ok(price)
             }
             Command::SetInteriorWall { edge, present } => {
-                if (self.plot.wall(edge) == Some(Wall::Interior)) == present {
-                    return Err(Refusal::NothingToChange);
-                }
-                let mut plot = self.plot.clone();
-                if !plot.set_interior_wall(edge, present) {
-                    return Err(Refusal::NeedsFloorOnBothSides);
-                }
-                let kept = std::mem::replace(&mut self.plot, plot);
-                if let Err(refusal) = self.still_reachable(catalog, &kept) {
-                    self.plot = kept;
-                    return Err(refusal);
-                }
+                let (_, plot) = self.wall_plan(catalog, &[edge], present, false)?;
+                self.plot = plot;
+                Ok(0)
+            }
+            Command::SetInteriorWalls {
+                edges,
+                present,
+                auto_door,
+            } => {
+                let (_, plot) = self.wall_plan(catalog, &edges, present, auto_door)?;
+                self.plot = plot;
                 Ok(0)
             }
             Command::SetDoor { edge, open } => {
-                if self.plot.wall(edge).is_none() {
+                let Some(wall) = self.plot.wall(edge) else {
                     return Err(Refusal::NoWall);
-                }
+                };
                 if self.plot.has_door(edge) == open {
                     return Err(Refusal::NothingToChange);
+                }
+                if open && self.plot.door_count() >= MAX_DOORS as usize {
+                    return Err(Refusal::TooManyDoors { most: MAX_DOORS });
                 }
                 let mut plot = self.plot.clone();
                 plot.set_door(edge, open);
@@ -619,7 +765,13 @@ impl Arcade {
                     return Err(Refusal::LastEntrance);
                 }
                 let covered = self.objects.covered(catalog, None);
-                if open && covered.binary_search(&inner_tile(&plot, edge)).is_ok() {
+                let blocked = if wall == Wall::Interior {
+                    covered.binary_search(&edge.near()).is_ok()
+                        || covered.binary_search(&edge.far()).is_ok()
+                } else {
+                    covered.binary_search(&inner_tile(&plot, edge)).is_ok()
+                };
+                if open && blocked {
                     return Err(Refusal::Occupied);
                 }
                 let kept = std::mem::replace(&mut self.plot, plot);
@@ -636,13 +788,15 @@ impl Arcade {
     /// Refuses a plot change that cuts customers off from an item they could reach on the
     /// plot `before`.
     fn still_reachable(&self, catalog: &Catalog, before: &Plot) -> Result<(), Refusal> {
+        self.items_reachable(catalog, before, &self.plot)
+    }
+
+    /// Refuses the plot `after` when it cuts customers off from an item they could reach on
+    /// the plot `before`.
+    fn items_reachable(&self, catalog: &Catalog, before: &Plot, after: &Plot) -> Result<(), Refusal> {
         let covered = self.objects.covered(catalog, None);
-        let was = Arcade {
-            plot: before.clone(),
-            ..Arcade::default()
-        }
-        .reach(&covered);
-        let now = self.reach(&covered);
+        let was = reach_on(before, &covered);
+        let now = reach_on(after, &covered);
         for placed in self.objects.iter() {
             let Some(def) = catalog.item(&placed.item) else {
                 continue;
@@ -650,14 +804,15 @@ impl Arcade {
             if def.behavior() == Some(Behavior::Decoration) {
                 continue;
             }
+            let body: Vec<Tile> = def.tiles(placed.at, placed.rotation).collect();
             let spots = def.interaction_tiles(placed.at, placed.rotation);
             let free = |tile: &Tile| covered.binary_search(tile).is_err();
             let could = spots
                 .iter()
-                .any(|t| before.has_floor(*t) && free(t) && was.contains(*t));
+                .any(|t| before.open_to(&body, *t) && free(t) && was.contains(*t));
             let can = spots
                 .iter()
-                .any(|t| self.plot.has_floor(*t) && free(t) && now.contains(*t));
+                .any(|t| after.open_to(&body, *t) && free(t) && now.contains(*t));
             if could && !can {
                 return Err(Refusal::Unreachable {
                     item: def.name.clone(),
@@ -683,10 +838,37 @@ impl Arcade {
     }
 }
 
-/// The price of a land tile after `bought` tiles.
+/// The price of a land tile after `bought` tiles. The price rises as a power of the tiles
+/// bought, so the last tile of a large plot stays a price that a player can reach.
 fn land_price_at(tuning: &Tuning, bought: i64) -> i64 {
-    (tuning.land_base_price as f32 * math::powf(tuning.land_price_growth, bought as f32)).round()
-        as i64
+    let grown = 1.0 + bought.max(0) as f32 / tuning.land_price_tiles.max(1.0);
+    (tuning.land_base_price as f32 * math::powf(grown, tuning.land_price_power)).round() as i64
+}
+
+/// The tiles of a plot that a customer can walk to from the entrances, when `blocked` tiles hold
+/// items. `blocked` is sorted.
+fn reach_on(plot: &Plot, blocked: &[Tile]) -> crate::path::Reach {
+    let ground = Ground {
+        width: plot.width(),
+        height: plot.height(),
+        step: |from, to| (plot.passable(from, to) && blocked.binary_search(&to).is_err()).then_some(0),
+    };
+    let starts: Vec<Tile> = plot
+        .entrances()
+        .map(|door| inner_tile(plot, door))
+        .filter(|tile| blocked.binary_search(tile).is_err())
+        .collect();
+    ground.reachable(starts)
+}
+
+/// The edges of a run from its middle outward.
+fn middle_out(edges: &[Edge]) -> Vec<Edge> {
+    let middle = edges.len().saturating_sub(1) / 2;
+    let mut order: Vec<(usize, usize)> = (0..edges.len())
+        .map(|at| (at.abs_diff(middle), at))
+        .collect();
+    order.sort_unstable();
+    order.into_iter().map(|(_, at)| edges[at]).collect()
 }
 
 /// The floor tile on the inside of an exterior door.

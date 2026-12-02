@@ -152,3 +152,43 @@ fn a_door_closes_when_floor_is_built_on_both_sides_of_its_wall() {
     assert!(!plot.has_door(entrance));
     assert_eq!(plot.entrances().count(), 0);
 }
+
+#[test]
+fn two_plots_with_the_same_floor_are_equal_whatever_the_order_of_the_styles() {
+    let mut first = Plot::new(4, 4, "brick");
+    first.set_floor(Tile::new(0, 0), Some("checker"));
+    first.set_floor(Tile::new(1, 0), Some("carpet"));
+    let mut second = Plot::new(4, 4, "brick");
+    second.set_floor(Tile::new(1, 0), Some("carpet"));
+    second.set_floor(Tile::new(0, 0), Some("neon"));
+    second.set_floor(Tile::new(0, 0), Some("checker"));
+    assert_eq!(first, second);
+    second.set_floor(Tile::new(1, 0), Some("checker"));
+    assert_ne!(first, second);
+    assert_eq!(second.floor(Tile::new(1, 0)), Some("checker"));
+}
+
+#[test]
+fn the_floor_census_counts_the_tiles_of_each_style_that_is_laid() {
+    let mut plot = room();
+    plot.set_floor(Tile::new(2, 2), Some("carpet"));
+    plot.set_floor(Tile::new(4, 4), Some("neon"));
+    plot.set_floor(Tile::new(4, 4), None);
+    let mut census = plot.floor_census();
+    census.sort_unstable();
+    assert_eq!(census, [("carpet", 1), ("checker", 3)]);
+    assert_eq!(plot.floor_count(), 4);
+    let tiles: Vec<Tile> = plot.floor_tiles().collect();
+    assert_eq!(
+        tiles,
+        [Tile::new(2, 2), Tile::new(3, 2), Tile::new(2, 3), Tile::new(3, 3)]
+    );
+}
+
+#[test]
+fn a_tile_without_a_style_name_has_no_floor() {
+    let mut plot = room();
+    plot.set_floor(Tile::new(2, 2), Some(""));
+    assert!(!plot.has_floor(Tile::new(2, 2)));
+    assert_eq!(plot.floor(Tile::new(2, 2)), None);
+}
