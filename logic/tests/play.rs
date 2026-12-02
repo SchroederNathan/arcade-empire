@@ -1,9 +1,10 @@
 mod common;
 
+use arcade_empire_logic::crowd::Pop;
 use arcade_empire_logic::grid::{Rotation, Tile};
 use arcade_empire_logic::iso;
 use arcade_empire_logic::scene::Cursor;
-use arcade_empire_logic::{Arcade, ArcadeEmpire};
+use arcade_empire_logic::{Arcade, ArcadeEmpire, Player};
 use common::{camera, drag, post, published_number, published_text, screen_of, start, tap_tile};
 use exact_game::{Sim, Transform};
 
@@ -252,4 +253,203 @@ fn a_message_the_world_does_not_know_changes_nothing() {
     assert_eq!(published_number(&game, "cash"), 1000.0);
     assert_eq!(published_text(&game, "tool"), "inspect");
     assert_eq!(published_text(&game, "toast"), "");
+}
+
+/// A game with one Retro Cabinet at (10, 10) and the inspect tool.
+fn with_cabinet() -> Sim<ArcadeEmpire> {
+    let mut game = start();
+    post(&mut game, "tool place cabinet_retro");
+    tap_tile(&mut game, 10, 10);
+    post(&mut game, "tool inspect");
+    game
+}
+
+fn cash(game: &Sim<ArcadeEmpire>) -> i64 {
+    game.world().resource::<Arcade>().cash
+}
+
+fn selected(game: &Sim<ArcadeEmpire>) -> u32 {
+    game.world().resource::<Player>().ui.selected
+}
+
+fn leave_jackpot(game: &mut Sim<ArcadeEmpire>, object: u32, tile: Tile, amount: i64) {
+    let until_tick = game.world().tick() + 6_000;
+    let mut arcade = game.world_mut().resource_mut::<Arcade>();
+    arcade.last_pop_id += 1;
+    let id = arcade.last_pop_id;
+    arcade.pops.push(Pop {
+        id,
+        object,
+        tile,
+        amount,
+        until_tick,
+    });
+}
+
+fn wear(game: &mut Sim<ArcadeEmpire>, id: u32, condition: f32) {
+    game.world_mut()
+        .resource_mut::<Arcade>()
+        .objects
+        .get_mut(id)
+        .unwrap()
+        .condition = condition;
+}
+
+#[test]
+fn a_tap_on_a_machine_with_a_waiting_jackpot_collects_it_for_half_more() {
+    let mut game = with_cabinet();
+    leave_jackpot(&mut game, 1, Tile::new(10, 11), 100);
+    let before = cash(&game);
+    tap_tile(&mut game, 10, 10);
+    assert_eq!(cash(&game), before + 150);
+    assert!(game.world().resource::<Arcade>().pops.is_empty());
+    assert_eq!(published_text(&game, "toast"), "Jackpot! +$150.");
+    assert_eq!(published_number(&game, "active_pops"), 0.0);
+    assert_eq!(published_number(&game, "gain"), 150.0);
+    assert_eq!(selected(&game), 0, "the tap went to the jackpot");
+}
+
+#[test]
+fn a_tap_on_the_tile_of_a_jackpot_collects_it() {
+    let mut game = with_cabinet();
+    leave_jackpot(&mut game, 1, Tile::new(10, 11), 40);
+    leave_jackpot(&mut game, 99, Tile::new(13, 13), 60);
+    let before = cash(&game);
+    tap_tile(&mut game, 13, 13);
+    assert_eq!(cash(&game), before + 90);
+    assert_eq!(game.world().resource::<Arcade>().pops.len(), 1);
+    tap_tile(&mut game, 10, 11);
+    assert_eq!(cash(&game), before + 90 + 60);
+    assert!(game.world().resource::<Arcade>().pops.is_empty());
+    assert!(game
+        .take_messages()
+        .contains(&"haptic success".to_owned()));
+}
+
+#[test]
+fn a_tap_on_a_failing_machine_repairs_it_for_free_pays_a_tip_and_selects_it() {
+    let mut game = with_cabinet();
+    wear(&mut game, 1, 0.2);
+    let before = cash(&game);
+    tap_tile(&mut game, 10, 10);
+    {
+        let arcade = game.world().resource::<Arcade>();
+        assert_eq!(arcade.objects.get(1).unwrap().condition, 1.0);
+        assert_eq!(arcade.quick_fixes, 1);
+    }
+    assert_eq!(cash(&game), before + 30, "three plays at $10");
+    assert_eq!(selected(&game), 1);
+    assert_eq!(published_text(&game, "toast"), "Quick fix! +$30 tip.");
+}
+
+#[test]
+fn a_tap_on_a_broken_machine_opens_it_again() {
+    let mut game = with_cabinet();
+    wear(&mut game, 1, 0.0);
+    tap_tile(&mut game, 10, 10);
+    let arcade = game.world().resource::<Arcade>();
+    assert_eq!(arcade.objects.get(1).unwrap().condition, 1.0);
+    assert_eq!(selected(&game), 1);
+}
+
+#[test]
+fn a_tap_on_a_machine_in_good_condition_only_selects_it() {
+    let mut game = with_cabinet();
+    wear(&mut game, 1, 0.6);
+    let before = cash(&game);
+    tap_tile(&mut game, 10, 10);
+    assert_eq!(selected(&game), 1);
+    assert_eq!(cash(&game), before);
+    let arcade = game.world().resource::<Arcade>();
+    assert_eq!(arcade.objects.get(1).unwrap().condition, 0.6);
+    assert_eq!(arcade.quick_fixes, 0);
+}
+
+#[test]
+fn the_upgrade_message_buys_the_next_level_of_the_selected_machine() {
+    let mut game = with_cabinet();
+    tap_tile(&mut game, 10, 10);
+    let before = cash(&game);
+    post(&mut game, "upgrade");
+    assert_eq!(cash(&game), before - 75);
+    assert_eq!(game.world().resource::<Arcade>().objects.get(1).unwrap().level, 2);
+    assert_eq!(published_text(&game, "toast"), "Upgraded to level 2.");
+    game.world_mut().resource_mut::<Arcade>().cash = 0;
+    post(&mut game, "upgrade");
+    assert_eq!(published_text(&game, "toast"), "You need $150.");
+    assert_eq!(game.world().resource::<Arcade>().objects.get(1).unwrap().level, 2);
+}
+
+#[test]
+fn the_quickfix_message_repairs_the_selected_machine_only_when_it_is_failing() {
+    let mut game = with_cabinet();
+    tap_tile(&mut game, 10, 10);
+    post(&mut game, "quickfix");
+    assert_eq!(
+        published_text(&game, "toast"),
+        "Only a failing machine needs a quick fix."
+    );
+    wear(&mut game, 1, 0.1);
+    post(&mut game, "quickfix");
+    assert_eq!(
+        game.world().resource::<Arcade>().objects.get(1).unwrap().condition,
+        1.0
+    );
+    assert_eq!(published_text(&game, "toast"), "Quick fix! +$30 tip.");
+}
+
+#[test]
+fn a_grant_gives_tokens_once_and_a_boost_spends_them() {
+    let mut game = start();
+    post(&mut game, "grant welcome_tokens");
+    assert_eq!(published_number(&game, "golden_tokens"), 10.0);
+    post(&mut game, "grant welcome_tokens");
+    assert_eq!(published_text(&game, "toast"), "You already have this.");
+    assert_eq!(published_number(&game, "golden_tokens"), 10.0);
+
+    post(&mut game, "boost income_2x");
+    assert_eq!(published_number(&game, "golden_tokens"), 5.0);
+    assert!(published_number(&game, "boost_2x_left") > 1700.0);
+    post(&mut game, "boost fever_now");
+    assert_eq!(published_number(&game, "golden_tokens"), 2.0);
+    assert!(game.world().resource::<Arcade>().hype.in_fever());
+    post(&mut game, "boost fever_now");
+    assert_eq!(published_text(&game, "toast"), "A Fever is already running.");
+    post(&mut game, "boost moon");
+    assert_eq!(published_text(&game, "toast"), "That boost is not on the list.");
+}
+
+#[test]
+fn the_franchise_message_is_refused_before_level_10() {
+    let mut game = start();
+    post(&mut game, "franchise");
+    assert_eq!(published_text(&game, "toast"), "A franchise opens at level 10.");
+    {
+        let mut arcade = game.world_mut().resource_mut::<Arcade>();
+        arcade.ledger.lifetime_earned = 150_000;
+    }
+    post(&mut game, "tool place cabinet_retro");
+    tap_tile(&mut game, 10, 10);
+    post(&mut game, "franchise");
+    let arcade = game.world().resource::<Arcade>();
+    assert_eq!((arcade.franchise_stars, arcade.location), (3, 1));
+    assert!(arcade.objects.is_empty());
+    assert_eq!(published_text(&game, "tool"), "inspect");
+    assert_eq!(
+        published_text(&game, "toast"),
+        "A new location opens. You hold 3 franchise stars."
+    );
+}
+
+#[test]
+fn dismiss_welcome_hides_the_welcome_panel() {
+    let mut game = start();
+    game.world_mut()
+        .resource_mut::<Player>()
+        .ui
+        .cheer
+        .welcome
+        .show = true;
+    post(&mut game, "dismiss welcome");
+    assert!(!game.world().resource::<Player>().ui.cheer.welcome.show);
 }

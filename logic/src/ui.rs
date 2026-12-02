@@ -77,6 +77,20 @@ pub enum HudMessage {
         perk: String,
     },
     ClaimGoal,
+    /// Buys the next level of the selected machine.
+    UpgradeSelected,
+    /// Repairs the selected machine for free when it is close to failing.
+    QuickFixSelected,
+    /// Spends Golden Tokens on a boost: `income_2x` or `fever_now`.
+    UseBoost {
+        kind: String,
+    },
+    Franchise,
+    /// Records an entitlement and gives what it holds.
+    Grant {
+        id: String,
+    },
+    DismissWelcome,
     ZoomIn,
     ZoomOut,
     Recenter,
@@ -130,10 +144,20 @@ impl HudMessage {
             ["hire", perk] => Self::Hire {
                 perk: (*perk).to_owned(),
             },
+            ["dismiss", "welcome"] => Self::DismissWelcome,
             ["dismiss", perk] => Self::Dismiss {
                 perk: (*perk).to_owned(),
             },
             ["claim", "goal"] => Self::ClaimGoal,
+            ["upgrade"] => Self::UpgradeSelected,
+            ["quickfix"] => Self::QuickFixSelected,
+            ["boost", kind] => Self::UseBoost {
+                kind: (*kind).to_owned(),
+            },
+            ["franchise"] => Self::Franchise,
+            ["grant", id] => Self::Grant {
+                id: (*id).to_owned(),
+            },
             ["zoom", "in"] => Self::ZoomIn,
             ["zoom", "out"] => Self::ZoomOut,
             ["recenter"] => Self::Recenter,
@@ -142,6 +166,77 @@ impl HudMessage {
             },
             _ => return None,
         })
+    }
+}
+
+/// The money that an absence earned, for the welcome-back panel.
+#[derive(Clone, Debug, Default, PartialEq, Data)]
+pub struct Welcome {
+    pub show: bool,
+    pub away_minutes: u32,
+    pub earned: i64,
+    pub tip: String,
+}
+
+/// The banners that celebrate a level, a combo and a gain. A banner shows until its tick, and
+/// its count rises by one each time, so that the HUD can start an animation again.
+#[derive(Clone, Debug, Default, PartialEq, Data)]
+pub struct Cheer {
+    pub level_up_seq: u32,
+    pub level_up_to: u32,
+    pub level_up_unlocks: String,
+    pub level_up_until_tick: u64,
+    pub combo_seq: u32,
+    pub combo_name: String,
+    pub combo_bonus: String,
+    pub combo_until_tick: u64,
+    /// The last money that came in at once.
+    pub gain: i64,
+    pub gain_seq: u32,
+    pub welcome: Welcome,
+}
+
+/// Ticks that a celebration banner shows: 3.5 seconds.
+pub const BANNER_TICKS: u64 = 210;
+
+impl Cheer {
+    pub fn level_up(&mut self, level: u32, unlocks: String, tick: u64) {
+        self.level_up_seq += 1;
+        self.level_up_to = level;
+        self.level_up_unlocks = unlocks;
+        self.level_up_until_tick = tick + BANNER_TICKS;
+    }
+
+    pub fn combo(&mut self, name: String, bonus: String, tick: u64) {
+        self.combo_seq += 1;
+        self.combo_name = name;
+        self.combo_bonus = bonus;
+        self.combo_until_tick = tick + BANNER_TICKS;
+    }
+
+    pub fn gained(&mut self, amount: i64) {
+        if amount > 0 {
+            self.gain = amount;
+            self.gain_seq += 1;
+        }
+    }
+
+    pub fn level_up_shown(&self, tick: u64) -> bool {
+        self.level_up_seq > 0 && tick < self.level_up_until_tick
+    }
+
+    pub fn combo_shown(&self, tick: u64) -> bool {
+        self.combo_seq > 0 && tick < self.combo_until_tick
+    }
+
+    /// The counts without the banners. A loaded save keeps them, so that a count never falls.
+    pub fn counts_only(&self) -> Self {
+        Self {
+            level_up_seq: self.level_up_seq,
+            combo_seq: self.combo_seq,
+            gain_seq: self.gain_seq,
+            ..Self::default()
+        }
     }
 }
 
@@ -161,6 +256,7 @@ pub struct Ui {
     pub ghost_dragging: bool,
     pub toast: String,
     pub toast_tick: u64,
+    pub cheer: Cheer,
 }
 
 pub const TOAST_SECONDS: u64 = 3;
