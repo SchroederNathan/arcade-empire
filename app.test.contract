@@ -1,8 +1,12 @@
-test "The arcade opens on its world and the loading cover goes away"
+test "The arcade opens on its world, shows the start menu, and enters the floor"
   expect tree has "world"
   clock +500
   expect tree missing "loading"
-  expect text "hud-cash" == "$1,000"
+  expect tree has "start-menu"
+  expect tree has "btn-play"
+  tap "btn-play"
+  expect tree missing "start-menu"
+  expect text "hud-cash" == "$600"
   expect text "hud-level" == "LV 1"
   expect text "hud-income" == "+$0/hr"
   expect text "hud-customers" == "0 guests"
@@ -12,6 +16,7 @@ test "The arcade opens on its world and the loading cover goes away"
 
 test "An item from the shop is placed with a tap, and selling it returns half"
   clock +500
+  tap "btn-play"
   tap "nav-shop"
   expect tree has "shop"
   tap "shop-cabinet_retro"
@@ -20,7 +25,7 @@ test "An item from the shop is placed with a tap, and selling it returns half"
   expect text "tool-hint" == "Drag ghost or tap a tile to place"
   tap "world"
   clock +200
-  expect text "hud-cash" == "$850"
+  expect text "hud-cash" == "$400"
   tap "tool-done"
   clock +100
   expect tree missing "toolbar"
@@ -30,12 +35,13 @@ test "An item from the shop is placed with a tap, and selling it returns half"
   expect text "selected-stats" == "Condition 100% · 0 plays · $0 earned"
   tap "selected-sell"
   clock +200
-  expect text "hud-cash" == "$925"
-  expect text "toast" == "Sold for $75."
+  expect text "hud-cash" == "$500"
+  expect text "toast" == "Sold for $100."
   expect tree missing "selected"
 
 test "The shop shows one category at a time and locks items above the player's level"
   clock +500
+  tap "btn-play"
   tap "nav-shop"
   expect tree has "shop-cabinet_retro"
   expect tree missing "shop-plant_palm"
@@ -49,11 +55,12 @@ test "The shop shows one category at a time and locks items above the player's l
 
 test "Undo appears after a construction change and takes the change back"
   clock +500
+  tap "btn-play"
   tap "nav-manage"
   expect disabled "manage-undo"
   tap "nav-build"
   expect tree missing "build-undo"
-  expect text "build-land" == "Land $60"
+  expect text "build-land" == "Land $120"
   expect disabled "shop-wood_warm"
   tap "shop-checker_purple"
   clock +100
@@ -65,15 +72,16 @@ test "Undo appears after a construction change and takes the change back"
   clock +100
   tap "world"
   clock +200
-  expect text "hud-cash" == "$940"
+  expect text "hud-cash" == "$540"
   tap "tool-undo"
   clock +200
-  expect text "hud-cash" == "$1,000"
+  expect text "hud-cash" == "$600"
   expect text "toast" == "Undone."
   expect tree missing "tool-undo"
 
 test "The selected machine's price moves in steps and stops at double"
   clock +500
+  tap "btn-play"
   tap "nav-shop"
   tap "shop-cabinet_retro"
   clock +100
@@ -101,6 +109,7 @@ test "The selected machine's price moves in steps and stops at double"
 
 test "A placed machine upgrades through the inspector and raises its level"
   clock +500
+  tap "btn-play"
   tap "nav-shop"
   tap "shop-cabinet_retro"
   clock +100
@@ -115,10 +124,11 @@ test "A placed machine upgrades through the inspector and raises its level"
   tap "selected-upgrade"
   clock +200
   expect text "selected-level" == "LV 2/5"
-  expect text "hud-cash" == "$775"
+  expect text "hud-cash" == "$200"
 
 test "Staff and upgrades are locked at level 1 and the Manage panel shows totals, combos, and franchise"
   clock +500
+  tap "btn-play"
   tap "nav-staff"
   expect text "staff-wages" == "Wages $0 a minute"
   expect text "perk-level-technician" == "Technician · 0/5"
@@ -146,19 +156,21 @@ test "Staff and upgrades are locked at level 1 and the Manage panel shows totals
 
 test "Customers come to a placed machine and the takings show on the HUD"
   clock +500
+  tap "btn-play"
   tap "nav-shop"
   tap "shop-cabinet_retro"
   clock +100
   tap "world"
   clock +100
   tap "tool-done"
-  clock +70000
+  clock +75000
   expect state hud.customers >= 1
-  expect state hud.cash >= 851
+  expect state hud.cash >= 401
   expect state hud.income >= 60
 
 test "A placed machine and the cash are kept across a relaunch"
   clock +1500
+  tap "btn-play"
   tap "nav-shop"
   tap "shop-cabinet_retro"
   clock +100
@@ -166,18 +178,22 @@ test "A placed machine and the cash are kept across a relaunch"
   clock +100
   tap "tool-done"
   clock +2500
-  expect text "hud-cash" == "$850"
+  expect text "hud-cash" == "$400"
   reload
   clock +2500
   expect tree missing "loading"
-  expect state hud.cash >= 850
-  expect state hud.cash <= 960
+  expect tree has "start-menu"
+  tap "btn-play"
+  expect tree missing "start-menu"
+  expect state hud.cash >= 400
+  expect state hud.cash <= 510
   tap "world"
   clock +200
   expect text "selected-name" == "Retro Cabinet"
 
 test "Placing a machine with Confirm completes the first goal and claims its reward"
   clock +500
+  tap "btn-play"
   expect text "goal-title" == "First cabinet: Place 1 arcade machine"
   expect tree missing "goal-claim"
   tap "nav-shop"
@@ -186,16 +202,42 @@ test "Placing a machine with Confirm completes the first goal and claims its rew
   expect enabled "tool-confirm"
   tap "tool-confirm"
   clock +200
-  expect text "hud-cash" == "$850"
+  expect text "hud-cash" == "$400"
   expect tree has "goal-claim"
   tap "goal-claim"
   clock +200
-  expect text "hud-cash" == "$970"
-  expect text "goal-title" == "First regulars: Serve 3 guests"
+  expect text "hud-cash" == "$460"
+  expect text "goal-title" == "Line them up: Place 2 more arcade machines"
+  expect text "goal-progress" == "0/2"
   expect tree missing "goal-claim"
+
+test "The 3-lane Contracts Board opens and claiming a contract advances its lane without cascading"
+  clock +500
+  tap "btn-play"
+  tap "nav-shop"
+  tap "shop-cabinet_retro"
+  clock +100
+  tap "tool-confirm"
+  clock +200
+  expect text "hud-cash" == "$400"
+  tap "btn-goals-board"
+  expect tree has "goals-board"
+  expect tree has "goal-lane-0"
+  expect tree has "goal-lane-1"
+  expect tree has "goal-lane-2"
+  expect tree has "goal-claim-0"
+  tap "goal-claim-0"
+  clock +200
+  expect text "hud-cash" == "$460"
+  expect tree missing "goal-claim-0"
+  expect text "goal-title" == "Line them up: Place 2 more arcade machines"
+  expect text "goal-progress" == "0/2"
+  tap "goals-close"
+  expect tree missing "goals-board"
 
 test "Mute and camera controls are accessible on the HUD"
   clock +500
+  tap "btn-play"
   expect tree has "cam-zoom-in"
   expect tree has "cam-zoom-out"
   expect tree has "cam-recenter"
@@ -206,6 +248,7 @@ test "Mute and camera controls are accessible on the HUD"
 
 test "Tapping off an open sheet closes it"
   clock +500
+  tap "btn-play"
   expect tree missing "dismiss-panel"
   tap "nav-manage"
   expect tree has "manage"
