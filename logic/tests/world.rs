@@ -5,9 +5,9 @@ use arcade_empire_logic::crowd::Pop;
 use arcade_empire_logic::grid::{Edge, Rotation, Side, Tile};
 use arcade_empire_logic::iso;
 use arcade_empire_logic::scene::{
-    self, AlertBadge, ComboMark, ContactShadow, Effects, EmoteBadge, Exterior, GlowPool,
+    self, ComboMark, ContactShadow, Effects, EmoteBadge, Exterior, GlowPool,
     JackpotSprite, LayoutTile, LevelPip, LitterSprite, ObjectSprite, Sparkler, StaffWalker,
-    TrafficCar, Trouble,
+    TrafficCar,
 };
 use arcade_empire_logic::save::decode;
 use arcade_empire_logic::{
@@ -575,40 +575,12 @@ fn a_glowing_machine_lights_the_floor_and_every_item_casts_a_shadow() {
 }
 
 #[test]
-fn a_broken_machine_goes_dark_smokes_and_loses_its_light() {
+fn a_frequently_played_machine_keeps_its_light_and_normal_tint() {
     let mut game = start();
     place(&mut game, "cabinet_retro", &[(22, 34)]);
-    assert_eq!(count::<Trouble>(&game), 0);
-    let wear = |game: &mut Sim<ArcadeEmpire>, condition: f32| {
-        game.world_mut()
-            .resource_mut::<Arcade>()
-            .objects
-            .get_mut(1)
-            .unwrap()
-            .condition = condition;
-        game.run(50.0);
-    };
-    wear(&mut game, 0.2);
-    assert_eq!((count::<Trouble>(&game), count::<AlertBadge>(&game)), (1, 0));
+    game.world_mut().resource_mut::<Arcade>().objects.get_mut(1).unwrap().uses = 10_000;
+    game.run(50.0);
     assert_eq!(count::<GlowPool>(&game), 1);
-    wear(&mut game, 0.0);
-    assert_eq!((count::<Trouble>(&game), count::<AlertBadge>(&game)), (1, 1));
-    assert_eq!(count::<GlowPool>(&game), 0);
-    let smoke = game
-        .world()
-        .query::<(&Trouble, &Emitter)>()
-        .with::<Ambient>()
-        .iter()
-        .next()
-        .map(|(_, (trouble, emitter))| (trouble.broken, emitter.additive))
-        .unwrap();
-    assert_eq!(smoke, (true, false));
-    assert_eq!(
-        game.world().require::<Sprite>("object-1").color.0,
-        [0.55, 0.55, 0.65, 1.0]
-    );
-    wear(&mut game, 1.0);
-    assert_eq!(count::<Trouble>(&game), 0);
     assert_eq!(game.world().require::<Sprite>("object-1").color.0, [1.0; 4]);
 }
 
@@ -718,7 +690,7 @@ fn hired_staff_walk_the_floor_and_leave_when_dismissed() {
         arcade.cash = 5_000;
     }
     assert_eq!(count::<StaffWalker>(&game), 0);
-    post(&mut game, "hire technician");
+    post(&mut game, "hire host");
     post(&mut game, "hire cleaner");
     game.run(100.0);
     assert_eq!(count::<StaffWalker>(&game), 2);
@@ -731,45 +703,47 @@ fn hired_staff_walk_the_floor_and_leave_when_dismissed() {
         assert_eq!(drawn.truncate(), iso::to_world(member.x, member.y));
     }
     let atlas = atlas();
-    let technician = atlas.find("people/technician/idle.0.0").unwrap();
-    let texture = atlas.texture(technician.page).to_owned();
+    let host = atlas.find("people/host/idle.0.0").unwrap();
+    let texture = atlas.texture(host.page).to_owned();
     assert_eq!(game.world().require::<Sprite>("staff-1").texture, texture);
     assert_eq!(count::<ContactShadow>(&game), 3, "the machine and two people");
     drop(arcade);
-    post(&mut game, "dismiss technician");
+    post(&mut game, "dismiss host");
     game.run(100.0);
     assert_eq!(count::<StaffWalker>(&game), 1);
 }
 
 #[test]
-fn a_technician_at_work_shows_the_work_frames() {
+fn a_cleaner_at_work_shows_the_work_frames() {
     let mut game = start();
-    place(&mut game, "cabinet_retro", &[(22, 34)]);
     {
         let mut arcade = game.world_mut().resource_mut::<Arcade>();
-        arcade.level = 2;
+        arcade.level = 3;
         arcade.cash = 5_000;
-        arcade.objects.get_mut(1).unwrap().condition = 0.5;
+        assert!(arcade.staff.drop_litter(Tile::new(24, 36), 10));
     }
-    post(&mut game, "hire technician");
-    let work: Vec<[u16; 4]> = (0..2)
-        .flat_map(|back| atlas().frames("people/technician", "work", back).into_iter().map(|f| f.frame()).collect::<Vec<_>>())
+    post(&mut game, "hire cleaner");
+    let atlas = atlas();
+    let work: Vec<_> = (0..2)
+        .flat_map(|back| atlas.frames("people/cleaner", "work", back))
+        .map(|frame| frame.frame())
         .collect();
     assert_eq!(work.len(), 4);
     let mut worked = false;
     for _ in 0..200 {
         game.run(100.0);
-        let member = game.world().resource::<Arcade>().staff.members[0].clone();
-        let frame = game.world().require::<Sprite>("staff-1").frame;
-        if member.is_working() {
+        let arcade = game.world().resource::<Arcade>();
+        if arcade.staff.members[0].is_working() {
+            let frame = game.world().require::<Sprite>("staff-1").frame;
             assert!(work.contains(&frame));
             worked = true;
         }
+        if arcade.staff.litter.is_empty() {
+            break;
+        }
     }
-    assert!(worked, "the technician never reached the machine");
-    let repaired = game.world().resource::<Arcade>().objects.get(1).unwrap().condition;
-    assert!(repaired > 0.9, "{repaired}");
-    assert!(sounds(&game, "repair") >= 1);
+    assert!(worked, "the cleaner never reached the litter");
+    assert!(game.world().resource::<Arcade>().staff.litter.is_empty());
 }
 
 #[test]
@@ -917,7 +891,7 @@ fn a_new_level_plays_four_notes_five_ticks_apart_and_shows_what_it_unlocks() {
     assert_eq!(level, 2.0);
     assert_eq!(published_number(&game, "level_up_seq"), 1.0);
     assert_eq!(published_number(&game, "level_up_to"), 2.0);
-    assert!(published_text(&game, "level_up_unlocks").contains("Technician"));
+    assert!(published_text(&game, "level_up_unlocks").contains("Host"));
     game.run(500.0);
     let notes: Vec<u64> = ["note_c5", "note_e5", "note_g5", "note_c6"]
         .iter()
@@ -949,8 +923,6 @@ fn a_busy_arcade_with_staff_litter_levels_and_a_jackpot_restores_in_a_fresh_proc
         arcade.level = 3;
         arcade.cash = 5_000;
         arcade.objects.get_mut(1).unwrap().level = 3;
-        arcade.objects.get_mut(2).unwrap().condition = 0.0;
-        arcade.objects.get_mut(3).unwrap().condition = 0.2;
         arcade.staff.drop_litter(Tile::new(24, 36), 10);
         arcade.last_pop_id = 1;
         arcade.pops.push(Pop {
@@ -965,7 +937,7 @@ fn a_busy_arcade_with_staff_litter_levels_and_a_jackpot_restores_in_a_fresh_proc
     post(&mut game, "hire cleaner");
     post(&mut game, "hire host");
     game.run(8_000.0);
-    assert!(count::<StaffWalker>(&game) == 2 && count::<Trouble>(&game) == 2);
+    assert_eq!(count::<StaffWalker>(&game), 2);
     assert!(count::<LevelPip>(&game) == 2 && count::<JackpotSprite>(&game) >= 1);
     let saved = game.save().unwrap();
     let mut fresh = start();

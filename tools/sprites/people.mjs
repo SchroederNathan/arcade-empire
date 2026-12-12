@@ -26,7 +26,6 @@ const CUSTOMERS = [
 ];
 
 const STAFF = {
-  technician: { skin: 1, hair: '#2b1b12', style: 'short', outfit: 'overalls', top: '#f77f00', inner: '#fff3c4', pants: '#f77f00', shoes: '#3b2a1e', cap: '#ffd23f', prop: 'wrench' },
   host: { skin: 0, hair: '#c9302c', style: 'bob', outfit: 'vest', top: '#7dff5a', inner: '#2b2d42', pants: '#2b2d42', shoes: '#f1f1f1', headset: true, prop: 'wave' },
   cashier: { skin: 2, hair: '#1f1410', style: 'ponytail', outfit: 'apron', top: '#ff4fa2', inner: '#ffffff', pants: '#2b2140', shoes: '#f1f1f1', visor: true, prop: 'counter' },
   cleaner: { skin: 3, hair: '#1f1410', style: 'buzz', outfit: 'uniform', top: '#2a9d8f', pants: '#1d6b62', shoes: '#2b2140', prop: 'broom' },
@@ -55,7 +54,7 @@ function drawLegs(c, look, back, step, legTop) {
 
 function drawTorso(c, look, back, t, rows, legTop) {
   const { outfit, top, inner } = look;
-  const base = outfit === 'overalls' || outfit === 'vest' || outfit === 'apron' ? inner : top;
+  const base = outfit === 'vest' || outfit === 'apron' ? inner : top;
   c.rect(4, t, 8, rows, base);
   if (outfit === 'tee') {
     c.rect(6, t, 4, 1, back ? dark(top, 0.14) : SKIN[look.skin]);
@@ -92,22 +91,6 @@ function drawTorso(c, look, back, t, rows, legTop) {
       c.rect(7, t, 2, 3, inner);
       for (const [x, y] of [[6, 0], [9, 0], [6, 1], [9, 1], [6, 2], [9, 2], [7, 3], [8, 3]]) c.set(x, t + y, '#2b2140');
       c.set(7, t + 5, '#b8860b');
-    }
-  }
-  if (outfit === 'overalls') {
-    c.rect(4, t + 3, 8, rows - 3, top);
-    if (back) {
-      for (let i = 0; i < 3; i++) {
-        c.set(5 + i, t + i, top);
-        c.set(10 - i, t + i, top);
-      }
-    } else {
-      c.rect(5, t + 2, 6, 1, top);
-      c.rect(5, t, 1, 2, top);
-      c.rect(10, t, 1, 2, top);
-      c.rect(7, t + 4, 2, 1, dark(top, 0.3));
-      c.set(5, t + 2, '#ffd23f');
-      c.set(10, t + 2, '#ffd23f');
     }
   }
   if (outfit === 'vest') {
@@ -273,31 +256,7 @@ function drawHead(c, look, back, top) {
 }
 
 function drawProp(c, look, back, t, work, bob) {
-  const skin = SKIN[look.skin], sleeve = look.outfit === 'overalls' ? look.inner : look.top;
-  if (look.prop === 'wrench') {
-    if (work === null) {
-      c.rect(13, t + 5, 1, 4, STEEL);
-      c.rect(12, t + 9, 3, 1, STEEL);
-      c.set(12, t + 10, STEEL);
-      c.set(14, t + 10, dark(STEEL, 0.25));
-    } else if (work === 0) {
-      c.rect(12, t, 1, 2, sleeve);
-      c.set(13, t - 1, skin);
-      c.rect(13, t - 5, 1, 4, STEEL);
-      c.rect(12, t - 6, 3, 1, STEEL);
-      c.set(12, t - 7, light(STEEL, 0.5));
-      c.set(14, t - 7, STEEL);
-    } else {
-      c.rect(12, t + 1, 1, 2, sleeve);
-      c.set(11, t + 3, skin);
-      c.line(10, t + 3, 7, t + 5, STEEL);
-      c.rect(5, t + 5, 2, 1, STEEL);
-      c.set(5, t + 6, STEEL);
-      c.set(5, t + 4, light(STEEL, 0.5));
-      c.set(4, t + 3, '#fff3a8');
-      c.set(3, t + 6, '#fff3a8');
-    }
-  }
+  const skin = SKIN[look.skin];
   if (look.prop === 'wave' && work !== null) {
     c.rect(12, t - 1, 1, 3, look.inner);
     c.rect(13, t - 3, 1, 2, look.inner);
@@ -360,9 +319,9 @@ export function drawPerson(look, facing, { step = null, work = null } = {}) {
   const top = 1 + small * 2 + bob, t = top + 9, rows = 9 - small, legTop = t + rows;
   drawLegs(c, look, back, step, legTop);
   drawTorso(c, look, back, t, rows, legTop);
-  const sleeve = ['overalls', 'vest', 'apron'].includes(look.outfit) ? look.inner : look.top;
+  const sleeve = ['vest', 'apron'].includes(look.outfit) ? look.inner : look.top;
   const swing = step === 0 ? [-1, 1] : step === 2 ? [1, -1] : [0, 0];
-  const busy = work !== null && ['wrench', 'wave'].includes(look.prop);
+  const busy = work !== null && look.prop === 'wave';
   drawArm(c, look, 3, t, 7 + swing[0], sleeve);
   if (!busy) drawArm(c, look, 12, t, 7 + swing[1], sleeve);
   drawHead(c, look, back, top);

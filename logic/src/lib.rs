@@ -214,7 +214,6 @@ impl Game for ArcadeEmpire {
         w.register::<scene::ProfitMark>();
         w.register::<scene::LitterSprite>();
         w.register::<scene::JackpotSprite>();
-        w.register::<scene::Trouble>();
         w.register::<scene::Sparkler>();
         w.register::<scene::LayoutTile>();
         w.register::<scene::ObjectSprite>();
@@ -409,23 +408,6 @@ fn register_sounds(w: &mut World) {
                         .decay(0.24)
                         .seconds(0.30)
                         .gain(0.18),
-                ),
-        ),
-        (
-            "repair",
-            Synth::noise()
-                .highpass_hz(2400.0)
-                .decay(0.04)
-                .seconds(0.06)
-                .gain(0.16)
-                .layer(
-                    Synth::square(330.0)
-                        .slide(36.0)
-                        .attack(0.03)
-                        .decay(0.09)
-                        .seconds(0.14)
-                        .lowpass_hz(3000.0)
-                        .gain(0.12),
                 ),
         ),
         ("note_c5", note(523.25)),
@@ -1037,10 +1019,6 @@ fn play(w: &mut World, input: &Input, gestures: &[Gesture], beat: &mut Beat) {
             }
             Feedback::Refused => beat.cues.push("error"),
             Feedback::Collected { tile } => effects.spawn_popup(tile, "fx/sparkle", tick),
-            Feedback::QuickFixed { tile, tip } => {
-                effects.spawn_popup(tile, "fx/coin", tick);
-                beat.gain += tip;
-            }
             Feedback::Upgraded { id, tile, level } => {
                 effects.trigger_drop(id, tick);
                 effects.spawn_popup(tile, "fx/sparkle", tick);
@@ -1115,10 +1093,6 @@ fn simulate(w: &mut World, beat: &mut Beat) {
                 effects.shake(tick, 2.5, 24);
                 haptic = true;
             }
-            Event::Broke { name } => {
-                player.ui.say(format!("The {name} broke down."), tick);
-                beat.cues.push("error");
-            }
             Event::Paid { tile, amount, .. } => {
                 effects.spawn_popup(tile, "fx/coin", tick);
                 beat.gain += amount;
@@ -1159,11 +1133,6 @@ fn simulate(w: &mut World, beat: &mut Beat) {
                 }
                 effects.shake(tick, 2.0, 20);
                 haptic = true;
-            }
-            Event::Fixed { tile, .. } => {
-                effects.spawn_popup(tile, "fx/sparkle", tick);
-                effects.burst(tile, scene::SPARK_CYAN, 18);
-                beat.cues.push("repair");
             }
             Event::TicketsRedeemed { tile, amount, .. } => {
                 effects.spawn_popup(tile, "fx/ticket", tick);

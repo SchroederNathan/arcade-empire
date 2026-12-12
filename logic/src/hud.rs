@@ -7,7 +7,6 @@ use crate::goals::{self, BoardHud, GoalHud};
 use crate::grid::Tile;
 use crate::hype::FEVER_PAY;
 use crate::ledger::INCOME_2X;
-use crate::manage::QUICK_FIX_BELOW;
 use crate::objects::{Placed, MACHINE_LEVELS, MAX_LEVEL};
 use crate::perks::{level_of, wages, Perks};
 use crate::play;
@@ -41,8 +40,6 @@ pub struct Selected {
     pub id: u32,
     pub item_id: String,
     pub name: String,
-    /// Percent, 0 to 100.
-    pub condition: u32,
     pub uses: u32,
     pub earned: i64,
     pub sell_price: i64,
@@ -52,9 +49,6 @@ pub struct Selected {
     pub price_effect: String,
     pub performance: crate::insights::Performance,
     pub waiting: u32,
-    /// What a full repair costs now. It is 0 when the item is as new.
-    pub repair_cost: i64,
-    pub broken: bool,
     /// The machine's level from 1 to `max_level`. Both are 0 for an item without levels.
     pub level: u32,
     pub max_level: u32,
@@ -65,10 +59,8 @@ pub struct Selected {
     /// The price of the next level, or 0 when there is none.
     pub upgrade_cost: i64,
     pub affordable_upgrade: bool,
-    /// `broken`, `worn`, `running` or `idle`.
+    /// `running` or `idle`.
     pub status: String,
-    /// A free quick fix is on offer.
-    pub quick_fix: bool,
     /// The active combos that the machine is part of, such as `Retro Row +20%`.
     pub synergies: Vec<String>,
 }
@@ -156,7 +148,7 @@ pub struct Hud {
     pub league: crate::league::LeagueHud,
     pub testing: bool,
     pub cash: i64,
-    /// Takings less upkeep, per hour, at the last whole minute's rate.
+    /// Takings less upkeep and wages, per hour, at the last whole minute's rate.
     pub income: i64,
     pub customers: u32,
     /// Percent, 0 to 100.
@@ -192,8 +184,6 @@ pub struct Hud {
     pub served: u32,
     pub upkeep: i64,
     pub wages: i64,
-    pub repair_all: i64,
-    pub has_worn: bool,
     pub golden_tokens: u32,
     pub fever: FeverHud,
     pub boost_2x_left: u32,
@@ -269,42 +259,30 @@ pub fn unlocks_at(catalog: &Catalog, perks: &Perks, level: u32) -> String {
     names.join(", ")
 }
 
-fn repairable(def: &ItemDef, placed: &Placed) -> bool {
-    placed.condition < 1.0 && (def.repair_cost > 0 || def.wear_per_use > 0.0)
-}
-
 /// One thing the player can do next, for the welcome-back panel.
 pub fn welcome_tip(arcade: &Arcade, catalog: &Catalog, perks: &Perks) -> String {
-    let machines = || {
-        arcade
-            .objects
-            .iter()
-            .filter_map(|placed| Some((placed, catalog.item(&placed.item)?)))
-            .filter(|(placed, def)| def.earns() && repairable(def, placed))
-    };
     let hired = |id: &str| level_of(&arcade.perks, id) > 0;
     let open = |id: &str| {
         perks
             .get(id)
             .is_some_and(|perk| perk.unlock_level <= arcade.level)
     };
-    if machines().any(|(placed, _)| placed.condition <= 0.0) {
-        "A machine broke down. Tap it to repair it for free.".into()
-    } else if machines().any(|(placed, _)| placed.condition < QUICK_FIX_BELOW) {
-        "A machine is worn. Tap it for a free quick fix and a tip.".into()
-    } else if open("technician") && !hired("technician") {
-        "Hire a technician to keep the machines running while you are away.".into()
+    let has_game = arcade.objects.iter().any(|placed| {
+        catalog.item(&placed.item).is_some_and(|def| def.revenue_per_use > 0)
+    });
+    if !has_game {
+        "Place a machine to bring in guests.".into()
     } else if open("manager") && !hired("manager") {
         "Hire a manager to earn more while you are away.".into()
-    } else if arcade.objects.is_empty() {
-        "Place a machine to bring in guests.".into()
+    } else if open("host") && !hired("host") {
+        "Hire a host to keep guests happy while they wait in line.".into()
     } else {
         "Upgrade your busiest machine to earn more every minute.".into()
     }
 }
 
 fn income_per_minute(arcade: &Arcade, def: &ItemDef, placed: &Placed, price_now: i64, level: u8) -> i64 {
-    if placed.condition <= 0.0 || def.duration_seconds <= 0.0 {
+    if def.duration_seconds <= 0.0 {
         return 0;
     }
     let now = placed.stats();
@@ -563,11 +541,7 @@ pub fn snapshot(
             let price = arcade.price_of(catalog, perks, placed.id);
             let level = placed.level.clamp(1, MAX_LEVEL);
             let upgrade_cost = arcade.upgrade_price(catalog, placed.id).unwrap_or(0);
-            let status = if placed.condition <= 0.0 {
-                "broken"
-            } else if placed.condition < QUICK_FIX_BELOW {
-                "worn"
-            } else if arcade.crowd.in_use(placed.id) {
+            let status = if arcade.crowd.in_use(placed.id) {
                 "running"
             } else {
                 "idle"
@@ -585,9 +559,7 @@ pub fn snapshot(
                     None => combo.name.clone(),
                 })
                 .collect();
-            if let Some(theme) = arcade.theme().filter(|_| {
-                placed.condition > 0.0 && arcade.theme_perk(placed.id).is_some()
-            }) {
+            if let Some(theme) = arcade.theme().filter(|_| arcade.theme_perk(placed.id).is_some()) {
                 synergies.push(theme.name.to_owned());
             }
             Selected {
@@ -598,7 +570,6 @@ pub fn snapshot(
                 } else {
                     def.name.clone()
                 },
-                condition: (placed.condition * 100.0).round() as u32,
                 uses: placed.uses,
                 earned: placed.earned,
                 sell_price: arcade.sell_value(catalog, tuning, placed.id),
@@ -607,8 +578,6 @@ pub fn snapshot(
                 price_effect: price_effect(def, placed),
                 performance: arcade.insights.performance(placed.id),
                 waiting: lines.get(&placed.id).copied().unwrap_or(0),
-                repair_cost: arcade.repair_cost(catalog, placed.id),
-                broken: placed.condition <= 0.0,
                 level: if def.earns() { u32::from(level) } else { 0 },
                 max_level: if def.earns() { u32::from(MAX_LEVEL) } else { 0 },
                 income_per_min: income_per_minute(arcade, def, placed, price, level),
@@ -620,7 +589,6 @@ pub fn snapshot(
                 upgrade_cost,
                 affordable_upgrade: upgrade_cost > 0 && upgrade_cost <= arcade.cash,
                 status: status.to_owned(),
-                quick_fix: placed.condition < QUICK_FIX_BELOW && repairable(def, placed),
                 synergies,
             }
         })
@@ -721,15 +689,6 @@ pub fn snapshot(
         served: arcade.crowd.served,
         upkeep: arcade.upkeep_per_minute(catalog),
         wages: wages(perks, &arcade.perks),
-        repair_all: arcade
-            .objects
-            .iter()
-            .map(|placed| arcade.repair_cost(catalog, placed.id))
-            .sum(),
-        has_worn: arcade
-            .objects
-            .iter()
-            .any(|placed| arcade.worn(catalog, placed.id)),
         golden_tokens: arcade.golden_tokens,
         fever: FeverHud {
             charge: arcade.hype.charge.round().clamp(0.0, 100.0) as u32,

@@ -71,7 +71,7 @@ struct Archive {
 }
 
 impl Archive {
-    /// Compute eligibility with the same catalog and condition checks as an
+    /// Compute eligibility with the same catalog checks as an
     /// actual visit, once per branch instead of every frame.
     fn read(text: &str, catalog: &Catalog, perks: &Perks) -> Result<Self, String> {
         let record = save::decode(text)?;

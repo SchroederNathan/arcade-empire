@@ -79,7 +79,7 @@ impl Blueprint {
             ..Arcade::default()
         };
         // Match copies in purchase order, including the first Retro if it's a loaner.
-        // Existing ids, levels, prices, wear and earnings belong to the live business.
+        // Existing ids, levels, prices and earnings belong to the live business.
         let mut filled = vec![false; self.items.len()];
         for owned in arcade.objects.iter() {
             let def = catalog.item(&owned.item).ok_or(Refusal::UnknownItem)?;

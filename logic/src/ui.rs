@@ -72,8 +72,6 @@ pub enum HudMessage {
     SellSelected,
     Deselect,
     Undo,
-    Repair,
-    RepairAll,
     PriceUp,
     PriceDown,
     Hire {
@@ -88,8 +86,6 @@ pub enum HudMessage {
     },
     /// Buys the next level of the selected machine.
     UpgradeSelected,
-    /// Repairs the selected machine for free when it is close to failing.
-    QuickFixSelected,
     /// Spends Golden Tokens on a boost: `income_2x` or `fever_now`.
     UseBoost {
         kind: String,
@@ -159,8 +155,6 @@ impl HudMessage {
             ["sell"] => Self::SellSelected,
             ["deselect"] => Self::Deselect,
             ["undo"] => Self::Undo,
-            ["repair"] => Self::Repair,
-            ["repair", "all"] => Self::RepairAll,
             ["price", "up"] => Self::PriceUp,
             ["price", "down"] => Self::PriceDown,
             ["hire", perk] => Self::Hire {
@@ -175,7 +169,6 @@ impl HudMessage {
                 lane: Some(lane.parse().ok().filter(|lane| (*lane as usize) < LANES)?),
             },
             ["upgrade"] => Self::UpgradeSelected,
-            ["quickfix"] => Self::QuickFixSelected,
             ["boost", kind] => Self::UseBoost {
                 kind: (*kind).to_owned(),
             },

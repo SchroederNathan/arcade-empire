@@ -299,12 +299,6 @@ impl<'a> Builder<'a> {
                 &mut dice,
             );
         }
-        let ids: Vec<u32> = self.arcade.objects.iter().map(|placed| placed.id).collect();
-        for id in ids {
-            if let Some(placed) = self.arcade.objects.get_mut(id) {
-                placed.condition = 1.0;
-            }
-        }
         self.arcade.cash = cash;
         self.arcade.golden_tokens = golden_tokens;
         self.arcade.hype.charge = hype.clamp(0.0, 99.0);
@@ -419,7 +413,7 @@ fn build_small(
     b.decor("plant_fern", 28, 40, 0);
     b.decor("floor_lamp", 26, 40, 0);
 
-    b.hire("technician", 1);
+    b.hire("host", 1);
     b.hire("cleaner", 1);
     b.hire("posters", 1);
 
@@ -527,20 +521,18 @@ fn build_medium(
     b.place("restroom", 32, 40, 1, 1);
     b.decor("floor_lamp", 32, 41, 0);
 
-    b.hire("technician", 2);
     b.hire("cleaner", 1);
-    b.hire("host", 1);
-    b.hire("cashier", 1);
+    b.hire("host", 2);
+    b.hire("cashier", 2);
     b.hire("posters", 2);
     b.hire("tokens", 1);
-    b.hire("parts", 1);
     b.hire("loyalty", 1);
 
     b.finish(combos, 65_000, 92_000, 45, 360, 72.0, 6, 26, 0x51a1_0002)
 }
 
 /// Large ("Grand Neon Megaplex"): 32x30 six-wing flagship empire on the 48x48 plot with 3 street
-/// entrances, all 10 combos active, every catalog item placed, Lv4-5 crowns, and maxed staff.
+/// entrances, all 10 combos active, every catalog item placed, Lv4-5 crowns, and a ten-person crew.
 fn build_large(
     catalog: &Catalog,
     tuning: &Tuning,
@@ -782,14 +774,12 @@ fn build_large(
     b.decor("plant_fern", 35, 43, 0);
     b.place("bench", 37, 43, 2, 1);
 
-    b.hire("technician", 3);
-    b.hire("cleaner", 2);
-    b.hire("host", 2);
-    b.hire("cashier", 2);
+    b.hire("cleaner", 3);
+    b.hire("host", 3);
+    b.hire("cashier", 3);
     b.hire("manager", 1);
     b.hire("posters", 4);
     b.hire("tokens", 3);
-    b.hire("parts", 3);
     b.hire("hype_speakers", 2);
     b.hire("loyalty", 2);
     b.hire("ticket_printer", 2);

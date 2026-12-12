@@ -1,5 +1,5 @@
-//! Management: repairs, prices, machine levels, staff, upgrades, jackpots, boosts and the
-//! franchise. These orders cannot be undone.
+//! Prices, machine levels, staff, upgrades, jackpots, boosts and franchises.
+//! These orders cannot be undone.
 use crate::arcade::Arcade;
 use crate::build::Refusal;
 use crate::catalog::{Behavior, Catalog};
@@ -13,31 +13,12 @@ use crate::staff::CASHIER_PAY;
 use crate::tuning::Tuning;
 use exact_game::math;
 
-/// A tap repairs a machine for free, and for a tip, when its condition is below this.
-pub const QUICK_FIX_BELOW: f32 = 0.35;
-/// What a quick fix pays, as a multiple of one play.
-pub const QUICK_FIX_TIP: i64 = 1;
-/// A complete wear cycle can cost at most a fifth of its base play revenue. Discounts,
-/// upgrades and temporary boosts do not change the price of parts.
-pub const REPAIR_SHARE: f32 = 0.20;
-/// The share of a repair's cost that a technician's repair charges for parts.
-pub const TECHNICIAN_PARTS: f32 = 0.5;
-pub const QUICK_FIX_HYPE: f32 = 4.0;
 /// What a jackpot pays when the player collects it before its time ends.
 pub const EARLY_POP_BONUS: f32 = 1.5;
 pub const EARLY_POP_HYPE: f32 = 6.0;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Order {
-    /// A full repair, paid by how worn the machine is.
-    Repair {
-        id: u32,
-    },
-    RepairAll,
-    /// Repairs a machine that is close to failing, for free and for a tip.
-    QuickFix {
-        id: u32,
-    },
     /// Moves an item's price one step up or down.
     StepPrice {
         id: u32,
@@ -81,31 +62,6 @@ pub enum Order {
 }
 
 impl Arcade {
-    /// What a full repair of an item costs now: the item's repair cost by the share of its
-    /// condition that is gone. Only a quick fix is free.
-    pub fn repair_cost(&self, catalog: &Catalog, id: u32) -> i64 {
-        let Some(placed) = self.objects.get(id) else {
-            return 0;
-        };
-        let Some(def) = catalog.item(&placed.item) else {
-            return 0;
-        };
-        let mut cost = def.repair_cost as f32;
-        if def.wear_per_use > 0.0 && def.revenue_per_use > 0 {
-            cost = cost.min(def.revenue_per_use as f32 * REPAIR_SHARE / def.wear_per_use);
-        }
-        (cost * (1.0 - placed.condition)).ceil() as i64
-    }
-
-    pub(crate) fn worn(&self, catalog: &Catalog, id: u32) -> bool {
-        self.objects.get(id).is_some_and(|placed| {
-            placed.condition < 1.0
-                && catalog
-                    .item(&placed.item)
-                    .is_some_and(|def| def.repair_cost > 0 || def.wear_per_use > 0.0)
-        })
-    }
-
     /// What every dollar of takings is multiplied by for good: the found combos, the franchise
     /// stars and the entitlements.
     pub fn global_pay_mult(&self) -> f32 {
@@ -186,58 +142,6 @@ impl Arcade {
         order: Order,
     ) -> Result<(), Refusal> {
         match order {
-            Order::Repair { id } => {
-                if self.objects.get(id).is_none() {
-                    return Err(Refusal::NoSuchObject);
-                }
-                if !self.worn(catalog, id) {
-                    return Err(Refusal::NothingToRepair);
-                }
-                let cost = self.repair_cost(catalog, id);
-                self.debit_cash(LedgerReason::Repair, cost)?;
-                self.insights.repair(id, cost);
-                if let Some(placed) = self.objects.get_mut(id) {
-                    placed.condition = 1.0;
-                }
-                self.repairs += 1;
-            }
-            Order::RepairAll => {
-                let ids: Vec<u32> = self
-                    .objects
-                    .iter()
-                    .map(|placed| placed.id)
-                    .filter(|id| self.worn(catalog, *id))
-                    .collect();
-                if ids.is_empty() {
-                    return Err(Refusal::NothingToRepair);
-                }
-                let cost: i64 = ids.iter().map(|id| self.repair_cost(catalog, *id)).sum();
-                self.debit_cash(LedgerReason::Repair, cost)?;
-                for id in ids {
-                    self.insights.repair(id, self.repair_cost(catalog, id));
-                    if let Some(placed) = self.objects.get_mut(id) {
-                        placed.condition = 1.0;
-                        self.repairs += 1;
-                    }
-                }
-            }
-            Order::QuickFix { id } => {
-                let placed = self.objects.get(id).ok_or(Refusal::NoSuchObject)?;
-                if placed.condition >= QUICK_FIX_BELOW || !self.worn(catalog, id) {
-                    return Err(Refusal::NotFailing);
-                }
-                let tile = placed.at;
-                let play = self.price_of(catalog, perks, id);
-                if let Some(placed) = self.objects.get_mut(id) {
-                    placed.condition = 1.0;
-                }
-                self.credit_cash(LedgerReason::Tip, QUICK_FIX_TIP * play);
-                self.hype.add_scaled(QUICK_FIX_HYPE);
-                self.xp += tuning.xp_quick_fix;
-                self.quick_fixes += 1;
-                self.repairs += 1;
-                self.outbox.push(Event::Fixed { object: id, tile });
-            }
             Order::StepPrice { id, up } => {
                 let placed = self.objects.get_mut(id).ok_or(Refusal::NoSuchObject)?;
                 let step = placed.price_step + if up { 1 } else { -1 };

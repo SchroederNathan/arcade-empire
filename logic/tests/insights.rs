@@ -127,35 +127,20 @@ fn report_measures_live_revenue_and_occupied_places_then_ages_out_even_if_idle()
 }
 
 #[test]
-fn inspector_allocates_repairs_to_each_machine_and_only_counts_parts_paid() {
+fn machine_profit_includes_its_own_upkeep_and_excludes_staff_wages() {
     let mut v = Venue::new();
     let a = v.place("cabinet_retro", 21, 33);
     let b = v.place("cabinet_retro", 23, 33);
-    v.game.objects.get_mut(a).unwrap().condition = 0.5;
-    let one = v.game.repair_cost(&v.rules.catalog, a);
-    v.order(Order::Repair { id: a });
-    v.game.objects.get_mut(a).unwrap().condition = 0.5;
-    v.game.objects.get_mut(b).unwrap().condition = 0.0;
-    let two = v.game.repair_cost(&v.rules.catalog, b);
-    v.order(Order::RepairAll);
-    v.run(1);
-    let ui = Ui {
-        selected: a,
-        ..Ui::default()
-    };
-    let report = v.hud(&ui).selected.performance;
-    assert_eq!(report.repairs, one * 2);
-    assert_eq!(report.profit, -report.upkeep - report.repairs);
-    assert_eq!(v.game.insights.performance(b).repairs, two);
+    v.order(Order::UpgradeMachine { id: b });
+    v.order(Order::Hire { perk: "host".into() });
     v.run(60);
-    assert_eq!(v.game.insights.performance(b).repairs, 0);
-    v.order(Order::Hire {
-        perk: "technician".into(),
-    });
-    v.game.objects.get_mut(a).unwrap().condition = 0.0;
-    v.game.cash = 3;
-    v.run(12);
-    assert_eq!(v.game.insights.performance(a).repairs, 3);
+    let ui = Ui { selected: a, ..Ui::default() };
+    let report = v.hud(&ui).selected.performance;
+    let other = v.game.insights.performance(b);
+    assert_eq!(report.profit, -8);
+    assert!(other.upkeep > report.upkeep);
+    assert_eq!(other.profit, -other.upkeep);
+    assert_eq!(v.game.ledger.last_operating_expense, report.upkeep + other.upkeep + 28);
 }
 
 #[test]

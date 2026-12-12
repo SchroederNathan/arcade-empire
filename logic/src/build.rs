@@ -105,7 +105,6 @@ pub enum Refusal {
     LastEntrance,
     NothingToChange,
     NothingToUndo,
-    NothingToRepair,
     UnknownPerk,
     MaxLevel,
     NoneHired,
@@ -115,7 +114,6 @@ pub enum Refusal {
     TooManyItems { most: u32 },
     TooManyWalls { most: u32 },
     TooManyDoors { most: u32 },
-    NotFailing,
     NoLevels,
     NoSuchPop,
     UnknownBoost,
@@ -155,7 +153,6 @@ impl Refusal {
             Self::LastEntrance => "The arcade needs an entrance.".into(),
             Self::NothingToChange => "Nothing to change here.".into(),
             Self::NothingToUndo => "Nothing to undo.".into(),
-            Self::NothingToRepair => "Nothing needs a repair.".into(),
             Self::UnknownPerk => "That is not on the list.".into(),
             Self::MaxLevel => "That is at its top level.".into(),
             Self::NoneHired => "Nobody to dismiss.".into(),
@@ -167,7 +164,6 @@ impl Refusal {
             Self::TooManyItems { most } => format!("The arcade holds {most} items."),
             Self::TooManyWalls { most } => format!("The arcade holds {most} interior walls."),
             Self::TooManyDoors { most } => format!("The arcade holds {most} doors."),
-            Self::NotFailing => "Only a failing machine needs a quick fix.".into(),
             Self::NoLevels => "This item has no levels.".into(),
             Self::NoSuchPop => "That jackpot is gone.".into(),
             Self::UnknownBoost => "That boost is not on the list.".into(),
@@ -245,7 +241,6 @@ impl Arcade {
     }
 
     /// A player without an attraction who cannot afford the cheapest one may borrow it.
-    /// A broken attraction can already be recovered with a free quick fix.
     pub fn offer_price(&self, catalog: &Catalog, def: &ItemDef) -> i64 {
         if def.id == LOANER_ITEM
             && self.cash < i64::from(def.price)

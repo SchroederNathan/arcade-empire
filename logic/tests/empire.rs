@@ -126,7 +126,6 @@ fn local_payroll_fever_and_pending_jackpots_resume_at_the_correct_venue() {
     a.ledger.minute_operating_income = 64;
     a.ledger.minute_base_income = 52;
     a.ledger.minute_operating_expense = 2;
-    a.ledger.minute_repairs = 2;
     a.hype.fever_ticks = 193;
     a.hype.fever_length = 250;
     a.pops.push(Pop {
@@ -168,11 +167,11 @@ fn local_payroll_fever_and_pending_jackpots_resume_at_the_correct_venue() {
     assert_eq!(a.ledger.last_operating_income, 64);
     assert_eq!(a.ledger.last_operating_expense, 10);
     assert_eq!(a.ledger.base_income_per_minute, 14);
-    a.objects.get_mut(1).unwrap().condition = 0.;
+    a.apply(&r.catalog, &r.tuning, Command::Sell { id: 1 }).unwrap();
     map.travel(&mut a, 1, false, 2500., &r.catalog, &r.tuning, &r.perks)
         .unwrap();
     assert_eq!(map.rows(&a, 62500., &r.tuning, &r.perks)[0].banked, 0);
     map.travel(&mut a, 0, false, 62500., &r.catalog, &r.tuning, &r.perks)
         .unwrap();
-    assert_eq!((a.cash, a.ledger.lifetime_earned), (462, 150_070));
+    assert_eq!((a.cash, a.ledger.lifetime_earned), (562, 150_070));
 }

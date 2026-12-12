@@ -212,16 +212,10 @@ impl Arcade {
     }
 
     pub fn working_theme_games(&self) -> usize {
-        self.combos
-            .themed
-            .iter()
-            .filter(|id| {
-                self.theme_perk(**id).is_some()
-                    && self
-                        .objects
-                        .get(**id)
-                        .is_some_and(|game| game.condition > 0.0)
-            })
-            .count()
+        if self.combos.revision == self.revision && self.theme().is_some() {
+            self.combos.themed.len()
+        } else {
+            0
+        }
     }
 }

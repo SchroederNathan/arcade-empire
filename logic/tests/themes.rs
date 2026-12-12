@@ -152,17 +152,6 @@ fn matching_decor_needs_an_open_edge_of_the_rotated_footprint_and_never_stacks()
     place(&mut arcade, &rules, "robot_statue", 23, 34, 0);
     refresh(&mut arcade, &rules);
     assert_eq!(arcade.working_theme_games(), 1);
-    arcade.objects.get_mut(id).unwrap().condition = 0.0;
-    assert_eq!(arcade.working_theme_games(), 0);
-    arcade
-        .manage(
-            &rules.catalog,
-            &rules.tuning,
-            &rules.perks,
-            Order::Repair { id },
-        )
-        .unwrap();
-    assert_eq!(arcade.working_theme_games(), 1);
     arcade
         .apply(&rules.catalog, &rules.tuning, Command::Undo)
         .unwrap();

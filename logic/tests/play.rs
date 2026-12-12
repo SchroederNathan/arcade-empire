@@ -293,15 +293,6 @@ fn leave_jackpot(game: &mut Sim<ArcadeEmpire>, object: u32, tile: Tile, amount: 
     });
 }
 
-fn wear(game: &mut Sim<ArcadeEmpire>, id: u32, condition: f32) {
-    game.world_mut()
-        .resource_mut::<Arcade>()
-        .objects
-        .get_mut(id)
-        .unwrap()
-        .condition = condition;
-}
-
 #[test]
 fn a_tap_on_a_machine_with_a_waiting_jackpot_collects_it_for_half_more() {
     let mut game = with_cabinet();
@@ -334,42 +325,14 @@ fn a_tap_on_the_tile_of_a_jackpot_collects_it() {
 }
 
 #[test]
-fn a_tap_on_a_failing_machine_repairs_it_for_free_pays_a_tip_and_selects_it() {
+fn a_tap_on_a_frequently_played_machine_only_selects_it() {
     let mut game = with_cabinet();
-    wear(&mut game, 1, 0.2);
-    let before = cash(&game);
-    tap_tile(&mut game, 22, 34);
-    {
-        let arcade = game.world().resource::<Arcade>();
-        assert_eq!(arcade.objects.get(1).unwrap().condition, 1.0);
-        assert_eq!(arcade.quick_fixes, 1);
-    }
-    assert_eq!(cash(&game), before + 10, "one play at $10");
-    assert_eq!(selected(&game), 1);
-    assert_eq!(published_text(&game, "toast"), "Quick fix! +$10 tip.");
-}
-
-#[test]
-fn a_tap_on_a_broken_machine_opens_it_again() {
-    let mut game = with_cabinet();
-    wear(&mut game, 1, 0.0);
-    tap_tile(&mut game, 22, 34);
-    let arcade = game.world().resource::<Arcade>();
-    assert_eq!(arcade.objects.get(1).unwrap().condition, 1.0);
-    assert_eq!(selected(&game), 1);
-}
-
-#[test]
-fn a_tap_on_a_machine_in_good_condition_only_selects_it() {
-    let mut game = with_cabinet();
-    wear(&mut game, 1, 0.6);
+    game.world_mut().resource_mut::<Arcade>().objects.get_mut(1).unwrap().uses = 10_000;
     let before = cash(&game);
     tap_tile(&mut game, 22, 34);
     assert_eq!(selected(&game), 1);
     assert_eq!(cash(&game), before);
-    let arcade = game.world().resource::<Arcade>();
-    assert_eq!(arcade.objects.get(1).unwrap().condition, 0.6);
-    assert_eq!(arcade.quick_fixes, 0);
+    assert_eq!(game.world().resource::<Arcade>().objects.get(1).unwrap().uses, 10_000);
 }
 
 #[test]
@@ -388,21 +351,18 @@ fn the_upgrade_message_buys_the_next_level_of_the_selected_machine() {
 }
 
 #[test]
-fn the_quickfix_message_repairs_the_selected_machine_only_when_it_is_failing() {
+fn retired_maintenance_commands_leave_the_selected_machine_and_cash_alone() {
     let mut game = with_cabinet();
     tap_tile(&mut game, 22, 34);
-    post(&mut game, "quickfix");
-    assert_eq!(
-        published_text(&game, "toast"),
-        "Only a failing machine needs a quick fix."
-    );
-    wear(&mut game, 1, 0.1);
-    post(&mut game, "quickfix");
-    assert_eq!(
-        game.world().resource::<Arcade>().objects.get(1).unwrap().condition,
-        1.0
-    );
-    assert_eq!(published_text(&game, "toast"), "Quick fix! +$10 tip.");
+    let before = cash(&game);
+    let placed = game.world().resource::<Arcade>().objects.get(1).unwrap().clone();
+    for message in ["quickfix", "repair", "repair all"] {
+        post(&mut game, message);
+        let arcade = game.world().resource::<Arcade>();
+        assert_eq!(arcade.objects.get(1), Some(&placed));
+        assert_eq!(arcade.cash, before);
+        assert_eq!(selected(&game), 1);
+    }
 }
 
 #[test]

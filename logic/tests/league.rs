@@ -68,6 +68,7 @@ fn played_games_score_by_season_and_active_combo_even_across_a_reload() {
         .filter(|item| item.id != 4)
         .map(|item| item.uses)
         .sum::<u32>();
+    assert_eq!(a.combo_plays, retro_plays, "only the three connected machines count");
     assert_eq!(a.league.score, 2 * retro_plays);
     assert_eq!(a.league.left, 0);
     assert!(a.league.hud(a.level).won, "{:?}", a.league);

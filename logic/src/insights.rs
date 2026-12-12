@@ -14,7 +14,6 @@ pub struct Performance {
     pub uses: u32,
     pub gross: i64,
     pub upkeep: i64,
-    pub repairs: i64,
     /// Machine contribution before shared staff costs, tips and jackpots.
     pub profit: i64,
     pub busy_pct: u32,
@@ -34,7 +33,6 @@ fn record<T>(samples: &mut Vec<T>, next: &mut u32, sample: T) {
 struct Sample {
     uses: u32,
     sales: i64,
-    parts: i64,
     occupied: u32,
     upkeep_rate: i64,
 }
@@ -59,7 +57,6 @@ impl Machine {
         for sample in &self.samples {
             total.uses += sample.uses;
             total.sales += sample.sales;
-            total.parts += sample.parts;
             total.occupied += sample.occupied;
             total.upkeep_rate += sample.upkeep_rate;
         }
@@ -73,8 +70,7 @@ impl Machine {
             uses: total.uses,
             gross: total.sales,
             upkeep,
-            repairs: total.parts,
-            profit: total.sales - total.parts - upkeep,
+            profit: total.sales - upkeep,
             busy_pct: (100 * total.occupied + slots / 2) / slots,
         };
     }
@@ -129,10 +125,6 @@ impl Insights {
         let pending = &mut self.machine(id).pending;
         pending.sales += amount;
         pending.uses += 1;
-    }
-
-    pub(crate) fn repair(&mut self, id: u32, cost: i64) {
-        self.machine(id).pending.parts += cost;
     }
 
     pub(crate) fn quit_queue(&mut self) {

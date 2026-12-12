@@ -20,7 +20,6 @@ pub enum LedgerReason {
     Grant,
     Purchase,
     Upgrade,
-    Repair,
     Wage,
     Upkeep,
     Land,
@@ -35,7 +34,7 @@ impl LedgerReason {
     }
 
     pub fn is_operating_expense(self) -> bool {
-        matches!(self, Self::Wage | Self::Upkeep | Self::Repair)
+        matches!(self, Self::Wage | Self::Upkeep)
     }
 
     pub fn is_earning(self) -> bool {
@@ -89,10 +88,6 @@ pub struct Ledger {
     pub last_operating_income: i64,
     pub last_operating_expense: i64,
     pub minute_base_income: i64,
-    /// Repairs are already included in operating expenses. Keep the subtotal for the
-    /// breakdown and for deducting them from the pre-boost, pre-Fever takings.
-    pub minute_repairs: i64,
-    pub last_repairs: i64,
     /// Smoothed base net per minute. Only completed minutes of trade count for time away.
     pub base_income_per_minute: i64,
     pub lifetime_earned: i64,
@@ -121,9 +116,6 @@ impl Ledger {
         if reason.is_operating_expense() {
             self.minute_operating_expense += amount;
         }
-        if reason == LedgerReason::Repair {
-            self.minute_repairs += amount;
-        }
     }
 
     /// A sale or price change ends the old sample. Keep the actual receipts in the books.
@@ -134,8 +126,8 @@ impl Ledger {
 
     /// Weigh the last minute by one third, starting at zero. A losing minute stops the
     /// payout immediately. Wages and upkeep count in full even if cash ran short.
-    pub fn close_minute(&mut self, wages_and_upkeep: i64) {
-        let rate = self.minute_base_income - wages_and_upkeep - self.minute_repairs;
+    pub fn close_minute(&mut self, costs: i64) {
+        let rate = self.minute_base_income - costs;
         self.base_income_per_minute = if rate <= 0 {
             rate
         } else {
@@ -143,11 +135,9 @@ impl Ledger {
         };
         self.last_operating_income = self.minute_operating_income;
         self.last_operating_expense = self.minute_operating_expense;
-        self.last_repairs = self.minute_repairs;
         self.minute_operating_income = 0;
         self.minute_operating_expense = 0;
         self.minute_base_income = 0;
-        self.minute_repairs = 0;
     }
 
     pub fn entitlement_mult(&self) -> f32 {

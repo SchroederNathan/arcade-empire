@@ -62,11 +62,11 @@ pub enum Metric {
     /// Jackpots that the player collected before their time ended.
     EarlyPops,
     Vips,
-    Repairs,
+    ComboPlays,
     // Whole minutes that closed after the contract became active and met a condition.
     /// Happiness of this percent or more at the end of the minute.
     HappyMinutes(u32),
-    /// This many dollars or more of takings less upkeep, wages and repairs in the minute.
+    /// This many dollars or more of takings less upkeep and wages in the minute.
     ProfitMinutes(i64),
 }
 
@@ -124,14 +124,14 @@ pub const MASTERY: &[ContractDef] = &[
     contract("Fever pitch", "Fill the Hype meter and start a Fever", Metric::Fevers, 1),
     contract("Jackpot!", "Hit 1 jackpot", Metric::Jackpots, 1),
     contract("Quick hands", "Collect 1 jackpot before it pays by itself", Metric::EarlyPops, 1),
-    contract("Wrench time", "Repair 1 machine", Metric::Repairs, 1),
+    contract("Team up", "Get 15 paid plays on machines in combos", Metric::ComboPlays, 15),
     contract("Encore", "Start 2 Fevers", Metric::Fevers, 2),
     contract("Hot streak", "Hit 5 jackpots", Metric::Jackpots, 5),
     contract("Fast fingers", "Collect 3 jackpots before they pay by themselves", Metric::EarlyPops, 3),
     contract("Red carpet", "Serve 1 VIP guest", Metric::Vips, 1),
     contract("Fever streak", "Start 4 Fevers", Metric::Fevers, 4),
     contract("Lucky streak", "Hit 15 jackpots", Metric::Jackpots, 15),
-    contract("Tool belt", "Repair 3 machines", Metric::Repairs, 3),
+    contract("Combo crowd", "Get 120 paid plays on machines in combos", Metric::ComboPlays, 120),
     contract("VIP lounge", "Serve 2 VIP guests", Metric::Vips, 2),
     contract("Golden hands", "Collect 8 jackpots before they pay by themselves", Metric::EarlyPops, 8),
     contract("Fever dream", "Start 6 Fevers", Metric::Fevers, 6),
@@ -330,7 +330,7 @@ pub fn measure(arcade: &Arcade, catalog: &Catalog, perks: &Perks, metric: Metric
         Metric::Jackpots => i64::from(arcade.jackpots),
         Metric::EarlyPops => i64::from(arcade.early_pops),
         Metric::Vips => i64::from(arcade.vips_served),
-        Metric::Repairs => i64::from(arcade.repairs),
+        Metric::ComboPlays => i64::from(arcade.combo_plays),
         Metric::HappyMinutes(_) | Metric::ProfitMinutes(_) => 0,
     }
 }

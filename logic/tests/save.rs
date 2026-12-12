@@ -6,7 +6,8 @@ use arcade_empire_logic::grid::{Edge, Rotation, Side, Tile};
 use arcade_empire_logic::manage::Order;
 use arcade_empire_logic::perks::Owned;
 use arcade_empire_logic::save::{
-    away, decode, encode, persisted_bytes, restore, Save, SaveV1, SaveV2, SaveV3, SaveV4, VERSION,
+    away, decode, encode, persisted_bytes, restore, Save, SaveV1, SaveV2, SaveV3, SaveV4,
+    SaveV5, SaveV6, SaveV7, VERSION,
 };
 use arcade_empire_logic::sim::Clock;
 use arcade_empire_logic::Arcade;
@@ -52,16 +53,15 @@ fn busy_arcade() -> Arcade {
         });
     }
     let first = arcade.objects.iter().next().unwrap().id;
-    let worn = arcade.objects.get_mut(first).unwrap();
-    worn.condition = 0.437;
-    worn.uses = 51;
-    worn.earned = 102;
+    let retro = arcade.objects.get_mut(first).unwrap();
+    retro.uses = 51;
+    retro.earned = 102;
     arcade.xp = 12.5;
     arcade.crowd.satisfaction = 71.0;
     arcade.crowd.served = 40;
     arcade.ledger.base_income_per_minute = 84;
     arcade.ledger.lifetime_takings = 7_000;
-    arcade.repairs = 6;
+    arcade.combo_plays = 6;
     arcade.early_pops = 4;
     arcade.board = Board {
         lanes: vec![
@@ -110,7 +110,7 @@ fn a_saved_arcade_comes_back_with_its_layout_items_money_and_progress() {
     assert_eq!(back.plot.wall_style, "wood");
     assert_eq!(back.board, arcade.board, "the ranks, the baselines and the counted minutes");
     assert_eq!(
-        (back.ledger.lifetime_takings, back.repairs, back.early_pops),
+        (back.ledger.lifetime_takings, back.combo_plays, back.early_pops),
         (7_000, 6, 4)
     );
 }
@@ -356,7 +356,6 @@ fn a_full_plot_with_150_items_fits_in_the_16_kilobytes_a_host_keeps() {
                 Rotation::new((placed % 4) as u8),
             );
             let item = arcade.objects.get_mut(id).unwrap();
-            item.condition = 0.123;
             item.uses = 99_999;
             item.earned = 1_234_567;
             placed += 1;
@@ -446,7 +445,7 @@ fn prices_staff_and_upgrades_are_saved() {
             &tuning,
             &perks,
             Order::Hire {
-                perk: "technician".into(),
+                perk: "host".into(),
             },
         )
         .unwrap();
@@ -485,7 +484,7 @@ fn a_perk_that_the_table_no_longer_has_is_left_out_and_a_level_is_capped() {
             level: 3,
         },
         Owned {
-            id: "technician".into(),
+            id: "host".into(),
             level: 99,
         },
     ];
@@ -493,8 +492,8 @@ fn a_perk_that_the_table_no_longer_has_is_left_out_and_a_level_is_capped() {
     assert_eq!(
         back.perks,
         [Owned {
-            id: "technician".into(),
-            level: 5
+            id: "host".into(),
+            level: 3
         }]
     );
 }
@@ -629,7 +628,7 @@ fn a_version_4_save_of_each_old_chapter_loads_with_no_contract_ready() {
     // An arcade that has done everything that a contract counts, as an old save holds it.
     let mut arcade = busy_arcade();
     arcade.perks = vec![Owned {
-        id: "technician".into(),
+        id: "host".into(),
         level: 2,
     }];
     arcade.crowd.served = 900;
@@ -639,21 +638,21 @@ fn a_version_4_save_of_each_old_chapter_loads_with_no_contract_ready() {
     arcade.hype.fevers_triggered = 30;
     arcade.tickets_redeemed = 9_000;
     arcade.vips_served = 9;
-    arcade.quick_fixes = 12;
     for x in 24..=26 {
         arcade.objects.add("cabinet_retro", Tile::new(x, 38), Rotation::new(2));
     }
     for (goal_step, rank) in [(0, 0), (8, 0), (9, 3), (18, 3), (19, 6), (27, 6), (28, 9), (99, 9)] {
         let old = SaveV4 {
             goal_step,
+            fixes: 12,
             ..common::save_v4(&arcade, 5.0)
         };
         let upgraded = decode(&exact_game::json::to_string(&old).unwrap()).unwrap();
         assert_eq!(upgraded.goal_ranks, [rank; 3], "goal step {goal_step}");
         assert!(upgraded.goal_baselines.is_empty() && upgraded.goal_banked.is_empty());
         assert_eq!(
-            (upgraded.takings, upgraded.repairs, upgraded.early_pops),
-            (400_000, 12, 0)
+            (upgraded.takings, upgraded.combo_plays, upgraded.early_pops),
+            (400_000, 0, 0)
         );
         let mut back = restore(&upgraded, &rules.catalog, &rules.perks).unwrap();
         assert!(back.board.unsettled);
@@ -740,11 +739,21 @@ fn legacy_save_with_machine_facing_interior_wall_opens_the_wall_on_restore() {
         .open_to(&[Tile::new(22, 34)], Tile::new(22, 35)));
 }
 
+fn legacy_venue(arcade: &Arcade) -> SaveV5 {
+    let mut old = SaveV5::from(common::save_v4(arcade, 1234.0));
+    old.goal_ranks = arcade.board.lanes.iter().map(|c| c.rank).collect();
+    old.goal_baselines = arcade.board.lanes.iter().map(|c| c.baseline).collect();
+    old.goal_banked = arcade.board.lanes.iter().map(|c| c.banked).collect();
+    old.takings = arcade.ledger.lifetime_takings;
+    old.early_pops = arcade.early_pops;
+    old
+}
+
 #[test]
 fn format_five_upgrades_without_converting_a_paid_retro_to_a_loaner() {
     let r = common::rules();
     let arcade = busy_arcade();
-    let old = decode(&encode(&arcade, 1234.0)).unwrap().venue;
+    let old = legacy_venue(&arcade);
     assert_eq!(old.version, 5);
     let save = decode(&exact_game::json::to_string(&old).unwrap()).unwrap();
     assert_eq!(save.version, VERSION);
@@ -787,7 +796,7 @@ fn a_loaner_and_a_paid_copy_keep_their_resale_values_after_a_reload() {
 fn version_six_keeps_local_progress_and_starts_a_fresh_accounting_minute() {
     let r = common::rules();
     let active = busy_arcade();
-    let mut old = arcade_empire_logic::save::SaveV6::from(decode(&encode(&active, 0.)).unwrap().venue);
+    let mut old = SaveV6::from(legacy_venue(&active));
     old.vip_ticks = 100;
     old.league.tier = 1;
     old.league.left = 88;
@@ -802,4 +811,108 @@ fn version_six_keeps_local_progress_and_starts_a_fresh_accounting_minute() {
     assert_eq!(back.crowd.vip_ticks, 100);
     assert_eq!(back.ledger.minute_ticks, 0);
     assert_eq!(back.cash, active.cash);
+}
+
+#[test]
+fn version_seven_reopens_cabinets_and_refunds_old_purchases_once_in_the_right_till() {
+    let r = common::rules();
+    let mut old = SaveV7::from(SaveV6::from(legacy_venue(&busy_arcade())));
+    assert_eq!(old.version, 7);
+    let venue = &mut old.venue;
+    venue.cash = 100;
+    venue.lifetime_earned = 70_000;
+    venue.location = 1;
+    venue.items = vec!["cabinet_retro".into()];
+    // Real format 7 records, including the upper ten bits for condition.
+    // Two Retros at (21, 33) and (23, 33), one broken and the other at 43.7%.
+    venue.objects = "1:2n7se8.1f.2u,2zwney68.3.a".into();
+    venue.last_object_id = 2;
+    venue.perks = vec!["technician".into(), "host".into(), "parts".into()];
+    venue.perk_levels = vec![2, 1, 3];
+    old.ticks = 3599;
+    old.gross = 400;
+    old.base = 300;
+    old.costs = 35;
+    old.parts = 35;
+    let text = exact_game::json::to_string(&old).unwrap();
+    let save = decode(&text).unwrap();
+    assert_eq!(save.version, 8);
+    let cash = 100 + 800 + 1280 + 675 + 1148 + 1951;
+    assert_eq!(save.cash, cash);
+    let back = restore(&save, &r.catalog, &r.perks).unwrap();
+    assert_eq!((back.cash, back.ledger.lifetime_earned), (cash, 70_000));
+    assert_eq!(back.ledger.lifetime_takings, 7_000);
+    assert_eq!(back.perks, [Owned { id: "host".into(), level: 1 }]);
+    assert_eq!(back.customer_limit(&r.catalog, &r.tuning), 4);
+    let first = back.objects.get(1).unwrap();
+    assert_eq!((first.level, first.price_step, first.uses, first.earned), (3, 1, 51, 102));
+    let second = back.objects.get(2).unwrap();
+    assert_eq!((second.level, second.price_step), (5, -1));
+    let latest = encode(&back, 2000.0);
+    for obsolete in ["technician", "parts", "repairs", "fixes"] {
+        assert!(!latest.contains(obsolete));
+    }
+    let mut back = reloaded(&back);
+    assert_eq!(back.cash, cash);
+    assert_eq!(back.ledger.minute_operating_expense, 35);
+    let due = back.upkeep_per_minute(&r.catalog) + 28;
+    first_tick(&mut back);
+    assert_eq!(back.cash, cash - due);
+    assert_eq!(back.ledger.last_operating_expense, 35 + due);
+    assert_eq!(back.ledger.minute_operating_expense, 0);
+    assert_eq!(back.ledger.base_income_per_minute, (84 * 2 + 300 - due - 35) / 3);
+
+    // The visit screen and the till both include the same one-time refund.
+    let mut portfolio = arcade_empire_logic::empire::Portfolio::default();
+    let mut active = Arcade::starter(&r.tuning);
+    portfolio.store(1, &text, &r.catalog, &r.perks).unwrap();
+    assert_eq!(portfolio.rows(&active, 1234.0, &r.tuning, &r.perks)[1].cash, cash);
+    portfolio.travel(&mut active, 1, false, 1234.0, &r.catalog, &r.tuning, &r.perks).unwrap();
+    assert_eq!(active.cash, cash);
+    assert_eq!(active.ledger.lifetime_earned, 0);
+}
+
+#[test]
+fn legacy_contract_credit_survives_reloads_without_counting_new_plays() {
+    let r = common::rules();
+    let mut old = SaveV7::from(SaveV6::from(legacy_venue(&busy_arcade())));
+    old.venue.perks = vec!["technician".into()];
+    old.venue.perk_levels = vec![1];
+    for (rank, repairs, baseline, progress, target) in [
+        (4, 12, 12, 0, 15),
+        (4, 13, 12, 15, 15),
+        (11, 13, 12, 40, 120),
+        (11, 14, 12, 80, 120),
+        (11, 99, 12, 120, 120),
+    ] {
+        old.venue.repairs = repairs;
+        old.venue.goal_ranks = vec![5, rank, 3];
+        old.venue.goal_baselines = vec![50, baseline, 0];
+        let save = decode(&exact_game::json::to_string(&old).unwrap()).unwrap();
+        let back = reloaded(&restore(&save, &r.catalog, &r.perks).unwrap());
+        assert_eq!(back.combo_plays, 0);
+        assert_eq!(back.board.lane(0).baseline, 50);
+        assert_eq!(goals::progress(&back, &r.catalog, &r.perks, 1), Some((progress, target)));
+        assert_eq!(goals::progress(&back, &r.catalog, &r.perks, 2), Some((1, 1)));
+    }
+
+    // A previously unfulfilled hire still needs one new staff member.
+    old.venue.goal_ranks[2] = 8;
+    old.venue.goal_baselines[2] = 1;
+    let save = decode(&exact_game::json::to_string(&old).unwrap()).unwrap();
+    let mut back = restore(&save, &r.catalog, &r.perks).unwrap();
+    assert_eq!(goals::progress(&back, &r.catalog, &r.perks, 2), Some((0, 1)));
+    back.manage(&r.catalog, &r.tuning, &r.perks, Order::Hire { perk: "host".into() }).unwrap();
+    assert_eq!(goals::progress(&back, &r.catalog, &r.perks, 2), Some((1, 1)));
+}
+
+#[test]
+fn refunds_are_bounded_by_the_five_historical_levels_per_role() {
+    let mut old = SaveV7::from(SaveV6::from(legacy_venue(&busy_arcade())));
+    old.venue.cash = 0;
+    old.venue.perks = vec!["technician".into(), "technician".into(), "parts".into(), "parts".into()];
+    old.venue.perk_levels = vec![2, u32::MAX, u32::MAX, 5];
+    let save = decode(&exact_game::json::to_string(&old).unwrap()).unwrap();
+    assert_eq!(save.cash, (800 + 1280 + 2048 + 3277 + 5243) + (675 + 1148 + 1951 + 3316 + 5638));
+    assert!(save.perks.is_empty() && save.perk_levels.is_empty());
 }

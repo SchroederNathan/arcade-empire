@@ -1,15 +1,11 @@
 use crate::arcade::Arcade;
 use crate::catalog::{Behavior, Catalog};
 use crate::grid::{Rotation, Tile};
-use crate::ledger::LedgerReason;
-use crate::manage::TECHNICIAN_PARTS;
 use crate::perks::{count, Effect, Owned, Perks};
-use crate::sim::{street_for, walk, Clock, Dice, Event};
+use crate::sim::{street_for, walk, Clock, Dice};
 use exact_game::Data;
 
 pub const SPEED: f32 = 3.0;
-pub const REPAIR_BELOW: f32 = 0.65;
-pub const REPAIR_SECONDS: f32 = 3.5;
 pub const SWEEP_SECONDS: f32 = 1.5;
 pub const REACH: i32 = 2;
 pub const CASHIER_PAY: f32 = 0.15;
@@ -22,7 +18,6 @@ const PATROL_PAUSE_SECONDS: u32 = 2;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Data)]
 pub enum StaffRole {
     #[default]
-    Technician,
     Host,
     Cashier,
     Cleaner,
@@ -30,8 +25,7 @@ pub enum StaffRole {
 }
 
 impl StaffRole {
-    pub const ALL: [StaffRole; 5] = [
-        Self::Technician,
+    pub const ALL: [StaffRole; 4] = [
         Self::Host,
         Self::Cashier,
         Self::Cleaner,
@@ -40,7 +34,6 @@ impl StaffRole {
 
     pub fn effect(self) -> Effect {
         match self {
-            Self::Technician => Effect::Repair,
             Self::Host => Effect::Mood,
             Self::Cashier => Effect::ServiceSpeed,
             Self::Cleaner => Effect::Clean,
@@ -50,7 +43,6 @@ impl StaffRole {
 
     pub fn name(self) -> &'static str {
         match self {
-            Self::Technician => "technician",
             Self::Host => "host",
             Self::Cashier => "cashier",
             Self::Cleaner => "cleaner",
@@ -63,9 +55,6 @@ impl StaffRole {
 pub enum StaffJob {
     #[default]
     Idle,
-    Repair {
-        object: u32,
-    },
     Greet {
         object: u32,
     },
@@ -211,7 +200,6 @@ impl Arcade {
         covered: &[Tile],
         clock: Clock,
         dice: &mut dyn Dice,
-        events: &mut Vec<Event>,
     ) {
         let spawn = self
             .plot
@@ -240,27 +228,6 @@ impl Arcade {
                 StaffJob::Idle => {
                     if (clock.tick + u64::from(id) * 7) % THINK_TICKS == 0 {
                         self.find_work(index, catalog, covered, dice);
-                    }
-                }
-                StaffJob::Repair { object } => {
-                    let parts = (self.repair_cost(catalog, object) as f32 * TECHNICIAN_PARTS)
-                        .round() as i64;
-                    match self.objects.get_mut(object) {
-                        Some(placed) if worked >= ticks(REPAIR_SECONDS) => {
-                            placed.condition = 1.0;
-                            events.push(Event::Fixed {
-                                object,
-                                tile: placed.at,
-                            });
-                            // The parts take the cash that is there, so an arcade without
-                            // money still gets its machines back.
-                            let paid = self.charge(LedgerReason::Repair, parts);
-                            self.insights.repair(object, paid);
-                            self.repairs += 1;
-                            done = true;
-                        }
-                        Some(_) => {}
-                        None => done = true,
                     }
                 }
                 StaffJob::Sweep { litter } => {
@@ -292,14 +259,12 @@ impl Arcade {
         }
     }
 
-    /// A floor tile beside an item where staff can stand. A cashier stands off the customers'
-    /// places when the counter has another side.
-    fn post_at(
+    /// Prefer a spot behind the counter so the cashier leaves the front free for guests.
+    fn cashier_post(
         &self,
         catalog: &Catalog,
         covered: &[Tile],
         object: u32,
-        behind: bool,
         from: Tile,
     ) -> Option<Vec<Tile>> {
         let placed = self.objects.get(object)?;
@@ -308,17 +273,13 @@ impl Arcade {
         let free =
             |tile: &Tile| self.plot.open_to(&body, *tile) && covered.binary_search(tile).is_err();
         let spots = def.interaction_tiles(placed.at, placed.rotation);
-        let mut places: Vec<Tile> = Vec::new();
-        if behind {
-            let mut around: Vec<Tile> = def
-                .tiles(placed.at, placed.rotation)
-                .flat_map(|tile| tile.neighbours())
-                .filter(|tile| free(tile) && !spots.contains(tile))
-                .collect();
-            around.sort_unstable();
-            around.dedup();
-            places.extend(around);
-        }
+        let mut places: Vec<Tile> = body
+            .iter()
+            .flat_map(|tile| tile.neighbours())
+            .filter(|tile| free(tile) && !spots.contains(tile))
+            .collect();
+        places.sort_unstable();
+        places.dedup();
         places.extend(spots.iter().copied().filter(|tile| free(tile)));
         places
             .into_iter()
@@ -331,24 +292,6 @@ impl Arcade {
         let member = &self.staff.members[index];
         let (role, from, current) = (member.role, member.tile(), member.job);
         let assignment: Option<(StaffJob, Vec<Tile>)> = match role {
-            StaffRole::Technician => {
-                let mut worn: Vec<(f32, u32)> = self
-                    .objects
-                    .iter()
-                    .filter(|placed| placed.condition < REPAIR_BELOW)
-                    .filter(|placed| catalog.item(&placed.item).is_some_and(|def| def.earns()))
-                    .filter(|placed| {
-                        let job = StaffJob::Repair { object: placed.id };
-                        !self.staff.claimed(job, index)
-                    })
-                    .map(|placed| (placed.condition, placed.id))
-                    .collect();
-                worn.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
-                worn.into_iter().find_map(|(_, object)| {
-                    let path = self.post_at(catalog, covered, object, false, from)?;
-                    Some((StaffJob::Repair { object }, path))
-                })
-            }
             StaffRole::Cleaner => {
                 let mut litter: Vec<(i32, u32, Tile)> = self
                     .staff
@@ -416,7 +359,7 @@ impl Arcade {
                     if current == job {
                         return Some((job, Vec::new()));
                     }
-                    let path = self.post_at(catalog, covered, object, true, from)?;
+                    let path = self.cashier_post(catalog, covered, object, from)?;
                     Some((job, path))
                 })
             }

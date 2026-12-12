@@ -54,10 +54,8 @@ pub struct Arcade {
     pub jackpots: u32,
     pub tickets_redeemed: u32,
     pub vips_served: u32,
-    pub quick_fixes: u32,
-    /// Machines repaired since the first game: by the player, for money or as a quick fix, and
-    /// by a technician.
-    pub repairs: u32,
+    /// Paid games played on machines in an active combo at this venue.
+    pub combo_plays: u32,
     /// Jackpots that the player collected before their time ended.
     pub early_pops: u32,
     pub decor: Decor,

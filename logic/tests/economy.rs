@@ -10,9 +10,9 @@ use arcade_empire_logic::catalog::{Behavior, ItemDef};
 use arcade_empire_logic::goals::{self, Board, Contract, Metric};
 use arcade_empire_logic::grid::{Edge, Rotation, Side, Tile};
 use arcade_empire_logic::ledger::INCOME_2X;
-use arcade_empire_logic::manage::{Order, QUICK_FIX_BELOW};
+use arcade_empire_logic::manage::Order;
 use arcade_empire_logic::objects::{Placed, MACHINE_LEVELS, MAX_LEVEL};
-use arcade_empire_logic::perks::{level_of, Owned};
+use arcade_empire_logic::perks::Owned;
 use arcade_empire_logic::save;
 use arcade_empire_logic::sim::{Clock, Dice, Event};
 use arcade_empire_logic::Arcade;
@@ -36,7 +36,7 @@ struct Summary {
     /// The seconds at which each level was reached, level 2 first.
     level_seconds: Vec<u32>,
     level: u32,
-    /// Takings less upkeep, wages and repairs for each whole minute.
+    /// Takings less upkeep and wages for each whole minute.
     net_per_minute: Vec<i64>,
     /// The base income rate after every fifth minute.
     base_rate_at_5_minute_marks: Vec<i64>,
@@ -59,10 +59,9 @@ struct Summary {
     goal_ranks: Vec<u32>,
     /// The most contracts that one look claimed.
     most_claims_in_one_look: u32,
-    /// Upkeep, wages and repairs paid, and what guests paid for plays, food and prizes.
+    /// Upkeep and wages paid, and what guests paid for plays, food and prizes.
     running_costs: i64,
     takings: i64,
-    repairs: u32,
     early_pops: u32,
     golden_tokens: u32,
     combos: Vec<String>,
@@ -71,7 +70,6 @@ struct Summary {
     jackpots: u32,
     tickets_redeemed: u32,
     vips_served: u32,
-    quick_fixes: u32,
     served: u32,
     satisfaction: u32,
     /// The most guests that held a place at once, and the most people that walked at once
@@ -88,8 +86,7 @@ struct Summary {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Style {
-    /// Looks every second, collects every jackpot, fixes every failing machine and buys what
-    /// pays back fastest.
+    /// Looks every second, collects every jackpot and buys what pays back fastest.
     Optimal,
     /// Looks every 15 seconds, does one thing, leaves jackpots alone and buys what is cheap.
     Average,
@@ -405,28 +402,9 @@ impl Bot {
                     offers.sort_by_key(|(price, _, level)| (std::cmp::Reverse(*level), *price));
                     offers.first().copied().is_some_and(|(_, id, _)| self.upgrade(id))
                 }
-                Metric::Staff => ["technician", "cleaner", "host", "cashier", "manager"]
+                Metric::Staff => ["host", "cleaner", "cashier", "manager"]
                     .into_iter()
                     .any(|perk| self.hire(perk)),
-                Metric::Repairs => {
-                    let worst = self
-                        .arcade
-                        .objects
-                        .iter()
-                        .filter(|placed| {
-                            let def = self.item(&placed.item);
-                            placed.condition < 0.9 && def.earns() && def.repair_cost > 0
-                        })
-                        .min_by(|a, b| a.condition.total_cmp(&b.condition))
-                        .map(|placed| (placed.id, placed.condition));
-                    match worst {
-                        Some((id, condition)) if condition < QUICK_FIX_BELOW => {
-                            self.order(Order::QuickFix { id }).is_ok()
-                        }
-                        Some((id, _)) => self.order(Order::Repair { id }).is_ok(),
-                        None => false,
-                    }
-                }
                 Metric::EarlyPops => {
                     let pop = self.arcade.pops.first().map(|pop| pop.id);
                     pop.is_some_and(|id| self.order(Order::CollectPop { id }).is_ok())
@@ -504,13 +482,6 @@ impl Bot {
                 offers.push((price as f32 / (income * share).max(0.01), price, Buy::Perk(perk)));
             }
         }
-        let machines = self.machines().len() as u32;
-        let technicians = level_of(&self.arcade.perks, "technician");
-        if technicians < machines / 8 && level >= 2 {
-            if let Some(price) = self.arcade.perk_price(&rules.perks, "technician") {
-                offers.push((2.0, price, Buy::Perk("technician")));
-            }
-        }
         offers.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
         let cash = self.arcade.cash;
         let pick = match self.style {
@@ -565,22 +536,11 @@ impl Bot {
             assert_eq!(others, after, "a claim in lane {lane} changed another lane");
         }
         self.summary.most_claims_in_one_look = self.summary.most_claims_in_one_look.max(claims);
-        let failing: Vec<u32> = self
-            .arcade
-            .objects
-            .iter()
-            .filter(|placed| placed.condition < QUICK_FIX_BELOW)
-            .filter(|placed| self.item(&placed.item).earns())
-            .map(|placed| placed.id)
-            .collect();
         let pops: Vec<u32> = self.arcade.pops.iter().map(|pop| pop.id).collect();
         match self.style {
             Style::Optimal => {
                 for id in pops {
                     self.order(Order::CollectPop { id }).unwrap();
-                }
-                for id in failing {
-                    self.order(Order::QuickFix { id }).unwrap();
                 }
                 if self.arcade.golden_tokens >= 5 && self.arcade.ledger.boost_seconds(INCOME_2X) == 0
                 {
@@ -596,10 +556,6 @@ impl Bot {
                 }
             }
             Style::Average => {
-                if let Some(id) = failing.first() {
-                    self.order(Order::QuickFix { id: *id }).unwrap();
-                    return;
-                }
                 let _ = self.follow_the_plan() || self.follow_the_goal() || self.invest();
             }
         }
@@ -720,13 +676,11 @@ impl Bot {
             jackpots: arcade.jackpots,
             tickets_redeemed: arcade.tickets_redeemed,
             vips_served: arcade.vips_served,
-            quick_fixes: arcade.quick_fixes,
             served: arcade.crowd.served,
             satisfaction: arcade.crowd.satisfaction.round() as u32,
             stars_available: arcade.stars_available(),
             goal_ranks: (0..goals::LANES).map(|lane| arcade.board.lane(lane).rank).collect(),
             takings: arcade.ledger.lifetime_takings,
-            repairs: arcade.repairs,
             early_pops: arcade.early_pops,
             save_bytes: text.len() as u32,
             save_persisted_bytes: persisted_json_bytes(&text) as u32,
@@ -801,7 +755,7 @@ fn check(summary: &Summary) {
     let share = summary.running_costs as f64 / summary.takings.max(1) as f64;
     assert!(
         (0.05..=0.30).contains(&share),
-        "{who}: upkeep, wages and repairs are {:.1} percent of the takings",
+        "{who}: upkeep and wages are {:.1} percent of the takings",
         share * 100.0
     );
     assert!(summary.most_walkers <= 48);
@@ -921,12 +875,6 @@ fn a_machine_of_a_higher_level_earns_more_for_each_tile_than_every_machine_below
             "{}: upkeep is {:.0} percent of full takings",
             machine.id,
             share * 100.0
-        );
-        assert_eq!(
-            machine.repair_cost,
-            machine.price / 5,
-            "{}: the sticker-price upper bound on repairs is a fifth of the price",
-            machine.id
         );
     }
     let retro = catalog.item("cabinet_retro").unwrap();
@@ -1157,7 +1105,6 @@ fn fullest_arcade(rules: &Rules) -> Arcade {
         worst.restore(
             Some(Placed {
                 id: placed.id + 987_000,
-                condition: 0.999,
                 uses: u32::MAX,
                 earned: i64::MAX,
                 price_step: 2,
@@ -1195,8 +1142,7 @@ fn fullest_arcade(rules: &Rules) -> Arcade {
     arcade.jackpots = u32::MAX;
     arcade.tickets_redeemed = u32::MAX;
     arcade.vips_served = u32::MAX;
-    arcade.quick_fixes = u32::MAX;
-    arcade.repairs = u32::MAX;
+    arcade.combo_plays = u32::MAX;
     arcade.early_pops = u32::MAX;
     arcade.hype.fevers_triggered = u32::MAX;
     arcade.hype.charge = 99.0;
@@ -1246,7 +1192,7 @@ fn the_fullest_48_by_48_arcade_saves_in_16_000_persisted_bytes_and_loads_back_th
     assert_eq!(back.discovered_combos, arcade.discovered_combos);
     assert_eq!(back.board, arcade.board);
     assert_eq!(
-        (back.repairs, back.early_pops, back.ledger.lifetime_takings),
+        (back.combo_plays, back.early_pops, back.ledger.lifetime_takings),
         (u32::MAX, u32::MAX, 9_876_543_210_987_654)
     );
     assert_eq!(
@@ -1259,7 +1205,6 @@ fn the_fullest_48_by_48_arcade_saves_in_16_000_persisted_bytes_and_loads_back_th
             (now.id, &now.item, now.at, now.rotation, now.level, now.price_step),
             (before.id, &before.item, before.at, before.rotation, before.level, before.price_step)
         );
-        assert_eq!(now.condition, 0.999);
         assert_eq!(
             (i64::from(now.uses), now.earned),
             (save::MAX_SAVED_USES, save::MAX_SAVED_EARNED),
@@ -1295,8 +1240,8 @@ fn a_save_whose_item_ids_are_far_apart_numbers_the_items_again_to_fit() {
     for (index, (now, before)) in back.objects.iter().zip(arcade.objects.iter()).enumerate() {
         assert_eq!(now.id, index as u32 + 1, "the items are numbered from 1");
         assert_eq!(
-            (&now.item, now.at, now.rotation, now.level, now.price_step, now.condition),
-            (&before.item, before.at, before.rotation, before.level, before.price_step, before.condition)
+            (&now.item, now.at, now.rotation, now.level, now.price_step),
+            (&before.item, before.at, before.rotation, before.level, before.price_step)
         );
     }
 }

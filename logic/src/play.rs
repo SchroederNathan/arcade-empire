@@ -7,7 +7,7 @@ use crate::goals;
 use crate::grid::{Edge, Rotation, Side, Tile};
 use crate::iso;
 use crate::ledger::FEVER_NOW;
-use crate::manage::{Order, QUICK_FIX_BELOW};
+use crate::manage::Order;
 use crate::perks::Perks;
 use crate::pick;
 use crate::plot::Plot;
@@ -31,7 +31,6 @@ pub enum Feedback {
     Claimed { cash: i64 },
     Refused,
     Collected { tile: Tile },
-    QuickFixed { tile: Tile, tip: i64 },
     Upgraded { id: u32, tile: Tile, level: u32 },
     Boosted,
     Selected,
@@ -303,17 +302,6 @@ impl Table<'_> {
                     self.ui.say("Undone.", self.tick);
                 }
             }
-            HudMessage::Repair => {
-                let id = self.ui.selected;
-                if self.manage(Order::Repair { id }) {
-                    self.ui.say("Repaired.", self.tick);
-                }
-            }
-            HudMessage::RepairAll => {
-                if self.manage(Order::RepairAll) {
-                    self.ui.say("Everything is repaired.", self.tick);
-                }
-            }
             HudMessage::PriceUp => {
                 let id = self.ui.selected;
                 self.manage(Order::StepPrice { id, up: true });
@@ -348,10 +336,6 @@ impl Table<'_> {
                         self.feedback.push(Feedback::Upgraded { id, tile, level });
                     }
                 }
-            }
-            HudMessage::QuickFixSelected => {
-                let id = self.ui.selected;
-                self.quick_fix(id);
             }
             HudMessage::UseBoost { kind } => {
                 if self.manage(Order::UseBoost { kind: kind.clone() }) {
@@ -402,19 +386,6 @@ impl Table<'_> {
         }
     }
 
-    fn quick_fix(&mut self, id: u32) -> bool {
-        let cash = self.arcade.cash;
-        if !self.manage(Order::QuickFix { id }) {
-            return false;
-        }
-        let tip = self.arcade.cash - cash;
-        let tile = self.arcade.objects.get(id).map_or(self.focus, |placed| placed.at);
-        self.ui.selected = id;
-        self.ui.say(format!("Quick fix! +${tip} tip."), self.tick);
-        self.feedback.push(Feedback::QuickFixed { tile, tip });
-        true
-    }
-
     fn collect_pop_at(&mut self, tile: Tile, machine: Option<u32>) -> bool {
         let waiting = self
             .arcade
@@ -449,30 +420,19 @@ impl Table<'_> {
         })
     }
 
-    /// A tap with the inspect tool: a jackpot is collected, a failing machine is fixed, and
-    /// the item under the tap is selected.
+    /// A tap collects a waiting jackpot or selects the item under the pointer.
     fn inspect(&mut self, world: Vec2, tile: Tile, zoom: f32) {
         let star = pick::pop_at(world, self.arcade, self.catalog, self.atlas, pop_pad(zoom));
         if star.is_some_and(|id| self.collect_pop(id)) {
             return;
         }
-        let found = self.item_at(world).and_then(|id| self.arcade.objects.get(id));
-        let failing = found.is_some_and(|placed| {
-            placed.condition < QUICK_FIX_BELOW
-                && self
-                    .catalog
-                    .item(&placed.item)
-                    .is_some_and(|def| def.repair_cost > 0 || def.wear_per_use > 0.0)
-        });
-        let found = found.map(|placed| placed.id);
+        let found = self.item_at(world);
         if self.collect_pop_at(tile, found) {
             return;
         }
         let before = self.ui.selected;
         self.ui.selected = found.unwrap_or(0);
-        if let Some(id) = found.filter(|_| failing) {
-            self.quick_fix(id);
-        } else if found.is_some_and(|id| id != before) {
+        if found.is_some_and(|id| id != before) {
             self.feedback.push(Feedback::Selected);
         }
     }

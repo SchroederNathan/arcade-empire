@@ -10,8 +10,6 @@ pub struct Placed {
     pub item: String,
     pub at: Tile,
     pub rotation: Rotation,
-    /// From 1, new, to 0, broken.
-    pub condition: f32,
     pub uses: u32,
     pub earned: i64,
     /// The player's price for the item: -2, -1, 0, 1 or 2 steps from the list price.
@@ -34,8 +32,6 @@ pub struct MachineLevel {
     pub speed: f32,
     /// The chance that a paid play hits a jackpot.
     pub jackpot: f32,
-    /// The share of the usual wear.
-    pub wear: f32,
     /// The tickets for each play, as a multiple of level 1.
     pub tickets: f32,
     /// Appeal added to the item's own.
@@ -49,7 +45,6 @@ pub const MACHINE_LEVELS: [MachineLevel; MAX_LEVEL as usize] = [
         pay: 1.0,
         speed: 1.0,
         jackpot: 0.0075,
-        wear: 1.0,
         tickets: 1.0,
         appeal: 0,
     },
@@ -58,7 +53,6 @@ pub const MACHINE_LEVELS: [MachineLevel; MAX_LEVEL as usize] = [
         pay: 1.30,
         speed: 1.12,
         jackpot: 0.0125,
-        wear: 0.9,
         tickets: 1.25,
         appeal: 2,
     },
@@ -67,7 +61,6 @@ pub const MACHINE_LEVELS: [MachineLevel; MAX_LEVEL as usize] = [
         pay: 1.69,
         speed: 1.25,
         jackpot: 0.0175,
-        wear: 0.8,
         tickets: 1.5,
         appeal: 4,
     },
@@ -76,7 +69,6 @@ pub const MACHINE_LEVELS: [MachineLevel; MAX_LEVEL as usize] = [
         pay: 2.20,
         speed: 1.40,
         jackpot: 0.025,
-        wear: 0.7,
         tickets: 1.75,
         appeal: 6,
     },
@@ -85,7 +77,6 @@ pub const MACHINE_LEVELS: [MachineLevel; MAX_LEVEL as usize] = [
         pay: 2.86,
         speed: 1.57,
         jackpot: 0.035,
-        wear: 0.6,
         tickets: 2.0,
         appeal: 8,
     },
@@ -193,7 +184,6 @@ impl Objects {
             item: item.to_owned(),
             at,
             rotation,
-            condition: 1.0,
             uses: 0,
             earned: 0,
             price_step: 0,
@@ -240,14 +230,11 @@ impl Objects {
         tiles
     }
 
-    /// Takes the layout from `earlier` and keeps the condition, the takings and the level of the
-    /// items that still exist. An undo uses it, so that it cannot repair a machine or take a
-    /// paid level away.
+    /// Undo only the layout. Keep sales, pricing and purchased levels on surviving items.
     pub fn rewind_to(&mut self, earlier: &Objects) {
         let mut list = earlier.list.clone();
         for placed in &mut list {
             if let Some(now) = self.get(placed.id) {
-                placed.condition = now.condition;
                 placed.uses = now.uses;
                 placed.earned = now.earned;
                 placed.price_step = now.price_step;

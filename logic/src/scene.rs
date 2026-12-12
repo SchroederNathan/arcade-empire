@@ -4,7 +4,6 @@ use crate::catalog::{self, Catalog, ItemDef};
 use crate::crowd::{Activity, Emote};
 use crate::grid::{Rotation, Side, Tile};
 use crate::iso;
-use crate::manage::QUICK_FIX_BELOW;
 use crate::objects::MAX_LEVEL;
 use crate::pick;
 use crate::play;
@@ -66,8 +65,6 @@ const MAX_MARKS: usize = 400;
 
 const WHITE: [f32; 4] = [1.0, 1.0, 1.0, 1.0];
 const SHADOW: [f32; 4] = [0.04, 0.02, 0.08, 0.34];
-const BROKEN_TINT: [f32; 4] = [0.55, 0.55, 0.65, 1.0];
-const FLICKER_TINT: [f32; 4] = [0.72, 0.72, 0.82, 1.0];
 const CROWN_GOLD: [f32; 4] = [1.3, 1.15, 0.5, 1.0];
 const JACKPOT_GOLD: [f32; 4] = [1.45, 1.2, 0.4, 1.0];
 const LAMP_POOL: [f32; 4] = [1.0, 0.74, 0.32, 0.3];
@@ -225,13 +222,6 @@ pub struct LitterSprite {
 #[derive(Default, Component)]
 pub struct JackpotSprite {
     pub pop: u32,
-}
-
-/// The smoke of a broken machine, or the sparks of one that is close to failing.
-#[derive(Default, Component)]
-pub struct Trouble {
-    pub object: u32,
-    pub broken: bool,
 }
 
 /// One of the emitters that celebrations burst from.
@@ -574,7 +564,6 @@ struct Stand {
     /// How far the top of the item's sprite is above the middle of the footprint.
     height: f32,
     glow: Option<[f32; 3]>,
-    condition: f32,
     level: u8,
     levels: bool,
     in_use: bool,
@@ -625,7 +614,6 @@ fn stands(w: &World) -> Vec<Stand> {
                 } else {
                     glow_rgb(&def.glow)
                 },
-                condition: placed.condition,
                 level: placed.level.clamp(1, MAX_LEVEL),
                 levels: def.earns(),
                 in_use: busy.binary_search(&placed.id).is_ok(),
@@ -722,7 +710,6 @@ pub fn sync(w: &mut World) {
     sync_machine_overlays(w, &stands);
     sync_profit_map(w, &stands);
     sync_alerts(w, &stands);
-    sync_trouble(w, &stands);
     sync_popups(w);
     sync_sparkles(w);
     aim_camera(w);
@@ -808,18 +795,18 @@ fn sync_alerts(w: &mut World, stands: &[Stand]) {
         stands
             .iter()
             .filter_map(|stand| {
-                let (icon, height) = if stand.condition <= 0.0 {
-                    ("fx/wrench", 44.0)
-                } else if lines.get(&stand.id).is_some_and(|n| *n >= tuning.max_queue) {
-                    ("fx/angry", stand.height + 3.0)
-                } else {
+                if *lines.get(&stand.id)? < tuning.max_queue {
                     return None;
-                };
+                }
                 Some(Want {
                     key: u64::from(stand.id),
                     name: None,
-                    position: Vec3::new(stand.centre.x, stand.centre.y + height, stand.front + FX_BIAS),
-                    sprite: atlas_sprite(atlas, atlas.find(icon)?, AlphaMode::Mask),
+                    position: Vec3::new(
+                        stand.centre.x,
+                        stand.centre.y + stand.height + 3.0,
+                        stand.front + FX_BIAS,
+                    ),
+                    sprite: atlas_sprite(atlas, atlas.find("fx/angry")?, AlphaMode::Mask),
                 })
             })
             .collect()
@@ -828,7 +815,7 @@ fn sync_alerts(w: &mut World, stands: &[Stand]) {
 }
 
 /// A solid green, striped red or dashed blue footprint stays readable beside
-/// the cabinet. Use the same live window as its inspector, including repairs.
+/// the cabinet. Use the same live window as its inspector.
 fn sync_profit_map(w: &mut World, stands: &[Stand]) {
     let mut marks = Vec::new();
     if w.resource::<Player>().ui.showing_heatmap() {
@@ -876,8 +863,6 @@ fn sync_floor_lights(w: &mut World, stands: &[Stand]) {
                     -1 => [1.0, 0.08, 0.2, 0.9],
                     _ => [0.08, 0.82, 1.0, 0.8],
                 }
-            } else if stand.condition <= 0.0 {
-                return None;
             } else if stand.in_use || fever {
                 let [r, g, b] = stand.glow?;
                 [
@@ -1071,79 +1056,6 @@ fn sync_machine_overlays(w: &mut World, stands: &[Stand]) {
     reconcile::<JackpotSprite>(w, pops);
 }
 
-/// Smoke above a broken machine, and sparks above one that is close to failing.
-fn sync_trouble(w: &mut World, stands: &[Stand]) {
-    let mut shown: Vec<(u32, bool, Entity)> = w
-        .query::<&Trouble>()
-        .iter()
-        .map(|(entity, trouble)| (trouble.object, trouble.broken, entity))
-        .collect();
-    for stand in stands {
-        if !stand.levels || stand.condition >= QUICK_FIX_BELOW {
-            continue;
-        }
-        let broken = stand.condition <= 0.0;
-        let position = Vec3::new(
-            stand.centre.x,
-            stand.centre.y + stand.height - 6.0,
-            stand.front + FX_BIAS,
-        );
-        let found = shown
-            .iter()
-            .position(|(object, was_broken, _)| *object == stand.id && *was_broken == broken);
-        if let Some(at) = found {
-            let (_, _, entity) = shown.swap_remove(at);
-            if w.require::<Transform>(entity).position != position {
-                w.require_mut::<Transform>(entity).position = position;
-            }
-            continue;
-        }
-        let emitter = if broken {
-            Emitter {
-                shape: Shape::Sphere(4.0),
-                rate: 4.0,
-                lifetime: 1.5,
-                speed: 12.0,
-                spread: 0.5,
-                gravity: Vec3::new(0.0, 9.0, 0.0),
-                drag: 0.7,
-                size: [5.0, 13.0],
-                color: [[0.34, 0.32, 0.4, 0.5], [0.28, 0.27, 0.33, 0.0]],
-                additive: false,
-                seed: u64::from(stand.id),
-                bound: [-30.0, -10.0, -30.0, 30.0, 70.0, 30.0],
-                ..Emitter::default()
-            }
-        } else {
-            Emitter {
-                rate: 2.5,
-                lifetime: 0.4,
-                speed: 56.0,
-                spread: 1.5,
-                gravity: Vec3::new(0.0, -210.0, 0.0),
-                size: [3.5, 0.5],
-                color: [[1.7, 1.4, 0.5, 1.0], [1.5, 0.5, 0.1, 0.0]],
-                additive: true,
-                seed: u64::from(stand.id),
-                bound: [-40.0, -40.0, -40.0, 40.0, 40.0, 40.0],
-                ..Emitter::default()
-            }
-        };
-        w.spawn((
-            flat(position),
-            Ambient,
-            emitter,
-            Trouble {
-                object: stand.id,
-                broken,
-            },
-        ));
-    }
-    for (_, _, entity) in shown {
-        w.despawn(entity);
-    }
-}
-
 /// Starts the bursts that the tick asked for, and the sparkles over the room during a Fever.
 fn sync_sparkles(w: &mut World) {
     let tick = w.tick();
@@ -1233,7 +1145,7 @@ fn sync_popups(w: &mut World) {
 }
 
 /// Shows the active frames on the items that a customer is using, and the idle frames on the
-/// others. A broken item is dark, and an item that is close to failing flickers.
+/// others.
 fn animate_objects(w: &mut World) {
     let tick = w.tick();
     let frames: Vec<(u32, [u16; 4], [f32; 4])> = {
@@ -1260,27 +1172,19 @@ fn animate_objects(w: &mut World) {
                 let def = catalog.item(&placed.item)?;
                 let rotation = def.drawn_rotation(placed.rotation);
                 let id = u64::from(placed.id);
-                let broken = placed.condition <= 0.0;
-                let failing = def.earns() && placed.condition < QUICK_FIX_BELOW;
-                let active = if !broken && arcade.crowd.in_use(placed.id) {
+                let active = if arcade.crowd.in_use(placed.id) {
                     atlas.frames(&def.sprite, "active", rotation)
                 } else {
                     Vec::new()
                 };
                 let frame = if !active.is_empty() {
                     active[(tick / ACTIVE_FRAME_TICKS) as usize % active.len()]
-                } else if broken {
-                    atlas.find(&format!("{}/idle.{rotation}.0", def.sprite))?
                 } else {
                     let idle = atlas.frames(&def.sprite, "idle", rotation);
                     let cycle = (tick + id * 11) / ATTRACT_FRAME_TICKS;
                     *idle.get(cycle as usize % idle.len().max(1))?
                 };
-                let mut tint = if broken {
-                    BROKEN_TINT
-                } else if failing && (tick / 4 + id * 7) % 16 < 2 {
-                    FLICKER_TINT
-                } else if arcade.theme_perk(placed.id).is_some() {
+                let mut tint = if arcade.theme_perk(placed.id).is_some() {
                     linked_tint
                 } else {
                     base_tint

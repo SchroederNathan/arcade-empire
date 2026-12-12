@@ -55,7 +55,7 @@ fn rebuild_buys_only_the_difference_and_undo_returns_it_in_one_step() {
     let id = live.objects.last_id();
     let original = live.objects.get_mut(id).unwrap();
     original.level = 3;
-    original.condition = 0.25;
+    original.uses = 12;
     original.earned = 123;
     original.price_step = 1;
     let before = live.plot.clone();
@@ -90,17 +90,17 @@ fn rebuild_buys_only_the_difference_and_undo_returns_it_in_one_step() {
         (Tile::new(23, 34), Rotation::new(0))
     );
     assert_eq!(
-        (moved.level, moved.condition, moved.earned, moved.price_step),
-        (3, 0.25, 123, 1)
+        (moved.level, moved.uses, moved.earned, moved.price_step),
+        (3, 12, 123, 1)
     );
     let bought = live.objects.get(live.objects.last_id()).unwrap();
-    assert_eq!((bought.level, bought.condition, bought.earned), (1, 1.0, 0));
+    assert_eq!((bought.level, bought.uses, bought.earned), (1, 0, 0));
     assert_eq!(bought.rotation, Rotation::new(3));
     assert_eq!(
         plan.quote(&live, catalog, tuning),
         Err(Refusal::NothingToChange)
     );
-    live.objects.get_mut(id).unwrap().condition = 0.20;
+    live.objects.get_mut(id).unwrap().uses = 13;
     live.apply(catalog, tuning, Command::Undo).unwrap();
     assert_eq!(live.cash, price);
     assert_eq!(live.plot, before);
@@ -109,8 +109,8 @@ fn rebuild_buys_only_the_difference_and_undo_returns_it_in_one_step() {
     assert!(live.is_loaner(id));
     let kept = live.objects.get(id).unwrap();
     assert_eq!(
-        (kept.condition, kept.at, kept.rotation),
-        (0.20, Tile::new(22, 34), Rotation::new(1))
+        (kept.uses, kept.at, kept.rotation),
+        (13, Tile::new(22, 34), Rotation::new(1))
     );
 }
 

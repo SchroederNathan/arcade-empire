@@ -75,7 +75,7 @@ fn every_preset_builds_without_refusals_activates_combos_and_fits_save_cap() {
                 placed.at
             );
         }
-        // Compact SaveV5 must fit well under Exact's 16,384-byte persist limit and round-trip.
+        // The compact save must fit well under Exact's 16,384-byte persist limit and round-trip.
         let encoded = encode(&arcade, 1_000_000.0);
         let quoted = persisted_bytes(&encoded);
         assert!(

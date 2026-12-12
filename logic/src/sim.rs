@@ -49,9 +49,6 @@ pub enum Event {
     LevelUp {
         level: u32,
     },
-    Broke {
-        name: String,
-    },
     Paid {
         object: u32,
         tile: Tile,
@@ -66,11 +63,6 @@ pub enum Event {
     ComboFound {
         id: String,
         name: String,
-    },
-    /// A technician or the player repaired a machine.
-    Fixed {
-        object: u32,
-        tile: Tile,
     },
     TicketsRedeemed {
         object: u32,
@@ -287,7 +279,6 @@ fn desire(def: &ItemDef, behavior: Behavior, placed: &Placed, customer: &Custome
             (def.appeal + placed.stats().appeal) as f32
                 * taste
                 * (0.3 + want)
-                * (0.5 + 0.5 * placed.condition)
                 * placed.price_desire()
         }
         Behavior::FoodService if customer.hunger >= 45.0 => {
@@ -349,8 +340,8 @@ impl Arcade {
         (self.decor_score(catalog) / floor).min(1.0) * VIBE_MOOD
     }
 
-    /// What draws guests: the appeal of every working item with its level, and the decoration.
-    /// Zero when no item works.
+    /// What draws guests: the appeal of each attraction with its level, plus decor.
+    /// Decorations alone cannot attract guests.
     pub fn arcade_appeal(&self, catalog: &Catalog) -> f32 {
         let mut appeal = 0.0;
         let mut attractions = 0;
@@ -358,7 +349,7 @@ impl Arcade {
             let Some(def) = catalog.item(&placed.item) else {
                 continue;
             };
-            if def.behavior() != Some(Behavior::Decoration) && placed.condition > 0.0 {
+            if def.behavior() != Some(Behavior::Decoration) {
                 appeal += (def.appeal + placed.stats().appeal) as f32;
                 attractions += 1;
             }
@@ -399,7 +390,6 @@ impl Arcade {
         let slots: u32 = self
             .objects
             .iter()
-            .filter(|placed| placed.condition > 0.0)
             .filter_map(|placed| catalog.item(&placed.item))
             .map(|def| def.capacity)
             .sum();
@@ -411,7 +401,7 @@ impl Arcade {
     /// a cheap one.
     pub fn play_prices(&self, catalog: &Catalog, perks: &Perks) -> (f32, i64) {
         let (mut sum, mut places, mut top) = (0.0, 0.0, 0);
-        for placed in self.objects.iter().filter(|placed| placed.condition > 0.0) {
+        for placed in self.objects.iter() {
             let Some(def) = catalog.item(&placed.item) else {
                 continue;
             };
@@ -467,7 +457,7 @@ impl Arcade {
             let Some(def) = catalog.item(&placed.item) else {
                 continue;
             };
-            if placed.condition <= 0.0 || def.duration_seconds <= 0.0 {
+            if def.duration_seconds <= 0.0 {
                 continue;
             }
             let plays = 60.0 / def.duration_seconds * placed.stats().speed * def.capacity as f32;
@@ -593,7 +583,7 @@ impl Arcade {
         for index in 0..self.crowd.customers.len() {
             self.advance(index, &ctx, dice, &mut events);
         }
-        self.step_staff(catalog, perks, &covered, clock, dice, &mut events);
+        self.step_staff(catalog, perks, &covered, clock, dice);
         self.pay_pops(clock, &mut events);
         if second {
             self.insights.sample(&self.objects, catalog, &self.crowd);
@@ -609,11 +599,14 @@ impl Arcade {
             self.ledger.minute_ticks = 0;
             let upkeep = self.upkeep_per_minute(catalog);
             let pay = wages(perks, &self.perks);
+            // Imported mid-minute saves may already include paid expenses. Count them
+            // once in net earnings without collecting them again.
+            let costs = self.ledger.minute_operating_expense + upkeep + pay;
             self.charge(LedgerReason::Upkeep, upkeep);
             self.charge(LedgerReason::Wage, pay);
-            let net = self.ledger.minute_operating_income - upkeep - pay - self.ledger.minute_repairs;
+            let net = self.ledger.minute_operating_income - costs;
             let previous = self.ledger.base_income_per_minute;
-            self.ledger.close_minute(upkeep + pay);
+            self.ledger.close_minute(costs);
             if previous != self.ledger.base_income_per_minute {
                 self.dirty += 1;
             }
@@ -1029,10 +1022,7 @@ impl Arcade {
     }
 
     fn free_slot(&self, catalog: &Catalog, covered: &[Tile], object: u32) -> Option<u32> {
-        let placed = self
-            .objects
-            .get(object)
-            .filter(|placed| placed.condition > 0.0)?;
+        let placed = self.objects.get(object)?;
         let def = catalog.item(&placed.item)?;
         (0..def.capacity).find(|slot| {
             !self.crowd.slot_taken(object, *slot)
@@ -1160,7 +1150,7 @@ impl Arcade {
         let mut wanted: Vec<(f32, &Placed, &ItemDef)> = Vec::new();
         let mut counters: Vec<(&Placed, &ItemDef)> = Vec::new();
         let (mut food, mut rest) = (false, false);
-        for placed in self.objects.iter().filter(|placed| placed.condition > 0.0) {
+        for placed in self.objects.iter() {
             let Some(def) = catalog.item(&placed.item) else {
                 continue;
             };
@@ -1234,7 +1224,7 @@ impl Arcade {
         let found = self
             .objects
             .get(object)
-            .filter(|placed| ready && placed.condition > 0.0)
+            .filter(|_| ready)
             .and_then(|placed| Some((placed.stats(), ctx.catalog.item(&placed.item)?)));
         let Some((stats, def)) = found else {
             self.crowd.customers[index].activity = Activity::Choosing {
@@ -1252,9 +1242,6 @@ impl Arcade {
         let price = self.price_of(ctx.catalog, ctx.perks, object);
         let fever = if in_fever { FEVER_PAY } else { 1.0 };
         let mut paid = (price as f32 * fever * boost).round() as i64;
-        let wear = def.wear_per_use
-            * stats.wear
-            * (1.0 - total(ctx.perks, &self.perks, Effect::Wear)).max(0.0);
         let mut seconds = def.duration_seconds / stats.speed * (1.0 + bonus.play_time).max(0.2);
         seconds *= self.theme_duration_mult(object);
         if played && in_fever {
@@ -1283,13 +1270,6 @@ impl Arcade {
         placed.earned += paid;
         if paid > 0 {
             self.insights.sale(object, paid);
-        }
-        let was = placed.condition;
-        placed.condition = (placed.condition - wear).max(0.0);
-        if was > 0.0 && placed.condition == 0.0 {
-            events.push(Event::Broke {
-                name: def.name.clone(),
-            });
         }
         let object_at = placed.at;
         let toward = (
@@ -1325,7 +1305,11 @@ impl Arcade {
             });
         }
         if played && price > 0 {
-            self.league.on_play(def, bonus.object == object);
+            let in_combo = bonus.object == object;
+            if in_combo {
+                self.combo_plays = self.combo_plays.saturating_add(1);
+            }
+            self.league.on_play(def, in_combo);
             let chance = stats.jackpot
                 + total(ctx.perks, &self.perks, Effect::Jackpot)
                 + bonus.jackpot
@@ -1397,11 +1381,11 @@ impl Arcade {
             welcome - litter + self.vibe_bonus(ctx.catalog) + self.combos.bonus(object).mood;
         let found = self.objects.get(object).and_then(|placed| {
             let extra = around + placed.price_mood();
-            Some((placed.condition, extra, ctx.catalog.item(&placed.item)?))
+            Some((extra, ctx.catalog.item(&placed.item)?))
         });
         let mut ate = false;
         let customer = &mut self.crowd.customers[index];
-        if let Some((condition, extra, def)) = found {
+        if let Some((extra, def)) = found {
             let liked = def.tags.iter().any(|tag| customer.interests.contains(tag));
             customer.fun = (customer.fun + def.gives_fun).min(100.0);
             customer.hunger = (customer.hunger - def.gives_food).max(0.0);
@@ -1421,7 +1405,7 @@ impl Arcade {
                 _ => {}
             }
             customer.patience = (customer.patience + 20.0).min(100.0);
-            let delight = 6.0 + 6.0 * condition + if liked { 4.0 } else { 0.0 } + extra;
+            let delight = 12.0 + if liked { 4.0 } else { 0.0 } + extra;
             customer.mood = (customer.mood + delight).clamp(0.0, 100.0);
             customer.plays += 1;
             if liked || customer.mood >= 85.0 {
