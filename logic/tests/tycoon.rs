@@ -1863,14 +1863,14 @@ fn the_new_machines_the_new_floor_and_the_prize_counter_are_in_the_catalogue() {
             .map(|item| item.id.as_str())
             .collect()
     };
-    assert_eq!(tagged("claw"), ["claw_plush", "gachapon", "claw_dino", "claw_cat"]);
-    assert_eq!(tagged("neon"), ["vr_pod", "neon_sign", "lava_lamp", "arcade_sign"]);
+    assert_eq!(tagged("claw"), ["claw_plush", "gachapon", "claw_dino", "claw_cat", "pearl"]);
+    assert_eq!(tagged("neon"), ["vr_pod", "vinyl", "encore", "neon_sign", "lava_lamp", "arcade_sign"]);
     assert_eq!(tagged("plush"), ["plush_shelf", "plush_statue"]);
     assert_eq!(tagged("green"), ["plant_palm", "plant_fern"]);
     assert_eq!(tagged("seat"), ["dining_table", "bench"]);
-    assert_eq!(tagged("space"), ["cabinet_space", "vr_pod"]);
+    assert_eq!(tagged("space"), ["cabinet_space", "vr_pod", "orbit"]);
     assert_eq!(tagged("robot"), ["robot_statue"]);
-    assert_eq!(tagged("retro"), ["cabinet_retro", "cabinet_puzzle", "cabinet_space", "pinball"]);
+    assert_eq!(tagged("retro"), ["cabinet_retro", "cabinet_puzzle", "cabinet_space", "pinball", "prism"]);
 }
 
 #[test]

@@ -2088,7 +2088,7 @@
   {
    "name": "machines/air_hockey/active.0.0",
    "x": 0,
-   "y": 1410,
+   "y": 1714,
    "w": 96,
    "h": 90,
    "page": 0,
@@ -2097,7 +2097,7 @@
   {
    "name": "machines/air_hockey/active.0.1",
    "x": 98,
-   "y": 1410,
+   "y": 1714,
    "w": 96,
    "h": 90,
    "page": 0,
@@ -2106,7 +2106,7 @@
   {
    "name": "machines/air_hockey/active.0.2",
    "x": 196,
-   "y": 1410,
+   "y": 1714,
    "w": 96,
    "h": 90,
    "page": 0,
@@ -2115,7 +2115,7 @@
   {
    "name": "machines/air_hockey/active.0.3",
    "x": 294,
-   "y": 1410,
+   "y": 1714,
    "w": 96,
    "h": 90,
    "page": 0,
@@ -2124,7 +2124,7 @@
   {
    "name": "machines/air_hockey/active.1.0",
    "x": 392,
-   "y": 1410,
+   "y": 1714,
    "w": 96,
    "h": 90,
    "page": 0,
@@ -2133,7 +2133,7 @@
   {
    "name": "machines/air_hockey/active.1.1",
    "x": 490,
-   "y": 1410,
+   "y": 1714,
    "w": 96,
    "h": 90,
    "page": 0,
@@ -2142,7 +2142,7 @@
   {
    "name": "machines/air_hockey/active.1.2",
    "x": 588,
-   "y": 1410,
+   "y": 1714,
    "w": 96,
    "h": 90,
    "page": 0,
@@ -2151,7 +2151,7 @@
   {
    "name": "machines/air_hockey/active.1.3",
    "x": 686,
-   "y": 1410,
+   "y": 1714,
    "w": 96,
    "h": 90,
    "page": 0,
@@ -2160,7 +2160,7 @@
   {
    "name": "machines/air_hockey/active.2.0",
    "x": 784,
-   "y": 1410,
+   "y": 1714,
    "w": 96,
    "h": 90,
    "page": 0,
@@ -2169,7 +2169,7 @@
   {
    "name": "machines/air_hockey/active.2.1",
    "x": 882,
-   "y": 1410,
+   "y": 1714,
    "w": 96,
    "h": 90,
    "page": 0,
@@ -2178,7 +2178,7 @@
   {
    "name": "machines/air_hockey/active.2.2",
    "x": 980,
-   "y": 1410,
+   "y": 1714,
    "w": 96,
    "h": 90,
    "page": 0,
@@ -2187,7 +2187,7 @@
   {
    "name": "machines/air_hockey/active.2.3",
    "x": 1078,
-   "y": 1410,
+   "y": 1714,
    "w": 96,
    "h": 90,
    "page": 0,
@@ -2196,7 +2196,7 @@
   {
    "name": "machines/air_hockey/active.3.0",
    "x": 1176,
-   "y": 1410,
+   "y": 1714,
    "w": 96,
    "h": 90,
    "page": 0,
@@ -2205,7 +2205,7 @@
   {
    "name": "machines/air_hockey/active.3.1",
    "x": 1274,
-   "y": 1410,
+   "y": 1714,
    "w": 96,
    "h": 90,
    "page": 0,
@@ -2214,7 +2214,7 @@
   {
    "name": "machines/air_hockey/active.3.2",
    "x": 1372,
-   "y": 1410,
+   "y": 1714,
    "w": 96,
    "h": 90,
    "page": 0,
@@ -2223,7 +2223,7 @@
   {
    "name": "machines/air_hockey/active.3.3",
    "x": 1470,
-   "y": 1410,
+   "y": 1714,
    "w": 96,
    "h": 90,
    "page": 0,
@@ -2232,7 +2232,7 @@
   {
    "name": "machines/air_hockey/idle.0.0",
    "x": 1568,
-   "y": 1410,
+   "y": 1714,
    "w": 96,
    "h": 90,
    "page": 0,
@@ -2241,7 +2241,7 @@
   {
    "name": "machines/air_hockey/idle.0.1",
    "x": 1666,
-   "y": 1410,
+   "y": 1714,
    "w": 96,
    "h": 90,
    "page": 0,
@@ -2250,7 +2250,7 @@
   {
    "name": "machines/air_hockey/idle.1.0",
    "x": 1764,
-   "y": 1410,
+   "y": 1714,
    "w": 96,
    "h": 90,
    "page": 0,
@@ -2259,7 +2259,7 @@
   {
    "name": "machines/air_hockey/idle.1.1",
    "x": 1862,
-   "y": 1410,
+   "y": 1714,
    "w": 96,
    "h": 90,
    "page": 0,
@@ -2268,7 +2268,7 @@
   {
    "name": "machines/air_hockey/idle.2.0",
    "x": 0,
-   "y": 1502,
+   "y": 1806,
    "w": 96,
    "h": 90,
    "page": 0,
@@ -2277,7 +2277,7 @@
   {
    "name": "machines/air_hockey/idle.2.1",
    "x": 98,
-   "y": 1502,
+   "y": 1806,
    "w": 96,
    "h": 90,
    "page": 0,
@@ -2286,7 +2286,7 @@
   {
    "name": "machines/air_hockey/idle.3.0",
    "x": 196,
-   "y": 1502,
+   "y": 1806,
    "w": 96,
    "h": 90,
    "page": 0,
@@ -2295,7 +2295,7 @@
   {
    "name": "machines/air_hockey/idle.3.1",
    "x": 294,
-   "y": 1502,
+   "y": 1806,
    "w": 96,
    "h": 90,
    "page": 0,
@@ -2519,8 +2519,8 @@
   },
   {
    "name": "machines/cabinet_fighter/active.0.0",
-   "x": 1980,
-   "y": 984,
+   "x": 924,
+   "y": 1204,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -2528,8 +2528,8 @@
   },
   {
    "name": "machines/cabinet_fighter/active.0.1",
-   "x": 0,
-   "y": 1098,
+   "x": 990,
+   "y": 1204,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -2537,8 +2537,8 @@
   },
   {
    "name": "machines/cabinet_fighter/active.0.2",
-   "x": 66,
-   "y": 1098,
+   "x": 1056,
+   "y": 1204,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -2546,8 +2546,8 @@
   },
   {
    "name": "machines/cabinet_fighter/active.0.3",
-   "x": 132,
-   "y": 1098,
+   "x": 1122,
+   "y": 1204,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -2555,8 +2555,8 @@
   },
   {
    "name": "machines/cabinet_fighter/active.1.0",
-   "x": 198,
-   "y": 1098,
+   "x": 1188,
+   "y": 1204,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -2564,8 +2564,8 @@
   },
   {
    "name": "machines/cabinet_fighter/active.1.1",
-   "x": 198,
-   "y": 1098,
+   "x": 1188,
+   "y": 1204,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -2573,8 +2573,8 @@
   },
   {
    "name": "machines/cabinet_fighter/active.1.2",
-   "x": 198,
-   "y": 1098,
+   "x": 1188,
+   "y": 1204,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -2582,8 +2582,8 @@
   },
   {
    "name": "machines/cabinet_fighter/active.1.3",
-   "x": 198,
-   "y": 1098,
+   "x": 1188,
+   "y": 1204,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -2591,8 +2591,8 @@
   },
   {
    "name": "machines/cabinet_fighter/active.2.0",
-   "x": 264,
-   "y": 1098,
+   "x": 1254,
+   "y": 1204,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -2600,8 +2600,8 @@
   },
   {
    "name": "machines/cabinet_fighter/active.2.1",
-   "x": 264,
-   "y": 1098,
+   "x": 1254,
+   "y": 1204,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -2609,8 +2609,8 @@
   },
   {
    "name": "machines/cabinet_fighter/active.2.2",
-   "x": 264,
-   "y": 1098,
+   "x": 1254,
+   "y": 1204,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -2618,8 +2618,8 @@
   },
   {
    "name": "machines/cabinet_fighter/active.2.3",
-   "x": 264,
-   "y": 1098,
+   "x": 1254,
+   "y": 1204,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -2627,8 +2627,8 @@
   },
   {
    "name": "machines/cabinet_fighter/active.3.0",
-   "x": 330,
-   "y": 1098,
+   "x": 1320,
+   "y": 1204,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -2636,8 +2636,8 @@
   },
   {
    "name": "machines/cabinet_fighter/active.3.1",
-   "x": 396,
-   "y": 1098,
+   "x": 1386,
+   "y": 1204,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -2645,8 +2645,8 @@
   },
   {
    "name": "machines/cabinet_fighter/active.3.2",
-   "x": 462,
-   "y": 1098,
+   "x": 1452,
+   "y": 1204,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -2654,8 +2654,8 @@
   },
   {
    "name": "machines/cabinet_fighter/active.3.3",
-   "x": 528,
-   "y": 1098,
+   "x": 1518,
+   "y": 1204,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -2663,8 +2663,8 @@
   },
   {
    "name": "machines/cabinet_fighter/idle.0.0",
-   "x": 594,
-   "y": 1098,
+   "x": 1584,
+   "y": 1204,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -2672,8 +2672,8 @@
   },
   {
    "name": "machines/cabinet_fighter/idle.0.1",
-   "x": 660,
-   "y": 1098,
+   "x": 1650,
+   "y": 1204,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -2681,8 +2681,8 @@
   },
   {
    "name": "machines/cabinet_fighter/idle.1.0",
-   "x": 198,
-   "y": 1098,
+   "x": 1188,
+   "y": 1204,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -2690,8 +2690,8 @@
   },
   {
    "name": "machines/cabinet_fighter/idle.1.1",
-   "x": 198,
-   "y": 1098,
+   "x": 1188,
+   "y": 1204,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -2699,8 +2699,8 @@
   },
   {
    "name": "machines/cabinet_fighter/idle.2.0",
-   "x": 264,
-   "y": 1098,
+   "x": 1254,
+   "y": 1204,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -2708,8 +2708,8 @@
   },
   {
    "name": "machines/cabinet_fighter/idle.2.1",
-   "x": 264,
-   "y": 1098,
+   "x": 1254,
+   "y": 1204,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -2717,8 +2717,8 @@
   },
   {
    "name": "machines/cabinet_fighter/idle.3.0",
-   "x": 726,
-   "y": 1098,
+   "x": 1716,
+   "y": 1204,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -2726,8 +2726,8 @@
   },
   {
    "name": "machines/cabinet_fighter/idle.3.1",
-   "x": 792,
-   "y": 1098,
+   "x": 1782,
+   "y": 1204,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -2735,8 +2735,8 @@
   },
   {
    "name": "machines/cabinet_puzzle/active.0.0",
-   "x": 858,
-   "y": 1098,
+   "x": 1848,
+   "y": 1204,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -2744,8 +2744,8 @@
   },
   {
    "name": "machines/cabinet_puzzle/active.0.1",
-   "x": 924,
-   "y": 1098,
+   "x": 1914,
+   "y": 1204,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -2753,8 +2753,8 @@
   },
   {
    "name": "machines/cabinet_puzzle/active.0.2",
-   "x": 990,
-   "y": 1098,
+   "x": 1980,
+   "y": 1204,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -2762,8 +2762,8 @@
   },
   {
    "name": "machines/cabinet_puzzle/active.0.3",
-   "x": 1056,
-   "y": 1098,
+   "x": 0,
+   "y": 1310,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -2771,8 +2771,8 @@
   },
   {
    "name": "machines/cabinet_puzzle/active.1.0",
-   "x": 1122,
-   "y": 1098,
+   "x": 66,
+   "y": 1310,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -2780,8 +2780,8 @@
   },
   {
    "name": "machines/cabinet_puzzle/active.1.1",
-   "x": 1122,
-   "y": 1098,
+   "x": 66,
+   "y": 1310,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -2789,8 +2789,8 @@
   },
   {
    "name": "machines/cabinet_puzzle/active.1.2",
-   "x": 1122,
-   "y": 1098,
+   "x": 66,
+   "y": 1310,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -2798,8 +2798,8 @@
   },
   {
    "name": "machines/cabinet_puzzle/active.1.3",
-   "x": 1122,
-   "y": 1098,
+   "x": 66,
+   "y": 1310,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -2807,8 +2807,8 @@
   },
   {
    "name": "machines/cabinet_puzzle/active.2.0",
-   "x": 1188,
-   "y": 1098,
+   "x": 132,
+   "y": 1310,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -2816,8 +2816,8 @@
   },
   {
    "name": "machines/cabinet_puzzle/active.2.1",
-   "x": 1188,
-   "y": 1098,
+   "x": 132,
+   "y": 1310,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -2825,8 +2825,8 @@
   },
   {
    "name": "machines/cabinet_puzzle/active.2.2",
-   "x": 1188,
-   "y": 1098,
+   "x": 132,
+   "y": 1310,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -2834,8 +2834,8 @@
   },
   {
    "name": "machines/cabinet_puzzle/active.2.3",
-   "x": 1188,
-   "y": 1098,
+   "x": 132,
+   "y": 1310,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -2843,8 +2843,8 @@
   },
   {
    "name": "machines/cabinet_puzzle/active.3.0",
-   "x": 1254,
-   "y": 1098,
+   "x": 198,
+   "y": 1310,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -2852,8 +2852,8 @@
   },
   {
    "name": "machines/cabinet_puzzle/active.3.1",
-   "x": 1320,
-   "y": 1098,
+   "x": 264,
+   "y": 1310,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -2861,8 +2861,8 @@
   },
   {
    "name": "machines/cabinet_puzzle/active.3.2",
-   "x": 1386,
-   "y": 1098,
+   "x": 330,
+   "y": 1310,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -2870,8 +2870,8 @@
   },
   {
    "name": "machines/cabinet_puzzle/active.3.3",
-   "x": 1452,
-   "y": 1098,
+   "x": 396,
+   "y": 1310,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -2879,8 +2879,8 @@
   },
   {
    "name": "machines/cabinet_puzzle/idle.0.0",
-   "x": 1518,
-   "y": 1098,
+   "x": 462,
+   "y": 1310,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -2888,8 +2888,8 @@
   },
   {
    "name": "machines/cabinet_puzzle/idle.0.1",
-   "x": 1584,
-   "y": 1098,
+   "x": 528,
+   "y": 1310,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -2897,8 +2897,8 @@
   },
   {
    "name": "machines/cabinet_puzzle/idle.1.0",
-   "x": 1122,
-   "y": 1098,
+   "x": 66,
+   "y": 1310,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -2906,8 +2906,8 @@
   },
   {
    "name": "machines/cabinet_puzzle/idle.1.1",
-   "x": 1122,
-   "y": 1098,
+   "x": 66,
+   "y": 1310,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -2915,8 +2915,8 @@
   },
   {
    "name": "machines/cabinet_puzzle/idle.2.0",
-   "x": 1188,
-   "y": 1098,
+   "x": 132,
+   "y": 1310,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -2924,8 +2924,8 @@
   },
   {
    "name": "machines/cabinet_puzzle/idle.2.1",
-   "x": 1188,
-   "y": 1098,
+   "x": 132,
+   "y": 1310,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -2933,8 +2933,8 @@
   },
   {
    "name": "machines/cabinet_puzzle/idle.3.0",
-   "x": 1650,
-   "y": 1098,
+   "x": 594,
+   "y": 1310,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -2942,8 +2942,8 @@
   },
   {
    "name": "machines/cabinet_puzzle/idle.3.1",
-   "x": 1716,
-   "y": 1098,
+   "x": 660,
+   "y": 1310,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -2951,8 +2951,8 @@
   },
   {
    "name": "machines/cabinet_racer/active.0.0",
-   "x": 1782,
-   "y": 1098,
+   "x": 726,
+   "y": 1310,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -2960,8 +2960,8 @@
   },
   {
    "name": "machines/cabinet_racer/active.0.1",
-   "x": 1848,
-   "y": 1098,
+   "x": 792,
+   "y": 1310,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -2969,8 +2969,8 @@
   },
   {
    "name": "machines/cabinet_racer/active.0.2",
-   "x": 1914,
-   "y": 1098,
+   "x": 858,
+   "y": 1310,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -2978,8 +2978,8 @@
   },
   {
    "name": "machines/cabinet_racer/active.0.3",
-   "x": 1980,
-   "y": 1098,
+   "x": 924,
+   "y": 1310,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -2987,8 +2987,8 @@
   },
   {
    "name": "machines/cabinet_racer/active.1.0",
-   "x": 0,
-   "y": 1202,
+   "x": 990,
+   "y": 1310,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -2996,8 +2996,8 @@
   },
   {
    "name": "machines/cabinet_racer/active.1.1",
-   "x": 0,
-   "y": 1202,
+   "x": 990,
+   "y": 1310,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -3005,8 +3005,8 @@
   },
   {
    "name": "machines/cabinet_racer/active.1.2",
-   "x": 0,
-   "y": 1202,
+   "x": 990,
+   "y": 1310,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -3014,8 +3014,8 @@
   },
   {
    "name": "machines/cabinet_racer/active.1.3",
-   "x": 0,
-   "y": 1202,
+   "x": 990,
+   "y": 1310,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -3023,8 +3023,8 @@
   },
   {
    "name": "machines/cabinet_racer/active.2.0",
-   "x": 66,
-   "y": 1202,
+   "x": 1056,
+   "y": 1310,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -3032,8 +3032,8 @@
   },
   {
    "name": "machines/cabinet_racer/active.2.1",
-   "x": 66,
-   "y": 1202,
+   "x": 1056,
+   "y": 1310,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -3041,8 +3041,8 @@
   },
   {
    "name": "machines/cabinet_racer/active.2.2",
-   "x": 66,
-   "y": 1202,
+   "x": 1056,
+   "y": 1310,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -3050,8 +3050,8 @@
   },
   {
    "name": "machines/cabinet_racer/active.2.3",
-   "x": 66,
-   "y": 1202,
+   "x": 1056,
+   "y": 1310,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -3059,8 +3059,8 @@
   },
   {
    "name": "machines/cabinet_racer/active.3.0",
-   "x": 132,
-   "y": 1202,
+   "x": 1122,
+   "y": 1310,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -3068,8 +3068,8 @@
   },
   {
    "name": "machines/cabinet_racer/active.3.1",
-   "x": 198,
-   "y": 1202,
+   "x": 1188,
+   "y": 1310,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -3077,8 +3077,8 @@
   },
   {
    "name": "machines/cabinet_racer/active.3.2",
-   "x": 264,
-   "y": 1202,
+   "x": 1254,
+   "y": 1310,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -3086,8 +3086,8 @@
   },
   {
    "name": "machines/cabinet_racer/active.3.3",
-   "x": 330,
-   "y": 1202,
+   "x": 1320,
+   "y": 1310,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -3095,8 +3095,8 @@
   },
   {
    "name": "machines/cabinet_racer/idle.0.0",
-   "x": 396,
-   "y": 1202,
+   "x": 1386,
+   "y": 1310,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -3104,8 +3104,8 @@
   },
   {
    "name": "machines/cabinet_racer/idle.0.1",
-   "x": 462,
-   "y": 1202,
+   "x": 1452,
+   "y": 1310,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -3113,8 +3113,8 @@
   },
   {
    "name": "machines/cabinet_racer/idle.1.0",
-   "x": 0,
-   "y": 1202,
+   "x": 990,
+   "y": 1310,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -3122,8 +3122,8 @@
   },
   {
    "name": "machines/cabinet_racer/idle.1.1",
-   "x": 0,
-   "y": 1202,
+   "x": 990,
+   "y": 1310,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -3131,8 +3131,8 @@
   },
   {
    "name": "machines/cabinet_racer/idle.2.0",
-   "x": 66,
-   "y": 1202,
+   "x": 1056,
+   "y": 1310,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -3140,8 +3140,8 @@
   },
   {
    "name": "machines/cabinet_racer/idle.2.1",
-   "x": 66,
-   "y": 1202,
+   "x": 1056,
+   "y": 1310,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -3149,8 +3149,8 @@
   },
   {
    "name": "machines/cabinet_racer/idle.3.0",
-   "x": 528,
-   "y": 1202,
+   "x": 1518,
+   "y": 1310,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -3158,8 +3158,8 @@
   },
   {
    "name": "machines/cabinet_racer/idle.3.1",
-   "x": 594,
-   "y": 1202,
+   "x": 1584,
+   "y": 1310,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -3167,8 +3167,8 @@
   },
   {
    "name": "machines/cabinet_retro/active.0.0",
-   "x": 660,
-   "y": 1202,
+   "x": 1650,
+   "y": 1310,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -3176,8 +3176,8 @@
   },
   {
    "name": "machines/cabinet_retro/active.0.1",
-   "x": 726,
-   "y": 1202,
+   "x": 1716,
+   "y": 1310,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -3185,8 +3185,8 @@
   },
   {
    "name": "machines/cabinet_retro/active.0.2",
-   "x": 792,
-   "y": 1202,
+   "x": 1782,
+   "y": 1310,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -3194,8 +3194,8 @@
   },
   {
    "name": "machines/cabinet_retro/active.0.3",
-   "x": 858,
-   "y": 1202,
+   "x": 1848,
+   "y": 1310,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -3203,8 +3203,8 @@
   },
   {
    "name": "machines/cabinet_retro/active.1.0",
-   "x": 924,
-   "y": 1202,
+   "x": 1914,
+   "y": 1310,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -3212,8 +3212,8 @@
   },
   {
    "name": "machines/cabinet_retro/active.1.1",
-   "x": 924,
-   "y": 1202,
+   "x": 1914,
+   "y": 1310,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -3221,8 +3221,8 @@
   },
   {
    "name": "machines/cabinet_retro/active.1.2",
-   "x": 924,
-   "y": 1202,
+   "x": 1914,
+   "y": 1310,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -3230,8 +3230,8 @@
   },
   {
    "name": "machines/cabinet_retro/active.1.3",
-   "x": 924,
-   "y": 1202,
+   "x": 1914,
+   "y": 1310,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -3239,8 +3239,8 @@
   },
   {
    "name": "machines/cabinet_retro/active.2.0",
-   "x": 990,
-   "y": 1202,
+   "x": 1980,
+   "y": 1310,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -3248,8 +3248,8 @@
   },
   {
    "name": "machines/cabinet_retro/active.2.1",
-   "x": 990,
-   "y": 1202,
+   "x": 1980,
+   "y": 1310,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -3257,8 +3257,8 @@
   },
   {
    "name": "machines/cabinet_retro/active.2.2",
-   "x": 990,
-   "y": 1202,
+   "x": 1980,
+   "y": 1310,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -3266,8 +3266,8 @@
   },
   {
    "name": "machines/cabinet_retro/active.2.3",
-   "x": 990,
-   "y": 1202,
+   "x": 1980,
+   "y": 1310,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -3275,8 +3275,8 @@
   },
   {
    "name": "machines/cabinet_retro/active.3.0",
-   "x": 1056,
-   "y": 1202,
+   "x": 0,
+   "y": 1414,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -3284,8 +3284,8 @@
   },
   {
    "name": "machines/cabinet_retro/active.3.1",
-   "x": 1122,
-   "y": 1202,
+   "x": 66,
+   "y": 1414,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -3293,8 +3293,8 @@
   },
   {
    "name": "machines/cabinet_retro/active.3.2",
-   "x": 1188,
-   "y": 1202,
+   "x": 132,
+   "y": 1414,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -3302,8 +3302,8 @@
   },
   {
    "name": "machines/cabinet_retro/active.3.3",
-   "x": 1254,
-   "y": 1202,
+   "x": 198,
+   "y": 1414,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -3311,8 +3311,8 @@
   },
   {
    "name": "machines/cabinet_retro/idle.0.0",
-   "x": 1320,
-   "y": 1202,
+   "x": 264,
+   "y": 1414,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -3320,8 +3320,8 @@
   },
   {
    "name": "machines/cabinet_retro/idle.0.1",
-   "x": 1386,
-   "y": 1202,
+   "x": 330,
+   "y": 1414,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -3329,8 +3329,8 @@
   },
   {
    "name": "machines/cabinet_retro/idle.1.0",
-   "x": 924,
-   "y": 1202,
+   "x": 1914,
+   "y": 1310,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -3338,8 +3338,8 @@
   },
   {
    "name": "machines/cabinet_retro/idle.1.1",
-   "x": 924,
-   "y": 1202,
+   "x": 1914,
+   "y": 1310,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -3347,8 +3347,8 @@
   },
   {
    "name": "machines/cabinet_retro/idle.2.0",
-   "x": 990,
-   "y": 1202,
+   "x": 1980,
+   "y": 1310,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -3356,8 +3356,8 @@
   },
   {
    "name": "machines/cabinet_retro/idle.2.1",
-   "x": 990,
-   "y": 1202,
+   "x": 1980,
+   "y": 1310,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -3365,8 +3365,8 @@
   },
   {
    "name": "machines/cabinet_retro/idle.3.0",
-   "x": 1452,
-   "y": 1202,
+   "x": 396,
+   "y": 1414,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -3374,8 +3374,8 @@
   },
   {
    "name": "machines/cabinet_retro/idle.3.1",
-   "x": 1518,
-   "y": 1202,
+   "x": 462,
+   "y": 1414,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -3383,8 +3383,8 @@
   },
   {
    "name": "machines/cabinet_space/active.0.0",
-   "x": 1584,
-   "y": 1202,
+   "x": 528,
+   "y": 1414,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -3392,8 +3392,8 @@
   },
   {
    "name": "machines/cabinet_space/active.0.1",
-   "x": 1650,
-   "y": 1202,
+   "x": 594,
+   "y": 1414,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -3401,8 +3401,8 @@
   },
   {
    "name": "machines/cabinet_space/active.0.2",
-   "x": 1716,
-   "y": 1202,
+   "x": 660,
+   "y": 1414,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -3410,8 +3410,8 @@
   },
   {
    "name": "machines/cabinet_space/active.0.3",
-   "x": 1782,
-   "y": 1202,
+   "x": 726,
+   "y": 1414,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -3419,8 +3419,8 @@
   },
   {
    "name": "machines/cabinet_space/active.1.0",
-   "x": 1848,
-   "y": 1202,
+   "x": 792,
+   "y": 1414,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -3428,8 +3428,8 @@
   },
   {
    "name": "machines/cabinet_space/active.1.1",
-   "x": 1848,
-   "y": 1202,
+   "x": 792,
+   "y": 1414,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -3437,8 +3437,8 @@
   },
   {
    "name": "machines/cabinet_space/active.1.2",
-   "x": 1848,
-   "y": 1202,
+   "x": 792,
+   "y": 1414,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -3446,8 +3446,8 @@
   },
   {
    "name": "machines/cabinet_space/active.1.3",
-   "x": 1848,
-   "y": 1202,
+   "x": 792,
+   "y": 1414,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -3455,8 +3455,8 @@
   },
   {
    "name": "machines/cabinet_space/active.2.0",
-   "x": 1914,
-   "y": 1202,
+   "x": 858,
+   "y": 1414,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -3464,8 +3464,8 @@
   },
   {
    "name": "machines/cabinet_space/active.2.1",
-   "x": 1914,
-   "y": 1202,
+   "x": 858,
+   "y": 1414,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -3473,8 +3473,8 @@
   },
   {
    "name": "machines/cabinet_space/active.2.2",
-   "x": 1914,
-   "y": 1202,
+   "x": 858,
+   "y": 1414,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -3482,8 +3482,8 @@
   },
   {
    "name": "machines/cabinet_space/active.2.3",
-   "x": 1914,
-   "y": 1202,
+   "x": 858,
+   "y": 1414,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -3491,8 +3491,8 @@
   },
   {
    "name": "machines/cabinet_space/active.3.0",
-   "x": 1980,
-   "y": 1202,
+   "x": 924,
+   "y": 1414,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -3500,8 +3500,8 @@
   },
   {
    "name": "machines/cabinet_space/active.3.1",
-   "x": 0,
-   "y": 1306,
+   "x": 990,
+   "y": 1414,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -3509,8 +3509,8 @@
   },
   {
    "name": "machines/cabinet_space/active.3.2",
-   "x": 66,
-   "y": 1306,
+   "x": 1056,
+   "y": 1414,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -3518,8 +3518,8 @@
   },
   {
    "name": "machines/cabinet_space/active.3.3",
-   "x": 132,
-   "y": 1306,
+   "x": 1122,
+   "y": 1414,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -3527,8 +3527,8 @@
   },
   {
    "name": "machines/cabinet_space/idle.0.0",
-   "x": 198,
-   "y": 1306,
+   "x": 1188,
+   "y": 1414,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -3536,8 +3536,8 @@
   },
   {
    "name": "machines/cabinet_space/idle.0.1",
-   "x": 264,
-   "y": 1306,
+   "x": 1254,
+   "y": 1414,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -3545,8 +3545,8 @@
   },
   {
    "name": "machines/cabinet_space/idle.1.0",
-   "x": 1848,
-   "y": 1202,
+   "x": 792,
+   "y": 1414,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -3554,8 +3554,8 @@
   },
   {
    "name": "machines/cabinet_space/idle.1.1",
-   "x": 1848,
-   "y": 1202,
+   "x": 792,
+   "y": 1414,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -3563,8 +3563,8 @@
   },
   {
    "name": "machines/cabinet_space/idle.2.0",
-   "x": 1914,
-   "y": 1202,
+   "x": 858,
+   "y": 1414,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -3572,8 +3572,8 @@
   },
   {
    "name": "machines/cabinet_space/idle.2.1",
-   "x": 1914,
-   "y": 1202,
+   "x": 858,
+   "y": 1414,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -3581,8 +3581,8 @@
   },
   {
    "name": "machines/cabinet_space/idle.3.0",
-   "x": 330,
-   "y": 1306,
+   "x": 1320,
+   "y": 1414,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -3590,8 +3590,8 @@
   },
   {
    "name": "machines/cabinet_space/idle.3.1",
-   "x": 396,
-   "y": 1306,
+   "x": 1386,
+   "y": 1414,
    "w": 64,
    "h": 102,
    "page": 0,
@@ -4462,9 +4462,225 @@
    "hit": ""
   },
   {
-   "name": "machines/gachapon/active.0.0",
+   "name": "machines/encore/active.0.0",
+   "x": 1980,
+   "y": 984,
+   "w": 64,
+   "h": 104,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/encore/active.0.1",
+   "x": 0,
+   "y": 1098,
+   "w": 64,
+   "h": 104,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/encore/active.0.2",
+   "x": 66,
+   "y": 1098,
+   "w": 64,
+   "h": 104,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/encore/active.0.3",
+   "x": 132,
+   "y": 1098,
+   "w": 64,
+   "h": 104,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/encore/active.1.0",
+   "x": 198,
+   "y": 1098,
+   "w": 64,
+   "h": 104,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/encore/active.1.1",
+   "x": 264,
+   "y": 1098,
+   "w": 64,
+   "h": 104,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/encore/active.1.2",
+   "x": 330,
+   "y": 1098,
+   "w": 64,
+   "h": 104,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/encore/active.1.3",
+   "x": 396,
+   "y": 1098,
+   "w": 64,
+   "h": 104,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/encore/active.2.0",
    "x": 462,
-   "y": 1306,
+   "y": 1098,
+   "w": 64,
+   "h": 104,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/encore/active.2.1",
+   "x": 528,
+   "y": 1098,
+   "w": 64,
+   "h": 104,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/encore/active.2.2",
+   "x": 594,
+   "y": 1098,
+   "w": 64,
+   "h": 104,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/encore/active.2.3",
+   "x": 660,
+   "y": 1098,
+   "w": 64,
+   "h": 104,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/encore/active.3.0",
+   "x": 726,
+   "y": 1098,
+   "w": 64,
+   "h": 104,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/encore/active.3.1",
+   "x": 792,
+   "y": 1098,
+   "w": 64,
+   "h": 104,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/encore/active.3.2",
+   "x": 858,
+   "y": 1098,
+   "w": 64,
+   "h": 104,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/encore/active.3.3",
+   "x": 924,
+   "y": 1098,
+   "w": 64,
+   "h": 104,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/encore/idle.0.0",
+   "x": 990,
+   "y": 1098,
+   "w": 64,
+   "h": 104,
+   "page": 0,
+   "hit": "0000000000000000000000000000000000000000292d272e252f212f1f2f1e2f1d2f1b311a321933193317331533133512361237123712371237123712371239123a123b123b123b123b123b123b123b123b123b123b123b123b123b123b123b123b123b123b123b113b0f3b0d3b0b3b093b073b053b043b033b033b033b033b033b033b033b043b053a07390739073907390739073907390739073907390739073907390739073907390838093709370a360b350d330f31112f132d152b172919271b251d231f210000000000000000"
+  },
+  {
+   "name": "machines/encore/idle.0.1",
+   "x": 1056,
+   "y": 1098,
+   "w": 64,
+   "h": 104,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/encore/idle.1.0",
+   "x": 1122,
+   "y": 1098,
+   "w": 64,
+   "h": 104,
+   "page": 0,
+   "hit": "00000000000000000000000000000000000000000000000000000000000000000000000000002729252b242d243124332435243623372139203a203a1f3a1d3a1b3a193a173a153a133a123a123a123a123a123a123a123a123a123a123a123a123a123a123a123a113a0f3a0d3a0b3a093a073a053a043a033a033a033a033a033a033a033a0439053907390739073907390739073907390739073907390739073907390739073907390838093709370a360b350d330f31112f132d152b172919271b251d231f210000000000000000"
+  },
+  {
+   "name": "machines/encore/idle.1.1",
+   "x": 1122,
+   "y": 1098,
+   "w": 64,
+   "h": 104,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/encore/idle.2.0",
+   "x": 1188,
+   "y": 1098,
+   "w": 64,
+   "h": 104,
+   "page": 0,
+   "hit": "00000000000000000000000000000000000000000000000000000000000000000000000000001519131a121b111b0f1b0d1b0b1d0a1e091f091f071f06210523052505270529052b052d052e052e052e052e052e052e052e052e052e052e052e052e052e052e052e052f05310533053505370539053b053c053d053d053d053d053d053d063d073c073b07390739073907390739073907390739073907390739073907390739073907390838093709370a360b350d330f31112f132d152b172919271b251d231f210000000000000000"
+  },
+  {
+   "name": "machines/encore/idle.2.1",
+   "x": 1188,
+   "y": 1098,
+   "w": 64,
+   "h": 104,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/encore/idle.3.0",
+   "x": 1254,
+   "y": 1098,
+   "w": 64,
+   "h": 104,
+   "page": 0,
+   "hit": "00000000000000000000000000000000000015171319121b121c121d121f11210f230e240e240e250d270b290a2b0a2d0a2e0a2e0a2e092e072e062e062e062e062e062e062e062e062e062e062e062e062e062e062e062e062e062e062e062e062e062e062e062e062f06310633063506370639063b063c063d063d063d063d063d063d063d063c073b07390739073907390739073907390739073907390739073907390739073907390838093709370a360b350d330f31112f132d152b172919271b251d231f210000000000000000"
+  },
+  {
+   "name": "machines/encore/idle.3.1",
+   "x": 1320,
+   "y": 1098,
+   "w": 64,
+   "h": 104,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/gachapon/active.0.0",
+   "x": 1122,
+   "y": 1518,
    "w": 64,
    "h": 94,
    "page": 0,
@@ -4472,8 +4688,8 @@
   },
   {
    "name": "machines/gachapon/active.0.1",
-   "x": 528,
-   "y": 1306,
+   "x": 1188,
+   "y": 1518,
    "w": 64,
    "h": 94,
    "page": 0,
@@ -4481,8 +4697,8 @@
   },
   {
    "name": "machines/gachapon/active.0.2",
-   "x": 594,
-   "y": 1306,
+   "x": 1254,
+   "y": 1518,
    "w": 64,
    "h": 94,
    "page": 0,
@@ -4490,8 +4706,8 @@
   },
   {
    "name": "machines/gachapon/active.0.3",
-   "x": 660,
-   "y": 1306,
+   "x": 1320,
+   "y": 1518,
    "w": 64,
    "h": 94,
    "page": 0,
@@ -4499,8 +4715,8 @@
   },
   {
    "name": "machines/gachapon/active.1.0",
-   "x": 726,
-   "y": 1306,
+   "x": 1386,
+   "y": 1518,
    "w": 64,
    "h": 94,
    "page": 0,
@@ -4508,8 +4724,8 @@
   },
   {
    "name": "machines/gachapon/active.1.1",
-   "x": 792,
-   "y": 1306,
+   "x": 1452,
+   "y": 1518,
    "w": 64,
    "h": 94,
    "page": 0,
@@ -4517,8 +4733,8 @@
   },
   {
    "name": "machines/gachapon/active.1.2",
-   "x": 858,
-   "y": 1306,
+   "x": 1518,
+   "y": 1518,
    "w": 64,
    "h": 94,
    "page": 0,
@@ -4526,8 +4742,8 @@
   },
   {
    "name": "machines/gachapon/active.1.3",
-   "x": 924,
-   "y": 1306,
+   "x": 1584,
+   "y": 1518,
    "w": 64,
    "h": 94,
    "page": 0,
@@ -4535,8 +4751,8 @@
   },
   {
    "name": "machines/gachapon/active.2.0",
-   "x": 990,
-   "y": 1306,
+   "x": 1650,
+   "y": 1518,
    "w": 64,
    "h": 94,
    "page": 0,
@@ -4544,8 +4760,8 @@
   },
   {
    "name": "machines/gachapon/active.2.1",
-   "x": 1056,
-   "y": 1306,
+   "x": 1716,
+   "y": 1518,
    "w": 64,
    "h": 94,
    "page": 0,
@@ -4553,8 +4769,8 @@
   },
   {
    "name": "machines/gachapon/active.2.2",
-   "x": 1122,
-   "y": 1306,
+   "x": 1782,
+   "y": 1518,
    "w": 64,
    "h": 94,
    "page": 0,
@@ -4562,8 +4778,8 @@
   },
   {
    "name": "machines/gachapon/active.2.3",
-   "x": 1188,
-   "y": 1306,
+   "x": 1848,
+   "y": 1518,
    "w": 64,
    "h": 94,
    "page": 0,
@@ -4571,8 +4787,8 @@
   },
   {
    "name": "machines/gachapon/active.3.0",
-   "x": 1254,
-   "y": 1306,
+   "x": 1914,
+   "y": 1518,
    "w": 64,
    "h": 94,
    "page": 0,
@@ -4580,8 +4796,8 @@
   },
   {
    "name": "machines/gachapon/active.3.1",
-   "x": 1320,
-   "y": 1306,
+   "x": 1980,
+   "y": 1518,
    "w": 64,
    "h": 94,
    "page": 0,
@@ -4589,8 +4805,8 @@
   },
   {
    "name": "machines/gachapon/active.3.2",
-   "x": 1386,
-   "y": 1306,
+   "x": 0,
+   "y": 1618,
    "w": 64,
    "h": 94,
    "page": 0,
@@ -4598,8 +4814,8 @@
   },
   {
    "name": "machines/gachapon/active.3.3",
-   "x": 1452,
-   "y": 1306,
+   "x": 66,
+   "y": 1618,
    "w": 64,
    "h": 94,
    "page": 0,
@@ -4607,8 +4823,8 @@
   },
   {
    "name": "machines/gachapon/idle.0.0",
-   "x": 1518,
-   "y": 1306,
+   "x": 132,
+   "y": 1618,
    "w": 64,
    "h": 94,
    "page": 0,
@@ -4616,8 +4832,8 @@
   },
   {
    "name": "machines/gachapon/idle.0.1",
-   "x": 1584,
-   "y": 1306,
+   "x": 198,
+   "y": 1618,
    "w": 64,
    "h": 94,
    "page": 0,
@@ -4625,8 +4841,8 @@
   },
   {
    "name": "machines/gachapon/idle.1.0",
-   "x": 1650,
-   "y": 1306,
+   "x": 264,
+   "y": 1618,
    "w": 64,
    "h": 94,
    "page": 0,
@@ -4634,8 +4850,8 @@
   },
   {
    "name": "machines/gachapon/idle.1.1",
-   "x": 1716,
-   "y": 1306,
+   "x": 330,
+   "y": 1618,
    "w": 64,
    "h": 94,
    "page": 0,
@@ -4643,8 +4859,8 @@
   },
   {
    "name": "machines/gachapon/idle.2.0",
-   "x": 1782,
-   "y": 1306,
+   "x": 396,
+   "y": 1618,
    "w": 64,
    "h": 94,
    "page": 0,
@@ -4652,8 +4868,8 @@
   },
   {
    "name": "machines/gachapon/idle.2.1",
-   "x": 1848,
-   "y": 1306,
+   "x": 462,
+   "y": 1618,
    "w": 64,
    "h": 94,
    "page": 0,
@@ -4661,8 +4877,8 @@
   },
   {
    "name": "machines/gachapon/idle.3.0",
-   "x": 1914,
-   "y": 1306,
+   "x": 528,
+   "y": 1618,
    "w": 64,
    "h": 94,
    "page": 0,
@@ -4670,10 +4886,442 @@
   },
   {
    "name": "machines/gachapon/idle.3.1",
-   "x": 1980,
-   "y": 1306,
+   "x": 594,
+   "y": 1618,
    "w": 64,
    "h": 94,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/orbit/active.0.0",
+   "x": 392,
+   "y": 1806,
+   "w": 64,
+   "h": 90,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/orbit/active.0.1",
+   "x": 458,
+   "y": 1806,
+   "w": 64,
+   "h": 90,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/orbit/active.0.2",
+   "x": 524,
+   "y": 1806,
+   "w": 64,
+   "h": 90,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/orbit/active.0.3",
+   "x": 590,
+   "y": 1806,
+   "w": 64,
+   "h": 90,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/orbit/active.1.0",
+   "x": 656,
+   "y": 1806,
+   "w": 64,
+   "h": 90,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/orbit/active.1.1",
+   "x": 722,
+   "y": 1806,
+   "w": 64,
+   "h": 90,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/orbit/active.1.2",
+   "x": 722,
+   "y": 1806,
+   "w": 64,
+   "h": 90,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/orbit/active.1.3",
+   "x": 722,
+   "y": 1806,
+   "w": 64,
+   "h": 90,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/orbit/active.2.0",
+   "x": 788,
+   "y": 1806,
+   "w": 64,
+   "h": 90,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/orbit/active.2.1",
+   "x": 854,
+   "y": 1806,
+   "w": 64,
+   "h": 90,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/orbit/active.2.2",
+   "x": 854,
+   "y": 1806,
+   "w": 64,
+   "h": 90,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/orbit/active.2.3",
+   "x": 854,
+   "y": 1806,
+   "w": 64,
+   "h": 90,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/orbit/active.3.0",
+   "x": 920,
+   "y": 1806,
+   "w": 64,
+   "h": 90,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/orbit/active.3.1",
+   "x": 986,
+   "y": 1806,
+   "w": 64,
+   "h": 90,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/orbit/active.3.2",
+   "x": 1052,
+   "y": 1806,
+   "w": 64,
+   "h": 90,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/orbit/active.3.3",
+   "x": 1118,
+   "y": 1806,
+   "w": 64,
+   "h": 90,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/orbit/idle.0.0",
+   "x": 1184,
+   "y": 1806,
+   "w": 64,
+   "h": 90,
+   "page": 0,
+   "hit": "000000001f211d231b251a271929192b192d192f19311933193519371939193a193b193b193b193b193b193b193b193b193b193b193b193b193b193b1a3b1b3b1a3b193b183b173b163b143b133b123b113a103a0f3a0d3a0c3b0b3a0a3b093a083a073a063a053a053a053a053a053a053a053a0539063707360836083608360836083608360836083608360836083608360836083609350b331b231b231b231b231b231b231b231c221d210000000000000000"
+  },
+  {
+   "name": "machines/orbit/idle.0.1",
+   "x": 1250,
+   "y": 1806,
+   "w": 64,
+   "h": 90,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/orbit/idle.1.0",
+   "x": 1316,
+   "y": 1806,
+   "w": 64,
+   "h": 90,
+   "page": 0,
+   "hit": "000000000000000000000000000000000000000000000000333531372f392d3a2b3b293b273b253b233b213b1f3b1d3b1b3b1a3b193b193b193b193b193b193b193b193b193b193b193b193b193b173b153a133a113a0f3a0c3a0b3b093a073b063a053a053a053a053a053a053a053a053a063a073a08390837083608360836083608360836083608360836083608360836083609350b331b231b231b231b231b231b231b231c221d2100000000000000000000"
+  },
+  {
+   "name": "machines/orbit/idle.1.1",
+   "x": 1316,
+   "y": 1806,
+   "w": 64,
+   "h": 90,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/orbit/idle.2.0",
+   "x": 854,
+   "y": 1806,
+   "w": 64,
+   "h": 90,
+   "page": 0,
+   "hit": "0000000000000000000000000000000000000000000000000b0d090f07110613051505170519051b051d051f052105230525052605270527052705270527052705270527052705270527052705270529062b062d062f06310633063506370639063a063b063b063b063b063b063b063b063b063a0639073809380a380a380a380a380a380a380a380a380a380a380a380a380a380b370d351d251d251d251d251d251d251d251e241f2300000000000000000000"
+  },
+  {
+   "name": "machines/orbit/idle.2.1",
+   "x": 854,
+   "y": 1806,
+   "w": 64,
+   "h": 90,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/orbit/idle.3.0",
+   "x": 1382,
+   "y": 1806,
+   "w": 64,
+   "h": 90,
+   "page": 0,
+   "hit": "000000001f211d231b25192617271527132711270f270d270b2709270727062705270527052705270527052705270527052705270527052705270527052605250526052705280529052a052c052d052e062f063006310634063506360636063706380639063a063b063b063b063b063b063b063b073b093a0a390a380a380a380a380a380a380a380a380a380a380a380a380a380a380b370d351d251d251d251d251d251d251d251e241f230000000000000000"
+  },
+  {
+   "name": "machines/orbit/idle.3.1",
+   "x": 1448,
+   "y": 1806,
+   "w": 64,
+   "h": 90,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/pearl/active.0.0",
+   "x": 396,
+   "y": 984,
+   "w": 64,
+   "h": 108,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/pearl/active.0.1",
+   "x": 462,
+   "y": 984,
+   "w": 64,
+   "h": 108,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/pearl/active.0.2",
+   "x": 528,
+   "y": 984,
+   "w": 64,
+   "h": 108,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/pearl/active.0.3",
+   "x": 594,
+   "y": 984,
+   "w": 64,
+   "h": 108,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/pearl/active.1.0",
+   "x": 660,
+   "y": 984,
+   "w": 64,
+   "h": 108,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/pearl/active.1.1",
+   "x": 726,
+   "y": 984,
+   "w": 64,
+   "h": 108,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/pearl/active.1.2",
+   "x": 792,
+   "y": 984,
+   "w": 64,
+   "h": 108,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/pearl/active.1.3",
+   "x": 858,
+   "y": 984,
+   "w": 64,
+   "h": 108,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/pearl/active.2.0",
+   "x": 924,
+   "y": 984,
+   "w": 64,
+   "h": 108,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/pearl/active.2.1",
+   "x": 990,
+   "y": 984,
+   "w": 64,
+   "h": 108,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/pearl/active.2.2",
+   "x": 1056,
+   "y": 984,
+   "w": 64,
+   "h": 108,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/pearl/active.2.3",
+   "x": 1122,
+   "y": 984,
+   "w": 64,
+   "h": 108,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/pearl/active.3.0",
+   "x": 1188,
+   "y": 984,
+   "w": 64,
+   "h": 108,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/pearl/active.3.1",
+   "x": 1254,
+   "y": 984,
+   "w": 64,
+   "h": 108,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/pearl/active.3.2",
+   "x": 1320,
+   "y": 984,
+   "w": 64,
+   "h": 108,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/pearl/active.3.3",
+   "x": 1386,
+   "y": 984,
+   "w": 64,
+   "h": 108,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/pearl/idle.0.0",
+   "x": 1452,
+   "y": 984,
+   "w": 64,
+   "h": 108,
+   "page": 0,
+   "hit": "0000000000000000000000000000000000000000000000000000000000001f241d271b29192a172b152b132d112f0f310d330b350a370a390a3a0a3b0a3b0a3b0a3b0a3b0a3b0a3b0b3b0b3b0b3a0b3a0b3a0b3a0b3a0b3a0b3a0b3a0b3a0b3a0b3a0b3a0b3a0b3a0b3a0b3a0b3a0b3a0b3a0b3a0b3a0b3a0b3a0b3a0b3a0b3a0b3a093a073a063a053a053a053a053a063a07390739073907390739073907390739073907390739073907390739073907390838093709370a360b350d330f31112f132d152b172919271b251d231f210000000000000000"
+  },
+  {
+   "name": "machines/pearl/idle.0.1",
+   "x": 1518,
+   "y": 984,
+   "w": 64,
+   "h": 108,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/pearl/idle.1.0",
+   "x": 1584,
+   "y": 984,
+   "w": 64,
+   "h": 108,
+   "page": 0,
+   "hit": "0000000000000000000000000000000000000000000000000000000000000000000020241d271b291a2b192d192f193117331535133711390f3a0d3b0b3b0a3b0a3b0a3b0a3b0a3b0a3b0a3b0a3a0a3a0a3a0b3a0b3a0b3a0b3a0b3a0b3a0b3a0b3a0b3a0b3a0b3a0b3a0b3a0b3a0b3a0b3a0b3a0b3a0b3a0b3a0b3a0b3a0b3a0b3a093a073a063a053a053a053a053a063907390739073907390739073907390739073907390739073907390739073907390838093709370a360b350d330f31112f132d152b172919271b251d231f210000000000000000"
+  },
+  {
+   "name": "machines/pearl/idle.1.1",
+   "x": 1650,
+   "y": 984,
+   "w": 64,
+   "h": 108,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/pearl/idle.2.0",
+   "x": 1716,
+   "y": 984,
+   "w": 64,
+   "h": 108,
+   "page": 0,
+   "hit": "000000000000000000000000000000000000000000000000000000000000000000001c20192317251526132711270f270d290b2b092d072f063105330535053605360536053605360536053606360636063606350635063506350635063506350635063506350635063506350635063506350635063506350635063506350635063506370639063a063b063b063b063b073a07390739073907390739073907390739073907390739073907390739073907390838093709370a360b350d330f31112f132d152b172919271b251d231f210000000000000000"
+  },
+  {
+   "name": "machines/pearl/idle.2.1",
+   "x": 1782,
+   "y": 984,
+   "w": 64,
+   "h": 108,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/pearl/idle.3.0",
+   "x": 1848,
+   "y": 984,
+   "w": 64,
+   "h": 108,
+   "page": 0,
+   "hit": "0000000000000000000000000000000000000000000000000000000000001c211923172516271529152b132d112f0f310d330b3509360736063605360536053605360536053605360535053506350635063506350635063506350635063506350635063506350635063506350635063506350635063506350635063506350635063506370639063a063b063b063b063b063a07390739073907390739073907390739073907390739073907390739073907390838093709370a360b350d330f31112f132d152b172919271b251d231f210000000000000000"
+  },
+  {
+   "name": "machines/pearl/idle.3.1",
+   "x": 1914,
+   "y": 984,
+   "w": 64,
+   "h": 108,
    "page": 0,
    "hit": ""
   },
@@ -4890,6 +5538,222 @@
    "y": 528,
    "w": 96,
    "h": 112,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/prism/active.0.0",
+   "x": 1452,
+   "y": 1414,
+   "w": 64,
+   "h": 98,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/prism/active.0.1",
+   "x": 1518,
+   "y": 1414,
+   "w": 64,
+   "h": 98,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/prism/active.0.2",
+   "x": 1584,
+   "y": 1414,
+   "w": 64,
+   "h": 98,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/prism/active.0.3",
+   "x": 1650,
+   "y": 1414,
+   "w": 64,
+   "h": 98,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/prism/active.1.0",
+   "x": 1716,
+   "y": 1414,
+   "w": 64,
+   "h": 98,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/prism/active.1.1",
+   "x": 1716,
+   "y": 1414,
+   "w": 64,
+   "h": 98,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/prism/active.1.2",
+   "x": 1716,
+   "y": 1414,
+   "w": 64,
+   "h": 98,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/prism/active.1.3",
+   "x": 1716,
+   "y": 1414,
+   "w": 64,
+   "h": 98,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/prism/active.2.0",
+   "x": 1782,
+   "y": 1414,
+   "w": 64,
+   "h": 98,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/prism/active.2.1",
+   "x": 1782,
+   "y": 1414,
+   "w": 64,
+   "h": 98,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/prism/active.2.2",
+   "x": 1782,
+   "y": 1414,
+   "w": 64,
+   "h": 98,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/prism/active.2.3",
+   "x": 1782,
+   "y": 1414,
+   "w": 64,
+   "h": 98,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/prism/active.3.0",
+   "x": 1848,
+   "y": 1414,
+   "w": 64,
+   "h": 98,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/prism/active.3.1",
+   "x": 1914,
+   "y": 1414,
+   "w": 64,
+   "h": 98,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/prism/active.3.2",
+   "x": 1980,
+   "y": 1414,
+   "w": 64,
+   "h": 98,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/prism/active.3.3",
+   "x": 0,
+   "y": 1518,
+   "w": 64,
+   "h": 98,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/prism/idle.0.0",
+   "x": 66,
+   "y": 1518,
+   "w": 64,
+   "h": 98,
+   "page": 0,
+   "hit": "000000000000000000000000000000000000000000000000000022291f2a1d2b1b2c192b172a152b132d112f103110331035103710381039103910391039103910391039103910391039103910391039103910391039103910391039103910391039103910390e390d390b3909390739063905390539053905390639073907390739073907390739073907390739073907390739073907390739073907390838093709370a360b350d330f31112f132d152b172919271b251d231f210000000000000000"
+  },
+  {
+   "name": "machines/prism/idle.0.1",
+   "x": 1584,
+   "y": 1414,
+   "w": 64,
+   "h": 98,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/prism/idle.1.0",
+   "x": 1716,
+   "y": 1414,
+   "w": 64,
+   "h": 98,
+   "page": 0,
+   "hit": "0000000000000000000000000000000000000000000000000000000000000000000000002229212b202d1f2f20311f331d351b3719381739153913391139103910391039103910391039103910391039103910391039103910391039103910391039103910390f390d390b3909390739063905390539053905390639073907390739073907390739073907390739073907390739073907390739073907390838093709370a360b350d330f31112f132d152b172919271b251d231f210000000000000000"
+  },
+  {
+   "name": "machines/prism/idle.1.1",
+   "x": 1716,
+   "y": 1414,
+   "w": 64,
+   "h": 98,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/prism/idle.2.0",
+   "x": 1782,
+   "y": 1414,
+   "w": 64,
+   "h": 98,
+   "page": 0,
+   "hit": "000000000000000000000000000000000000000000000000000000000000000000000000181f1520132111220f210d210b23092508270729072b072d072f0730073007300730073007300730073007300730073007300730073007300730073007300730073007310733073507370739073a073b073b073b073b073a073907390739073907390739073907390739073907390739073907390739073907390838093709370a360b350d330f31112f132d152b172919271b251d231f210000000000000000"
+  },
+  {
+   "name": "machines/prism/idle.2.1",
+   "x": 1782,
+   "y": 1414,
+   "w": 64,
+   "h": 98,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/prism/idle.3.0",
+   "x": 132,
+   "y": 1518,
+   "w": 64,
+   "h": 98,
+   "page": 0,
+   "hit": "0000000000000000000000000000000000000000000000000000181f17211623152516271729152b132d112f0f300d300b300930083007300730073007300730073007300730073007300730073007300730073007300730073007300730073007300730073007310733073507370739073a073b073b073b073b073a073907390739073907390739073907390739073907390739073907390739073907390838093709370a360b350d330f31112f132d152b172919271b251d231f210000000000000000"
+  },
+  {
+   "name": "machines/prism/idle.3.1",
+   "x": 1980,
+   "y": 1414,
+   "w": 64,
+   "h": 98,
    "page": 0,
    "hit": ""
   },
@@ -5326,9 +6190,441 @@
    "hit": ""
   },
   {
-   "name": "machines/vr_pod/active.0.0",
+   "name": "machines/turbo/active.0.0",
+   "x": 198,
+   "y": 1518,
+   "w": 64,
+   "h": 98,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/turbo/active.0.1",
+   "x": 264,
+   "y": 1518,
+   "w": 64,
+   "h": 98,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/turbo/active.0.2",
+   "x": 330,
+   "y": 1518,
+   "w": 64,
+   "h": 98,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/turbo/active.0.3",
    "x": 396,
-   "y": 984,
+   "y": 1518,
+   "w": 64,
+   "h": 98,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/turbo/active.1.0",
+   "x": 462,
+   "y": 1518,
+   "w": 64,
+   "h": 98,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/turbo/active.1.1",
+   "x": 462,
+   "y": 1518,
+   "w": 64,
+   "h": 98,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/turbo/active.1.2",
+   "x": 462,
+   "y": 1518,
+   "w": 64,
+   "h": 98,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/turbo/active.1.3",
+   "x": 462,
+   "y": 1518,
+   "w": 64,
+   "h": 98,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/turbo/active.2.0",
+   "x": 528,
+   "y": 1518,
+   "w": 64,
+   "h": 98,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/turbo/active.2.1",
+   "x": 528,
+   "y": 1518,
+   "w": 64,
+   "h": 98,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/turbo/active.2.2",
+   "x": 528,
+   "y": 1518,
+   "w": 64,
+   "h": 98,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/turbo/active.2.3",
+   "x": 528,
+   "y": 1518,
+   "w": 64,
+   "h": 98,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/turbo/active.3.0",
+   "x": 594,
+   "y": 1518,
+   "w": 64,
+   "h": 98,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/turbo/active.3.1",
+   "x": 660,
+   "y": 1518,
+   "w": 64,
+   "h": 98,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/turbo/active.3.2",
+   "x": 726,
+   "y": 1518,
+   "w": 64,
+   "h": 98,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/turbo/active.3.3",
+   "x": 792,
+   "y": 1518,
+   "w": 64,
+   "h": 98,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/turbo/idle.0.0",
+   "x": 858,
+   "y": 1518,
+   "w": 64,
+   "h": 98,
+   "page": 0,
+   "hit": "0000000000001b1f19211723152514271329132b132d142f15311733173515371439143a143a143a143a143914371438143814381438143814381438143814381438143814381438143814381438143814381438143813381238113810380f380e380d380c380b380938083807380638053804380438043804380438043905390739073907390739073907390739073907390739073907390739073907390838093709370a360b350d330f31112f132d152b172919271b251d231f210000000000000000"
+  },
+  {
+   "name": "machines/turbo/idle.0.1",
+   "x": 924,
+   "y": 1518,
+   "w": 64,
+   "h": 98,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/turbo/idle.1.0",
+   "x": 462,
+   "y": 1518,
+   "w": 64,
+   "h": 98,
+   "page": 0,
+   "hit": "0000000000000000000000000000000000002f312d332b3529372739253a233a213a1f3a1d391b371935173715381438133813381338143815381438143814381438143814381438143814381438143814381438143814381438143814381438133811380f380d380b380938073805380438043804380438043804380539073907390739073907390739073907390739073907390739073907390739073908380837083709360b350d330f31112f132d152b172919271b251d231f210000000000000000"
+  },
+  {
+   "name": "machines/turbo/idle.1.1",
+   "x": 462,
+   "y": 1518,
+   "w": 64,
+   "h": 98,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/turbo/idle.2.0",
+   "x": 528,
+   "y": 1518,
+   "w": 64,
+   "h": 98,
+   "page": 0,
+   "hit": "0000000000000000000000000000000000000f110d130b1509170719061b061d061f0621072309250b270929082b082c082d082d082d082c082b082c082c082c082c082c082c082c082c082c082c082c082c082c082c082c082c082c082c082c082d082f08310833083508370839083b083c083c083c083c083c083c073b07390739073907390739073907390739073907390739073907390739073907390838093809380a370b350d330f31112f132d152b172919271b251d231f210000000000000000"
+  },
+  {
+   "name": "machines/turbo/idle.2.1",
+   "x": 528,
+   "y": 1518,
+   "w": 64,
+   "h": 98,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/turbo/idle.3.0",
+   "x": 990,
+   "y": 1518,
+   "w": 64,
+   "h": 98,
+   "page": 0,
+   "hit": "00000000000021251f271d291b2b192c172d152d132d112c0f2b0d290b29092b072c062c062c062c062c072c092c082c082c082c082c082c082c082c082c082c082c082c082c082c082c082c082c082c082c082c082c082d082e082f083008310832083308340835083708380839083a083b083c083c083c083c083c073c073b0739073907390739073907390739073907390739073907390739073907390838093709370a360b350d330f31112f132d152b172919271b251d231f210000000000000000"
+  },
+  {
+   "name": "machines/turbo/idle.3.1",
+   "x": 1056,
+   "y": 1518,
+   "w": 64,
+   "h": 98,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/vinyl/active.0.0",
+   "x": 660,
+   "y": 1618,
+   "w": 64,
+   "h": 92,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/vinyl/active.0.1",
+   "x": 726,
+   "y": 1618,
+   "w": 64,
+   "h": 92,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/vinyl/active.0.2",
+   "x": 792,
+   "y": 1618,
+   "w": 64,
+   "h": 92,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/vinyl/active.0.3",
+   "x": 858,
+   "y": 1618,
+   "w": 64,
+   "h": 92,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/vinyl/active.1.0",
+   "x": 924,
+   "y": 1618,
+   "w": 64,
+   "h": 92,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/vinyl/active.1.1",
+   "x": 990,
+   "y": 1618,
+   "w": 64,
+   "h": 92,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/vinyl/active.1.2",
+   "x": 1056,
+   "y": 1618,
+   "w": 64,
+   "h": 92,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/vinyl/active.1.3",
+   "x": 1122,
+   "y": 1618,
+   "w": 64,
+   "h": 92,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/vinyl/active.2.0",
+   "x": 1188,
+   "y": 1618,
+   "w": 64,
+   "h": 92,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/vinyl/active.2.1",
+   "x": 1254,
+   "y": 1618,
+   "w": 64,
+   "h": 92,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/vinyl/active.2.2",
+   "x": 1320,
+   "y": 1618,
+   "w": 64,
+   "h": 92,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/vinyl/active.2.3",
+   "x": 1386,
+   "y": 1618,
+   "w": 64,
+   "h": 92,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/vinyl/active.3.0",
+   "x": 1452,
+   "y": 1618,
+   "w": 64,
+   "h": 92,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/vinyl/active.3.1",
+   "x": 1518,
+   "y": 1618,
+   "w": 64,
+   "h": 92,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/vinyl/active.3.2",
+   "x": 1584,
+   "y": 1618,
+   "w": 64,
+   "h": 92,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/vinyl/active.3.3",
+   "x": 1650,
+   "y": 1618,
+   "w": 64,
+   "h": 92,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/vinyl/idle.0.0",
+   "x": 1716,
+   "y": 1618,
+   "w": 64,
+   "h": 92,
+   "page": 0,
+   "hit": "0000000000000000000000000000000000000000000000001d211b231929172b162c152d152e152e152f1533153515371539153a153a153a153a153a153a153a153a153a153a153a153a153a153a153a153a133a113a0f3a0d3a0b3a093a073a063a053a053a053a053a053a053a063a073907390739073907390739073907390739073907390739073907390739073907390838093709370a360b350d330f31112f132d152b172919271b251d231f210000000000000000"
+  },
+  {
+   "name": "machines/vinyl/idle.0.1",
+   "x": 1782,
+   "y": 1618,
+   "w": 64,
+   "h": 92,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/vinyl/idle.1.0",
+   "x": 924,
+   "y": 1618,
+   "w": 64,
+   "h": 92,
+   "page": 0,
+   "hit": "00000000000000000000000000000000000000000000000000000000000000000000000000002f312333213520371f391e3a1e3a1d3a1d3a1d3a1b3a193a173a163a153a153a153a153a153a153a153a153a133a113a0f3a0d3a0b3a093a073a063a053a053a053a053a053a053a0639073907390739073907390739073907390739073907390739073907390739073907390838093709370a360b350d330f31112f132d152b172919271b251d231f210000000000000000"
+  },
+  {
+   "name": "machines/vinyl/idle.1.1",
+   "x": 990,
+   "y": 1618,
+   "w": 64,
+   "h": 92,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/vinyl/idle.2.0",
+   "x": 1188,
+   "y": 1618,
+   "w": 64,
+   "h": 92,
+   "page": 0,
+   "hit": "00000000000000000000000000000000000000000000000000000000000000000000000000000f110d1d0b1f0920072106220622062306230623062506270629062a062b062b062b062b062b062b062b062b062d062f06310633063506370639063a063b063b063b063b063b063b073a073907390739073907390739073907390739073907390739073907390739073907390838093709370a360b350d330f31112f132d152b172919271b251d231f210000000000000000"
+  },
+  {
+   "name": "machines/vinyl/idle.2.1",
+   "x": 1254,
+   "y": 1618,
+   "w": 64,
+   "h": 92,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/vinyl/idle.3.0",
+   "x": 1848,
+   "y": 1618,
+   "w": 64,
+   "h": 92,
+   "page": 0,
+   "hit": "0000000000000000000000000000000000000000000000001f231d2517271529142a132b122b122b112b0d2b0b2b092b072b062b062b062b062b062b062b062b062b062b062b062b062b062b062b062b062b062d062f06310633063506370639063a063b063b063b063b063b063b063a073907390739073907390739073907390739073907390739073907390739073907390838093709370a360b350d330f31112f132d152b172919271b251d231f210000000000000000"
+  },
+  {
+   "name": "machines/vinyl/idle.3.1",
+   "x": 1914,
+   "y": 1618,
+   "w": 64,
+   "h": 92,
+   "page": 0,
+   "hit": ""
+  },
+  {
+   "name": "machines/vr_pod/active.0.0",
+   "x": 1386,
+   "y": 1098,
    "w": 64,
    "h": 104,
    "page": 0,
@@ -5336,8 +6632,8 @@
   },
   {
    "name": "machines/vr_pod/active.0.1",
-   "x": 462,
-   "y": 984,
+   "x": 1452,
+   "y": 1098,
    "w": 64,
    "h": 104,
    "page": 0,
@@ -5345,8 +6641,8 @@
   },
   {
    "name": "machines/vr_pod/active.0.2",
-   "x": 528,
-   "y": 984,
+   "x": 1518,
+   "y": 1098,
    "w": 64,
    "h": 104,
    "page": 0,
@@ -5354,8 +6650,8 @@
   },
   {
    "name": "machines/vr_pod/active.0.3",
-   "x": 594,
-   "y": 984,
+   "x": 1584,
+   "y": 1098,
    "w": 64,
    "h": 104,
    "page": 0,
@@ -5363,8 +6659,8 @@
   },
   {
    "name": "machines/vr_pod/active.1.0",
-   "x": 660,
-   "y": 984,
+   "x": 1650,
+   "y": 1098,
    "w": 64,
    "h": 104,
    "page": 0,
@@ -5372,8 +6668,8 @@
   },
   {
    "name": "machines/vr_pod/active.1.1",
-   "x": 726,
-   "y": 984,
+   "x": 1716,
+   "y": 1098,
    "w": 64,
    "h": 104,
    "page": 0,
@@ -5381,8 +6677,8 @@
   },
   {
    "name": "machines/vr_pod/active.1.2",
-   "x": 792,
-   "y": 984,
+   "x": 1782,
+   "y": 1098,
    "w": 64,
    "h": 104,
    "page": 0,
@@ -5390,8 +6686,8 @@
   },
   {
    "name": "machines/vr_pod/active.1.3",
-   "x": 858,
-   "y": 984,
+   "x": 1848,
+   "y": 1098,
    "w": 64,
    "h": 104,
    "page": 0,
@@ -5399,8 +6695,8 @@
   },
   {
    "name": "machines/vr_pod/active.2.0",
-   "x": 924,
-   "y": 984,
+   "x": 1914,
+   "y": 1098,
    "w": 64,
    "h": 104,
    "page": 0,
@@ -5408,8 +6704,8 @@
   },
   {
    "name": "machines/vr_pod/active.2.1",
-   "x": 990,
-   "y": 984,
+   "x": 1980,
+   "y": 1098,
    "w": 64,
    "h": 104,
    "page": 0,
@@ -5417,8 +6713,8 @@
   },
   {
    "name": "machines/vr_pod/active.2.2",
-   "x": 1056,
-   "y": 984,
+   "x": 0,
+   "y": 1204,
    "w": 64,
    "h": 104,
    "page": 0,
@@ -5426,8 +6722,8 @@
   },
   {
    "name": "machines/vr_pod/active.2.3",
-   "x": 1122,
-   "y": 984,
+   "x": 66,
+   "y": 1204,
    "w": 64,
    "h": 104,
    "page": 0,
@@ -5435,8 +6731,8 @@
   },
   {
    "name": "machines/vr_pod/active.3.0",
-   "x": 1188,
-   "y": 984,
+   "x": 132,
+   "y": 1204,
    "w": 64,
    "h": 104,
    "page": 0,
@@ -5444,8 +6740,8 @@
   },
   {
    "name": "machines/vr_pod/active.3.1",
-   "x": 1254,
-   "y": 984,
+   "x": 198,
+   "y": 1204,
    "w": 64,
    "h": 104,
    "page": 0,
@@ -5453,8 +6749,8 @@
   },
   {
    "name": "machines/vr_pod/active.3.2",
-   "x": 1320,
-   "y": 984,
+   "x": 264,
+   "y": 1204,
    "w": 64,
    "h": 104,
    "page": 0,
@@ -5462,8 +6758,8 @@
   },
   {
    "name": "machines/vr_pod/active.3.3",
-   "x": 1386,
-   "y": 984,
+   "x": 330,
+   "y": 1204,
    "w": 64,
    "h": 104,
    "page": 0,
@@ -5471,8 +6767,8 @@
   },
   {
    "name": "machines/vr_pod/idle.0.0",
-   "x": 1452,
-   "y": 984,
+   "x": 396,
+   "y": 1204,
    "w": 64,
    "h": 104,
    "page": 0,
@@ -5480,8 +6776,8 @@
   },
   {
    "name": "machines/vr_pod/idle.0.1",
-   "x": 1518,
-   "y": 984,
+   "x": 462,
+   "y": 1204,
    "w": 64,
    "h": 104,
    "page": 0,
@@ -5489,8 +6785,8 @@
   },
   {
    "name": "machines/vr_pod/idle.1.0",
-   "x": 1584,
-   "y": 984,
+   "x": 528,
+   "y": 1204,
    "w": 64,
    "h": 104,
    "page": 0,
@@ -5498,8 +6794,8 @@
   },
   {
    "name": "machines/vr_pod/idle.1.1",
-   "x": 1650,
-   "y": 984,
+   "x": 594,
+   "y": 1204,
    "w": 64,
    "h": 104,
    "page": 0,
@@ -5507,8 +6803,8 @@
   },
   {
    "name": "machines/vr_pod/idle.2.0",
-   "x": 1716,
-   "y": 984,
+   "x": 660,
+   "y": 1204,
    "w": 64,
    "h": 104,
    "page": 0,
@@ -5516,8 +6812,8 @@
   },
   {
    "name": "machines/vr_pod/idle.2.1",
-   "x": 1782,
-   "y": 984,
+   "x": 726,
+   "y": 1204,
    "w": 64,
    "h": 104,
    "page": 0,
@@ -5525,8 +6821,8 @@
   },
   {
    "name": "machines/vr_pod/idle.3.0",
-   "x": 1848,
-   "y": 984,
+   "x": 792,
+   "y": 1204,
    "w": 64,
    "h": 104,
    "page": 0,
@@ -5534,8 +6830,8 @@
   },
   {
    "name": "machines/vr_pod/idle.3.1",
-   "x": 1914,
-   "y": 984,
+   "x": 858,
+   "y": 1204,
    "w": 64,
    "h": 104,
    "page": 0,

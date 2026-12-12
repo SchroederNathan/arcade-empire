@@ -1,6 +1,7 @@
 import { Canvas, hash2, mix, ramp, rgba, withAlpha } from './canvas.mjs';
 import { IsoCanvas, rotatedFootprint, sortParts } from './iso.mjs';
 import * as art from './bitmaps.mjs';
+import { headliners } from './headliners.mjs';
 
 const INK = '#1a1026', NIGHT = '#0b0714', CHROME = '#c9ced6', STEEL = '#3a3f5c';
 
@@ -1004,6 +1005,7 @@ export const MACHINE_SPECS = [
   { id: 'pinball', footprint: [1, 2], tall: 64, build: pinball },
   { id: 'vr_pod', footprint: [1, 1], tall: 72, build: vrPod },
   { id: 'gachapon', footprint: [1, 1], tall: 62, build: gachapon },
+  ...headliners,
 ];
 
 /** One frame of one machine as a canvas. */

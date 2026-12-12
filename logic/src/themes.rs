@@ -55,7 +55,7 @@ pub const THEMES: [Theme; 6] = [
         game: "space",
         decor: "neon_sign",
         perk: Perk::NeonJackpot,
-        description: "Space Cabinets and VR Pods beside a Neon Sign gain 2% jackpot chance.",
+        description: "Space games beside a Neon Sign gain 2% jackpot chance.",
         accent: "#38e8ff",
     },
     Theme {
@@ -91,10 +91,10 @@ pub const THEMES: [Theme; 6] = [
         cost: 11,
         discovery: "rhythm_pit",
         interest: "rhythm",
-        game: "dance_stage",
+        game: "rhythm",
         decor: "lava_lamp",
         perk: Perk::RhythmHype,
-        description: "Dance Stages beside a Lava Lamp build twice as much Hype.",
+        description: "Rhythm games beside a Lava Lamp build twice as much Hype.",
         accent: "#bd88ff",
     },
     Theme {
@@ -107,7 +107,7 @@ pub const THEMES: [Theme; 6] = [
         game: "pinball",
         decor: "robot_statue",
         perk: Perk::LuxuryTips,
-        description: "Keep a Pinball Table running beside a Robot Statue for double VIP tips.",
+        description: "Keep a pinball game beside a Robot Statue for double VIP tips.",
         accent: "#ffdc62",
     },
 ];

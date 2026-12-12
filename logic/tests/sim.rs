@@ -1212,3 +1212,21 @@ fn a_broke_player_on_bare_ground_can_reopen_and_earn_with_a_loaner() {
     assert!(run.uses(id) > 0);
     assert!(run.arcade.cash > 0);
 }
+
+#[test]
+fn even_a_guest_with_a_large_wallet_finishes_their_round_and_makes_room() {
+    let mut run = Run::new();
+    run.place("cabinet_retro", 22, 34, 0);
+    run.seconds(20);
+    let now = run.tick;
+    let guest = run.arcade.crowd.customers.iter_mut()
+        .find(|c| matches!(c.activity, Activity::Using { .. })).unwrap();
+    let id = guest.id;
+    assert!(guest.leave_by > now && guest.leave_by <= now + 360 * u64::from(HZ));
+    guest.budget = 1_000_000;
+    guest.leave_by = now + 1;
+    run.tick();
+    assert!(matches!(run.arcade.crowd.get(id).unwrap().activity, Activity::Using { .. } | Activity::Leaving));
+    run.seconds(8);
+    assert!(run.arcade.crowd.get(id).is_none_or(|c| c.activity == Activity::Leaving));
+}

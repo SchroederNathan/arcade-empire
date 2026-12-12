@@ -3,10 +3,13 @@
 //! balance promises. The last tests build the fullest legal arcade and measure its save.
 //!
 //! Run `cargo test --test economy -- --nocapture` to read the bots' summaries.
+//! For a whole tour, run from .shells after test-rust:
+//! `TOUR_STYLE=average TOUR_SEED=11 cargo test -p arcade-empire-logic --locked --test economy full_career_pacing -- --ignored --nocapture`.
 mod common;
 
 use arcade_empire_logic::build::{Command, Refusal};
 use arcade_empire_logic::catalog::{Behavior, ItemDef};
+use arcade_empire_logic::empire::{Portfolio, DISTRICTS};
 use arcade_empire_logic::goals::{self, Board, Contract, Metric};
 use arcade_empire_logic::grid::{Edge, Rotation, Side, Tile};
 use arcade_empire_logic::ledger::INCOME_2X;
@@ -15,6 +18,7 @@ use arcade_empire_logic::objects::{Placed, MACHINE_LEVELS, MAX_LEVEL};
 use arcade_empire_logic::perks::Owned;
 use arcade_empire_logic::save;
 use arcade_empire_logic::sim::{Clock, Dice, Event};
+use arcade_empire_logic::tour::{house_combo, ALL, HOUSE, SPOTLIGHT, STAGES};
 use arcade_empire_logic::Arcade;
 use common::{Lcg, Rules};
 use exact_game::Data;
@@ -490,13 +494,16 @@ impl Bot {
                 .first()
                 .filter(|best| best.1 <= cash)
                 .or_else(|| {
-                    let far = offers.first().is_some_and(|best| best.1 > cash * 3);
+                    let far = offers.first().is_some_and(|best| best.1 > cash.saturating_mul(3));
                     offers.iter().find(|offer| far && offer.1 <= cash)
                 })
                 .cloned(),
             // Something in reach, chosen without much thought, with a fifth of the cash kept.
             Style::Average => {
-                let reach: Vec<_> = offers.iter().filter(|offer| offer.1 * 5 <= cash * 4).collect();
+                let budget = i128::from(cash) * 4;
+                let reach: Vec<_> = offers.iter()
+                    .filter(|offer| i128::from(offer.1) * 5 <= budget)
+                    .collect();
                 let at = (self.whim.roll() * reach.len() as f32) as usize;
                 reach.get(at.min(reach.len().saturating_sub(1))).map(|offer| (*offer).clone())
             }
@@ -815,6 +822,245 @@ fn an_optimal_player_and_an_average_player_both_grow_for_sixty_minutes() {
     check(&other);
 }
 
+impl Bot {
+    /// Prefer a spotlight when at least a quarter of recent sales are already
+    /// on its games. With no sales yet, judge by the floor instead.
+    fn tour_route(&self, focus: &str) -> u32 {
+        let mut sales = 0;
+        let mut featured = 0;
+        let mut matches = 0;
+        let machines = self.machines();
+        for machine in &machines {
+            let count = self.arcade.insights.performance(machine.id).uses;
+            sales += count;
+            if self.item(&machine.item).answers(focus) {
+                matches += 1;
+                featured += count;
+            }
+        }
+        let draws_crowds = if sales > 0 {
+            featured * 4 >= sales
+        } else {
+            matches > 0 && matches * 4 >= machines.len()
+        };
+        if draws_crowds {
+            SPOTLIGHT
+        } else {
+            HOUSE
+        }
+    }
+
+    /// Build a missing festival combo one purchase per look. Each show gets
+    /// a row north of the original lot with room for a large game and aisles.
+    fn prepare_house(&mut self, stage: u32) -> bool {
+        let location = self.arcade.location;
+        let Some(id) = house_combo(location, stage) else { return true };
+        if self.arcade.combos.is_active(id) {
+            return true;
+        }
+        let row = (0..=stage).filter(|&i| house_combo(location, i).is_some()).count() as i32;
+        let y = -3 * row;
+        let command = if !self.arcade.plot.has_floor(at(2, y)) {
+            Command::ExpandFloor {
+                from: at(2, y),
+                to: at(8, -1),
+                style: Arcade::START_FLOOR.into(),
+            }
+        } else {
+            let catalog = &self.rules.catalog;
+            let slots = [5, 4, 7, 3].map(|x| at(x, y));
+            let (index, need) = self
+                .rules
+                .combos
+                .get(id)
+                .unwrap()
+                .needs
+                .iter()
+                .flat_map(|need| std::iter::repeat_n(need, need.count as usize))
+                .enumerate()
+                .find(|(i, _)| self.arcade.objects.covering(catalog, slots[*i]).is_none())
+                .unwrap_or_else(|| panic!("completed row did not activate {id}"));
+            let def = catalog
+                .items
+                .iter()
+                .filter(|def| {
+                    need.met_by(def)
+                        && (index == 0 || def.footprint == [1, 1])
+                        && def.interaction_offsets.iter().all(|pos| pos[1] > 0)
+                })
+                .min_by_key(|def| self.arcade.item_price(def))
+                .unwrap_or_else(|| panic!("no matching item for {id} slot {index}"));
+            Command::Place { item: def.id.clone(), at: slots[index], rotation: Rotation::new(0) }
+        };
+        match self.apply(command) {
+            Ok(()) | Err(Refusal::CannotAfford { .. }) => false,
+            Err(reason) => panic!("failed to build {id}: {reason:?}"),
+        }
+    }
+
+    /// Change one price per look. A spotlight runs a one-step discount on its
+    /// featured machines. Between spotlights, gradually restore list prices.
+    fn tour_price(&mut self, focus: Option<&str>) {
+        let change = self.machines().into_iter().find_map(|machine| {
+            let featured = focus.is_some_and(|tag| self.item(&machine.item).answers(tag));
+            let wanted = if featured { -1 } else { 0 };
+            (machine.price_step != wanted)
+                .then_some(Order::StepPrice { id: machine.id, up: machine.price_step < wanted })
+        });
+        if let Some(order) = change {
+            self.order(order).unwrap();
+        }
+    }
+
+    fn tour_hits(&self, focus: &str) -> u32 {
+        self.machines()
+            .into_iter()
+            .filter(|machine| self.item(&machine.item).answers(focus))
+            .map(|machine| machine.uses)
+            .sum()
+    }
+
+    /// Run from opening day to the district honor. Every second uses the same
+    /// simulation and ordinary purchases as the one-hour test.
+    fn tour_district(&mut self, name: &str) {
+        let look = if self.style == Style::Optimal { 1 } else { 15 };
+        let mut previous = 0;
+        let mut booked = 0;
+        let mut initial_hits = 0;
+        let mut focus = String::new();
+        let mut level_cap = 0;
+        let mut preparing = false;
+        let mut spotlights = 0;
+        let mut combo_shows = 0;
+        let mut switches = 0;
+        for second in 1..=6 * 3600u32 {
+            for _ in 0..HZ {
+                self.step();
+            }
+            if self.arcade.level == self.rules.tuning.max_level && level_cap == 0 {
+                level_cap = second;
+            }
+            if second % look != 0 {
+                continue;
+            }
+            let hud = self.arcade.tour.hud(self.arcade.location, self.arcade.level);
+            let stage = self.arcade.tour.stage;
+            let route = self.arcade.tour.route;
+            // A ten-minute sample predicts more than 18 minutes. Switch
+            // once, accepting that the house has its own score.
+            let switch = route == SPOTLIGHT
+                && second - booked == 10 * 60
+                && u64::from(hud.points) * 18 < u64::from(hud.target) * 10;
+            if hud.ready {
+                let hits = self.tour_hits(&focus) - initial_hits;
+                if route == SPOTLIGHT {
+                    assert!(hits > 0, "{name} spotlight credited without a {focus} play");
+                    spotlights += 1;
+                } else if let Some(id) = house_combo(self.arcade.location, stage) {
+                    assert!(self.arcade.combos.is_active(id), "{name} house missing {id}");
+                    combo_shows += 1;
+                }
+                println!(
+                    "{name} #{} {} LV{} route={route} {} hits={hits} pts={}/{} wait={}s play={}s venue={}s",
+                    stage + 1, hud.name, self.arcade.level, focus, hud.points, hud.target,
+                    booked - previous, second - booked, second
+                );
+                self.order(Order::ClaimTour).unwrap();
+                assert_eq!(self.arcade.tour.stage, stage + 1);
+                preparing = false;
+                previous = second;
+                if self.arcade.tour.stage == STAGES {
+                    println!(
+                        "{name} won {spotlights} Spotlight, {} House ({combo_shows} combos), {switches} switches",
+                        STAGES - spotlights
+                    );
+                    println!(
+                        "{name} complete in {:.1}m, level cap {:.1}m, {} contracts, {} guests, ${} lifetime",
+                        second as f64 / 60.0, level_cap as f64 / 60.0, self.summary.goals_claimed,
+                        self.arcade.crowd.served, self.arcade.ledger.lifetime_earned
+                    );
+                    return;
+                }
+            } else if preparing || switch || (route == 0 && hud.open) {
+                let choice = if preparing || switch { HOUSE } else { self.tour_route(&hud.focus) };
+                preparing = choice == HOUSE && !self.prepare_house(stage);
+                if preparing {
+                    continue;
+                }
+                self.order(Order::BookTour { route: choice }).unwrap();
+                if route == 0 {
+                    focus = hud.focus;
+                    initial_hits = self.tour_hits(&focus);
+                    booked = second;
+                } else {
+                    switches += 1;
+                    println!(
+                        "{name} #{} switching to house at {}/{}",
+                        stage + 1,
+                        hud.points,
+                        hud.target
+                    );
+                }
+            } else {
+                self.tour_price((route == SPOTLIGHT).then_some(focus.as_str()));
+            }
+        }
+        let hud = self.arcade.tour.hud(self.arcade.location, self.arcade.level);
+        panic!(
+            "{name} stuck at LV{} on {} ({}/{}) after six hours",
+            self.arcade.level, hud.name, hud.points, hud.target
+        );
+    }
+}
+
+#[test]
+#[ignore = "simulates a complete career at 60 Hz"]
+fn full_career_pacing() {
+    let style = match std::env::var("TOUR_STYLE").as_deref().unwrap_or("average") {
+        "average" => Style::Average,
+        "optimal" => Style::Optimal,
+        _ => panic!("TOUR_STYLE must be average or optimal"),
+    };
+    let seed =
+        std::env::var("TOUR_SEED").map_or(11, |s| s.parse().expect("TOUR_SEED must be a u32"));
+    let mut portfolio = Portfolio::default();
+    let mut bot = Bot::new(style, seed);
+    println!("Tour {} seed {seed}", bot.summary.bot);
+    for (slot, &(name, _, _)) in DISTRICTS.iter().enumerate() {
+        if slot > 0 {
+            let rules = &bot.rules;
+            let now = bot.tick as f64 * 1000.0 / f64::from(HZ);
+            portfolio
+                .travel(
+                    &mut bot.arcade,
+                    slot,
+                    true,
+                    now,
+                    &rules.catalog,
+                    &rules.tuning,
+                    &rules.perks,
+                )
+                .unwrap();
+            // Carry the real branch, clock and RNG streams. Reset the local
+            // counters and guest tracking since this is a fresh opening.
+            bot = Bot {
+                arcade: bot.arcade,
+                tick: bot.tick,
+                last_paid_tick: bot.tick,
+                dice: bot.dice,
+                whim: bot.whim,
+                ..Bot::new(style, seed)
+            };
+        }
+        assert_eq!(bot.arcade.location as usize, slot);
+        assert_eq!(bot.arcade.tour.stage, 0);
+        bot.tour_district(name);
+        assert_eq!(bot.arcade.tour.honors, (1 << (slot + 1)) - 1);
+    }
+    assert_eq!(bot.arcade.tour.honors, ALL);
+    println!("Tour {} seed {seed} complete in {:.2}h", bot.summary.bot, bot.seconds() / 3600.0);
+}
+
 fn tiles(def: &ItemDef) -> f32 {
     (def.footprint[0] * def.footprint[1]) as f32
 }
@@ -833,7 +1079,7 @@ fn a_machine_of_a_higher_level_earns_more_for_each_tile_than_every_machine_below
         .iter()
         .filter(|item| item.category == "arcade")
         .collect();
-    assert_eq!(machines.len(), 16);
+    assert_eq!(machines.len(), 22);
     for used in [1.0, 0.7] {
         for high in &machines {
             for low in &machines {

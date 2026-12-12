@@ -313,3 +313,23 @@ fn branches_share_purchases_but_keep_their_own_look_and_demos_stay_separate() {
     assert!(game.world().resource::<Arcade>().cosmetics.is_empty());
     assert_eq!(published_number(&game, "golden_tokens"), 0.0);
 }
+
+#[test]
+fn every_late_cabinet_has_a_matching_theme_and_decor_bonus() {
+    let rules = common::rules();
+    for (game, theme, decor) in [
+        ("prism", "retro", "plant_palm"),
+        ("pearl", "plush", "plush_shelf"),
+        ("vinyl", "rhythm", "lava_lamp"),
+        ("turbo", "sports", "arcade_sign"),
+        ("orbit", "luxury", "robot_statue"),
+        ("encore", "rhythm", "lava_lamp"),
+    ] {
+        let mut arcade = showroom(&rules);
+        equip(&mut arcade, &rules, theme).unwrap();
+        let id = place(&mut arcade, &rules, game, 23, 34, 0);
+        place(&mut arcade, &rules, decor, 22, 34, 0);
+        refresh(&mut arcade, &rules);
+        assert_eq!(arcade.theme_perk(id), arcade.theme().map(|t| t.perk), "{game}");
+    }
+}

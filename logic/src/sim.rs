@@ -681,14 +681,20 @@ impl Arcade {
         self.crowd.arrival_progress -= 1.0;
         let roll = dice.roll();
         let archetype = crate::empire::visitors(self.location, roll);
-        self.admit(
+        if self.admit(
             archetype,
             ctx.catalog,
             ctx.tuning,
             ctx.perks,
             ctx.covered,
             dice,
-        );
+        ).is_some() {
+            // A high-priced headliner can fund dozens of rounds on cheaper games.
+            // After six minutes, finish the current activity and make room for the line.
+            if let Some(guest) = self.crowd.customers.last_mut() {
+                guest.leave_by = ctx.clock.after(6.0 * 60.0);
+            }
+        }
     }
 
     fn visit_of_a_vip(&mut self, ctx: &StepCtx<'_>, dice: &mut dyn Dice, events: &mut Vec<Event>) {
