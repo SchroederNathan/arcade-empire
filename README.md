@@ -152,7 +152,9 @@ bun run exact:pin
 | `logic/src/build.rs`, `manage.rs` | Construction commands with undo, and management orders |
 | `logic/src/ledger.rs`, `hype.rs`, `combos.rs`, `franchise.rs` | Cash and Golden Token ledger, Hype and Fever Rush, adjacency combos, Franchise prestige |
 | `logic/src/crowd.rs`, `staff.rs`, `sim.rs`, `path.rs`, `goals.rs` | Customers, visible walking staff, street walks, simulation tick, A* paths, 3-lane Contract Board |
-| `logic/src/save.rs` | Compact versioned saves (v1 through v5) and offline earnings |
+| `logic/src/empire.rs`, `blueprint.rs` | District specialties, branch visits, layout pricing and construction |
+| `logic/src/themes.rs`, `league.rs`, `insights.rs` | Permanent themes, seasonal competition, recent machine and guest activity |
+| `logic/src/save.rs` | Compact versioned saves (v1 through v6) and offline earnings |
 | `logic/src/iso.rs`, `pick.rs`, `view.rs`, `gesture.rs` | Projection, sprite-silhouette picking, camera, taps, long-press carries, drags, and pinches |
 | `logic/src/scene.rs`, `hud.rs`, `lib.rs` | Diffed sprites, interior wall cutaways, moving street traffic, bloom light pools, particles, chiptune audio, the HUD record, and the game tick |
 | `logic/tests/` | Hostless tests for each module, 60-minute bot economy pacing, and the whole world |
@@ -165,13 +167,15 @@ The rules modules do not use the engine's world. `lib.rs` and `scene.rs` connect
 
 ## Saves
 
-The world sends a save to the HUD after each construction change and every 10 seconds while money changes. The HUD keeps the save text in one persisted string. A save holds the layout, the items (including per-machine levels), the money, Golden Tokens, 3-lane Contract Board progress and baselines, combos, franchise stars, staff, upgrades, and entitlements. It does not hold the customers, active staff walkers, or undo history.
+The HUD persists the active game, a separate record for each inactive district and the shared blueprint in separate strings. Branch travel saves the outgoing location and activates the destination immediately. During play, construction changes save after about a second and money or management changes save every ten seconds. The VIP countdown, tournament progress and loaner status persist. Customer paths, recent performance samples and undo history reset on load.
 
-The save format has a version number. `logic/src/save.rs` reads versions 1 through 5 and upgrades older saves forward on load, shifting legacy 24 by 24 plots onto the 48 by 48 street-front plot. To change the format, add a new record type and a conversion from the previous one.
+Offline and inactive branches earn 50% of their measured base net for up to eight hours before perk bonuses. The first completed minute starts the rate. A profitable minute weighs one third in the moving average. A loss stops passive earnings. Sales of earning machines and price changes clear the old rate. Fever and the two-minute double cash boost only increase active takings.
+
+`logic/src/save.rs` reads versions 1 through 6, including legacy 24 by 24 plots. Version 6 wraps the packed version 5 venue. An older save restores the existing venue and has no dormant locations. Prior locations erased by older releases cannot be recovered. To change the format, add a new record type, a conversion and a test loading the previous format.
 
 ## Known limits
 
-- The plot is 48 by 48 tiles with up to 400 placed items, 180 interior walls, and 32 doors. Compact SaveV5 (run-length encoded tiles and Base-36 bit-packed items, walls, and doors) keeps the fullest legal 48 by 48 save (alternating checkerboard floors, 400 max-stat items, 180 scattered interior walls, and 32 doors) at 15,410 JSON-quoted bytes, under Exact's 16,384-byte persisted string cap (a 60-minute optimal save is ~2.1 KB). Growing further or raising those caps needs file-backed save storage.
+- Each location holds 48 by 48 tiles, up to 400 items, 180 interior walls and 32 doors. The full-plot test checks a 16,000-byte budget per JSON-quoted save against the host's 16,384-byte string limit.
 - `pins.json` has no baseline. `bun proof.mjs web` passes its checks, and `bun exact.mjs prove` fails in the proof tooling before the game runs.
-- Web HUD tests and proof checks pass after the Wave 2 overhaul; native iOS, Android, and macOS runs have not been re-run since before the Wave 1 idle tycoon overhaul, and Windows and Linux are not tested.
+- Native iOS, Android and macOS builds were last checked before the idle tycoon changes. Windows and Linux are untested.
 - No physical phone has run the game.

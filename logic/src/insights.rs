@@ -11,6 +11,7 @@ const WINDOW: usize = 60;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Data)]
 pub struct Performance {
     pub seconds: u32,
+    pub uses: u32,
     pub gross: i64,
     pub upkeep: i64,
     pub repairs: i64,
@@ -31,6 +32,7 @@ fn record<T>(samples: &mut Vec<T>, next: &mut u32, sample: T) {
 
 #[derive(Clone, Copy, Default, Data)]
 struct Sample {
+    uses: u32,
     sales: i64,
     parts: i64,
     occupied: u32,
@@ -55,6 +57,7 @@ impl Machine {
         );
         let mut total = Sample::default();
         for sample in &self.samples {
+            total.uses += sample.uses;
             total.sales += sample.sales;
             total.parts += sample.parts;
             total.occupied += sample.occupied;
@@ -67,6 +70,7 @@ impl Machine {
         let slots = (capacity * seconds).max(1);
         self.report = Performance {
             seconds,
+            uses: total.uses,
             gross: total.sales,
             upkeep,
             repairs: total.parts,
@@ -122,7 +126,9 @@ impl Insights {
     }
 
     pub(crate) fn sale(&mut self, id: u32, amount: i64) {
-        self.machine(id).pending.sales += amount;
+        let pending = &mut self.machine(id).pending;
+        pending.sales += amount;
+        pending.uses += 1;
     }
 
     pub(crate) fn repair(&mut self, id: u32, cost: i64) {

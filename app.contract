@@ -11,6 +11,7 @@ shape ShopRow
   combo_hint: bool
 
 shape Performance
+  uses: number
   seconds: number
   gross: number
   upkeep: number
@@ -754,7 +755,7 @@ component ArcadeEmpire
                       row gap=8 flex-wrap="wrap" justify-content="space-between" align-items="center"
                         text `${netLabel(hud.selected.performance.profit)} net · ${hud.selected.performance.seconds}s` testId="selected-net" class=Tabular font-size=13 font-weight=800 color=(hud.selected.performance.profit < 0 ? "#ff8aa0" : "#6bff95")
                         text `${hud.selected.performance.busy_pct}% busy · ${hud.selected.waiting} waiting` class=Tabular font-size=12 font-weight=700 color=(hud.selected.waiting > 0 ? "#ffd23f" : "#52e5ff")
-                      text `${money(hud.selected.performance.gross)} sales · ${money(hud.selected.performance.upkeep)} upkeep · ${money(hud.selected.performance.repairs)} repairs` class=Tabular font-size=11 color="#cfc4ea"
+                      text `${hud.selected.performance.uses} ${hud.selected.performance.uses == 1 ? "sale" : "sales"} · ${money(hud.selected.performance.gross)} gross · ${money(hud.selected.performance.upkeep)} upkeep · ${money(hud.selected.performance.repairs)} repairs` class=Tabular font-size=11 color="#cfc4ea"
                     else
                       text "Measuring sales and usage…" font-size=12 color="#cfc4ea"
                 else if hud.selected.waiting > 0
@@ -924,7 +925,7 @@ component ArcadeEmpire
                     image "assets/ui/act_close.png" alt="" width=18 height=18 image-rendering="pixelated"
                 column gap=6 padding=10 background-color="#101b37" border="1px solid #42739c" border-radius=4
                   if hud.plan.saved
-                    text `Saved · ${hud.plan.items} ${hud.plan.items == 1 ? "item" : "items"} · ${hud.plan.floors} floor tiles` testId="plan-summary" font-size=14 font-weight=800 color="#f8f5ff"
+                    text `Saved · ${hud.plan.items} ${hud.plan.items == 1 ? "item" : "items"} · ${hud.plan.floors} ${hud.plan.floors == 1 ? "floor tile" : "floor tiles"}` testId="plan-summary" font-size=14 font-weight=800 color="#f8f5ff"
                   else
                     text "Save your current room, then rebuild it in any arcade." font-size=14 font-weight=700 color="#f8f5ff"
                   text "Reuses matching items at their current levels. Buys missing items, land and finishes. The plan must include every item you own here." font-size=12 color="#cfc4ea"

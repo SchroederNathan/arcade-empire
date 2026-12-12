@@ -109,6 +109,7 @@ fn report_measures_live_revenue_and_occupied_places_then_ages_out_even_if_idle()
     v.run(1);
     let performance = v.game.insights.performance(id);
     assert_eq!((performance.seconds, performance.busy_pct), (1, 50));
+    assert_eq!(performance.uses, 1);
     assert!(performance.gross > 0);
     assert_eq!(performance.gross, v.game.objects.get(id).unwrap().earned);
     v.game.crowd.customers.clear();
@@ -117,6 +118,7 @@ fn report_measures_live_revenue_and_occupied_places_then_ages_out_even_if_idle()
     v.run(59);
     let report = v.game.insights.performance(id);
     assert_eq!((report.seconds, report.busy_pct, report.gross), (60, 0, 0));
+    assert_eq!(report.uses, 0);
     assert_eq!(report.profit, -v.game.upkeep_per_minute(&v.rules.catalog));
     let saved = save::decode(&save::encode(&v.game, 0.0)).unwrap();
     let back = save::restore(&saved, &v.rules.catalog, &v.rules.perks).unwrap();
