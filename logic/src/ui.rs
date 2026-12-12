@@ -93,6 +93,8 @@ pub enum HudMessage {
     UseBoost {
         kind: String,
     },
+    EnterTournament,
+    FinishTournament,
     Franchise,
     Travel { slot: usize, opening: bool },
     /// Records an entitlement and gives what it holds.
@@ -172,6 +174,8 @@ impl HudMessage {
             ["boost", kind] => Self::UseBoost {
                 kind: (*kind).to_owned(),
             },
+            ["tournament", "enter"] => Self::EnterTournament,
+            ["tournament", "finish"] => Self::FinishTournament,
             ["franchise"] => Self::Franchise,
             ["branch", mode @ ("visit" | "open"), slot] => Self::Travel {
                 slot: slot.parse().ok()?,

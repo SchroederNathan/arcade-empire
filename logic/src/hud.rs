@@ -134,6 +134,7 @@ pub struct PerkRow {
 #[derive(Clone, Debug, Default, PartialEq, Data)]
 pub struct Hud {
     pub branches: Vec<crate::empire::Branch>,
+    pub league: crate::league::LeagueHud,
     pub testing: bool,
     pub cash: i64,
     /// Takings less upkeep, per hour, at the last whole minute's rate.
@@ -232,6 +233,7 @@ pub fn unlocks_at(catalog: &Catalog, perks: &Perks, level: u32) -> String {
         .chain(staff)
         .filter(|(unlock, _)| *unlock == level)
         .map(|(_, name)| name.as_str())
+        .chain(crate::league::TIERS.iter().filter(|t| t.0 == level).map(|t| t.1))
         .chain(crate::empire::DISTRICTS.iter()
             .filter(|(_, unlock, _)| *unlock == level && level > 1)
             .map(|(name, _, _)| *name))
@@ -550,6 +552,7 @@ pub fn snapshot(
     let pending_stars = arcade.stars_available();
     Hud {
         branches: Vec::new(),
+        league: arcade.league.hud(arcade.level),
         testing: false,
         cash: arcade.cash,
         income: (arcade.ledger.last_operating_income - arcade.ledger.last_operating_expense) * 60,

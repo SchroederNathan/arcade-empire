@@ -71,7 +71,8 @@ pub enum Order {
     Grant {
         id: String,
     },
-    /// Awards earned stars and starts a new location after archiving this venue.
+    EnterTournament,
+    FinishTournament,
     Franchise,
 }
 
@@ -325,6 +326,8 @@ impl Arcade {
                 self.credit_cash(LedgerReason::Grant, cash);
                 self.credit_tokens(LedgerReason::Grant, tokens);
             }
+            Order::EnterTournament => self.league.enter(self.level)?,
+            Order::FinishTournament => self.finish_tournament()?,
             Order::Franchise => {
                 self.franchise(catalog, tuning, perks)?;
             }

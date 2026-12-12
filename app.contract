@@ -113,7 +113,25 @@ shape Branch
   cash: number
   banked: number
 
+shape LeagueHud
+  season: string
+  cup: string
+  rival: string
+  focus: string
+  target: number
+  opponent: number
+  score: number
+  left: number
+  entered: bool
+  won: bool
+  cash: number
+  tokens: number
+  wins: number
+  trophies: string
+  next: string
+
 shape Hud
+  league: LeagueHud
   branches: Branch[]
   testing: bool
   presented: bool
@@ -743,6 +761,41 @@ component ArcadeEmpire
                         text "Claim" font-size=13 font-weight=800 color="#140d24" white-space="nowrap"
                     else if g.done
                       text "DONE" font-size=11 font-weight=800 color="#6bff95" white-space="nowrap"
+
+                button press=show("cup") testId="goals-cup" class=PixelBtn min-height=44 padding=8 background-color="#132741" border="2px solid #52e5ff"
+                  text `Seasonal tournament · ${hud.league.season}` font-size=13 font-weight=800 color="#52e5ff"
+
+            if panel == "cup"
+              column testId="cup" class=PixelPanel pointer-events="auto" margin-left=drawerLeft margin-right=drawerRight margin-bottom=8 padding=12 gap=8 max-height=(twoDown ? "210px" : "382px") overflow-y="scroll" animation=drawerAnim -exact-exit-animation=drawerExit
+                row align-items="center" gap=8
+                  image "assets/ui/trophy.png" alt="" width=28 height=28 image-rendering="pixelated"
+                  column gap=2 flex=1 min-width=0
+                    text hud.league.season testId="cup-season" font-weight=800 font-size=17 color="#ffd23f"
+                    text `${hud.league.cup} · ${hud.league.wins} ${hud.league.wins == 1 ? "win" : "wins"}` font-weight=700 font-size=12 color="#cfc4ea"
+                  button press=closePanel testId="cup-close" aria-label="Close tournament" class=PixelBtn width=44 min-height=44 background-color="#23183d" border="2px solid #7c65b8"
+                    image "assets/ui/act_close.png" alt="" width=18 height=18 image-rendering="pixelated"
+                column padding=10 gap=6 background-color="#0e081a" border="1px solid #4d3d7a" border-radius=4
+                  text `${hud.league.focus} games score 1 per paid play, 2 in a combo.` font-size=13 font-weight=700 color="#f8f5ff"
+                  text `Beat ${hud.league.rival}’s ${hud.league.target} ${hud.league.target == 1 ? "point" : "points"} in 3 minutes of play here. Ties go to the rival.` font-size=12 color="#cfc4ea"
+                  if hud.league.entered
+                    row gap=6 justify-content="space-between" flex-wrap="wrap"
+                      text `You  ${hud.league.score}` class=Tabular testId="cup-score" font-size=14 font-weight=800 color="#6bff95"
+                      text (hud.league.left > 0 ? `${hud.league.left}s` : (hud.league.won ? "VICTORY" : "DEFEAT")) testId="cup-clock" class=Tabular font-size=14 font-weight=800 color="#ffd23f"
+                      text `${hud.league.rival}  ${hud.league.opponent}` class=Tabular font-size=14 font-weight=800 color="#ff88d9"
+                    column height=7 width="100%" background-color="#392850" border-radius=2 overflow="hidden"
+                      column height="100%" width=pct(hud.league.score, hud.league.target + 1) background-color="#6bff95"
+                  text `Prize · ${money(hud.league.cash)} + ${hud.league.tokens} Golden Token${hud.league.tokens == 1 ? "" : "s"} + ${hud.league.tokens * 10} XP` font-size=12 font-weight=800 color="#ffd23f"
+                if not hud.league.entered
+                  button press=run("tournament enter") testId="cup-enter" disabled=(hud.level < 5) class=PixelBtn min-height=44 padding=8 background-color=(hud.level >= 5 ? "#52e5ff" : "#23183d") border="2px solid #52e5ff"
+                    text (hud.level >= 5 ? "Enter tournament · Free" : "Unlock tournaments at LV 5") font-weight=800 font-size=13 color=(hud.level >= 5 ? "#140d24" : "#cfc4ea")
+                else if hud.league.left == 0
+                  button press=run("tournament finish") testId="cup-finish" class=PixelBtn min-height=44 padding=8 background-color="#ffd23f" border="2px solid #fff3a8"
+                    text (hud.league.won ? "Collect prize & advance" : "Next season") font-weight=800 font-size=13 color="#140d24"
+                if hud.league.trophies != ""
+                  text `Trophy case · ${hud.league.trophies}` font-weight=700 font-size=12 color="#ffd23f"
+                if hud.league.next != ""
+                  text `Next · ${hud.league.next}` font-size=12 color="#cfc4ea"
+                text "Rivals are simulated. Seasons rotate after each round." font-size=11 color="#cfc4ea"
 
             if panel == "shop"
               column testId="shop" class=PixelPanel pointer-events="auto" margin-left=drawerLeft margin-right=drawerRight margin-bottom=8 padding=10 padding-bottom=19 gap=(hideScore ? 5 : 8) max-height=sheetHeight position="relative" animation=drawerAnim -exact-exit-animation=drawerExit

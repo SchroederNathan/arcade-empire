@@ -575,6 +575,10 @@ impl Arcade {
         }
         if clock.tick > 0 && clock.tick % u64::from(clock.hz) == 0 {
             self.ledger.elapse(1);
+            if self.league.left > 0 {
+                self.league.left -= 1;
+                self.dirty += 1;
+            }
         }
         let ctx = StepCtx {
             catalog,
@@ -1298,6 +1302,7 @@ impl Arcade {
             });
         }
         if played && price > 0 {
+            self.league.on_play(def, bonus.object == object);
             let chance =
                 stats.jackpot + total(ctx.perks, &self.perks, Effect::Jackpot) + bonus.jackpot;
             if dice.roll() < chance {

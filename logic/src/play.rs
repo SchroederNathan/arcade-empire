@@ -359,6 +359,22 @@ impl Table<'_> {
                     self.feedback.push(Feedback::Boosted);
                 }
             }
+            HudMessage::EnterTournament => {
+                if self.manage(Order::EnterTournament) {
+                    self.ui.say("Cup started! Combo games score double.", self.tick);
+                }
+            }
+            HudMessage::FinishTournament => {
+                let result = self.arcade.league.hud(self.arcade.level);
+                if self.manage(Order::FinishTournament) {
+                    if result.won {
+                        self.feedback.push(Feedback::Claimed { cash: result.cash });
+                        self.ui.say(format!("Won the {}! +${} and {} tokens.", result.cup, result.cash, result.tokens), self.tick);
+                    } else {
+                        self.ui.say("New season! Choose games for the next cup.", self.tick);
+                    }
+                }
+            }
             HudMessage::Franchise | HudMessage::Travel { .. } => {}
             HudMessage::Grant { id } => {
                 self.manage(Order::Grant { id });

@@ -116,6 +116,8 @@ pub enum Refusal {
     NotEnoughTokens { price: u32 },
     FeverRunning,
     AlreadyGranted,
+    TournamentOpen,
+    TournamentPending,
     FranchiseLocked,
     NoStarsYet,
 }
@@ -148,6 +150,8 @@ impl Refusal {
             Self::MaxLevel => "That is at its top level.".into(),
             Self::NoneHired => "Nobody to dismiss.".into(),
             Self::PriceLimit => "The price cannot go further.".into(),
+            Self::TournamentOpen => "Finish the current tournament first.".into(),
+            Self::TournamentPending => "No tournament result yet.".into(),
             Self::GoalNotReady => "Finish the contract first.".into(),
             Self::AllGoalsDone => "All contracts are complete.".into(),
             Self::TooManyItems { most } => format!("The arcade holds {most} items."),
