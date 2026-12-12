@@ -227,64 +227,44 @@ keyframes blink8bit
   50% opacity=0.35
   100% opacity=1
 
-keyframes confettiFallA
-  0% opacity=0 translate="0px -30px" rotate="0deg" scale="1 1"
-  10% opacity=0.95 translate="12px 70px" rotate="55deg" scale="1 0.22"
-  32% opacity=0.95 translate="-16px 270px" rotate="150deg" scale="1 1"
-  56% opacity=0.95 translate="18px 500px" rotate="245deg" scale="1 0.22"
-  82% opacity=0.85 translate="-14px 740px" rotate="335deg" scale="1 1"
-  100% opacity=0 translate="10px 940px" rotate="410deg" scale="1 0.22"
-
-keyframes confettiFallB
-  0% opacity=0 translate="0px -40px" rotate="18deg" scale="1 0.22"
-  12% opacity=0.95 translate="-18px 90px" rotate="-60deg" scale="1 1"
-  36% opacity=0.95 translate="16px 300px" rotate="-150deg" scale="1 0.22"
-  62% opacity=0.95 translate="-20px 540px" rotate="-245deg" scale="1 1"
-  84% opacity=0.8 translate="14px 760px" rotate="-330deg" scale="1 0.22"
-  100% opacity=0 translate="-10px 950px" rotate="-415deg" scale="1 1"
-
-keyframes confettiFallC
-  0% opacity=0 translate="0px -24px" rotate="-12deg" scale="1 1"
-  15% opacity=0.9 translate="10px 120px" rotate="50deg" scale="1 0.26"
-  42% opacity=0.95 translate="-12px 350px" rotate="145deg" scale="1 1"
-  68% opacity=0.9 translate="14px 610px" rotate="240deg" scale="1 0.26"
-  88% opacity=0.75 translate="-10px 800px" rotate="325deg" scale="1 1"
-  100% opacity=0 translate="8px 950px" rotate="400deg" scale="1 0.22"
-
-keyframes marqueeA
-  0% opacity=1 scale=1 background-color="#ffd23f" box-shadow="0px 0px 8px #ffd23f"
-  50% opacity=0.35 scale=0.82 background-color="#ff4fd8" box-shadow="0px 0px 2px #ff4fd8"
-  100% opacity=1 scale=1 background-color="#ffd23f" box-shadow="0px 0px 8px #ffd23f"
-
-keyframes marqueeB
-  0% opacity=0.35 scale=0.82 background-color="#52e5ff" box-shadow="0px 0px 2px #52e5ff"
-  50% opacity=1 scale=1 background-color="#6bff95" box-shadow="0px 0px 8px #6bff95"
-  100% opacity=0.35 scale=0.82 background-color="#52e5ff" box-shadow="0px 0px 2px #52e5ff"
-
 keyframes logoFloat
   0% translate="0px 0px"
-  50% translate="0px -7px"
+  50% translate="0px -4px"
   100% translate="0px 0px"
-
-keyframes cabinetWave
-  0% translate="0px 0px" scale=1
-  35% translate="0px -8px" scale=1.06
-  70% translate="0px 0px" scale=1
-  100% translate="0px 0px" scale=1
 
 keyframes loadSweep
   0% translate="-120% 0px" opacity=0.85
   50% translate="140% 0px" opacity=1
   100% translate="380% 0px" opacity=0.85
 
-keyframes playPulse
-  0% scale=1 box-shadow="0px 0px 10px #5ee886"
-  50% scale=1.03 box-shadow="0px 0px 22px #6bff95"
-  100% scale=1 box-shadow="0px 0px 10px #5ee886"
-
 keyframes startExit
   from opacity=1 scale=1
   to opacity=0 scale=1.06
+
+font "Jersey" = "assets/brand/Jersey10-Regular.ttf"
+
+style Display
+  font-family="Jersey"
+  font-weight=400
+  line-height=1
+
+style CabinetKey
+  display="flex"
+  align-items="center"
+  justify-content="center"
+  width=44
+  height=44
+  box-sizing="border-box"
+  padding=0
+  border-radius=8
+  border="2px solid #9884e6"
+  background-color="#261949"
+  box-shadow="0 3px 0 #100922, inset 0 3px 0 #523c86, inset 0 -4px 0 #181133"
+  pointer-events="auto"
+  -exact-press-scale=0.94
+  -exact-press-haptic="selection"
+  :active
+    translate="0px 2px"
 
 style PixelPanel
   background-color="#140d24f2"
@@ -331,10 +311,6 @@ fn statusLabel(s: string): string = s == "broken" ? "BROKEN" : s == "worn" ? "WO
 fn statusColor(s: string): string = s == "broken" ? "#ff5c7c" : s == "worn" ? "#ffd23f" : s == "running" ? "#6bff95" : "#52e5ff"
 fn laneColor(lane: number): string = lane == 0 ? "#6bff95" : (lane == 1 ? "#ff4fd8" : "#52e5ff")
 fn laneBg(lane: number): string = lane == 0 ? "#123824" : (lane == 1 ? "#3a143e" : "#113247")
-fn confettiColor(i: number): string = i % 6 == 0 ? "#ff4fd8" : (i % 6 == 1 ? "#52e5ff" : (i % 6 == 2 ? "#ffd23f" : (i % 6 == 3 ? "#6bff95" : (i % 6 == 4 ? "#b07aff" : "#ff5c7c"))))
-fn confettiLeft(i: number): string = `${3 + ((i * 19) % 93)}%`
-fn confettiStaticTop(i: number): string = `${8 + ((i * 23) % 82)}%`
-fn confettiAnim(i: number): string = i % 3 == 0 ? `confettiFallA ${3.6 + (i % 4) * 0.45}s linear -${0.4 + (i * 0.55) % 3.8}s infinite` : (i % 3 == 1 ? `confettiFallB ${4.0 + (i % 3) * 0.5}s linear -${0.7 + (i * 0.65) % 4.1}s infinite` : `confettiFallC ${3.8 + (i % 4) * 0.4}s linear -${0.2 + (i * 0.7) % 3.9}s infinite`)
 fn pct(value: number, max: number): string = `${max <= 0 ? 0 : min(100, max(0, round((value * 100) / max)))}%`
 
 component ArcadeEmpire
@@ -363,6 +339,7 @@ component ArcadeEmpire
   derive bannerAnim = still ? "fadeIn 140ms ease both" : "bannerSwoop 340ms both"
   derive cashBump = still or hud.gain_seq == 0 ? "none" : (hud.gain_seq % 2 == 0 ? "bumpA 180ms ease-out" : "bumpB 180ms ease-out")
   derive feverGlow = hud.fever.active and not still ? "feverBorder 1.1s steps(4, end) infinite" : "none"
+  derive shortTitle = vp.height < 530 and vp.width >= 550
   derive compactCam = panel != "" and not twoAcross and not wide
   derive canFranchise = hud.franchise.unlocked and hud.franchise.pending_stars > 0
 
@@ -839,92 +816,51 @@ component ArcadeEmpire
                 button press=runSuccess("dismiss welcome") testId="welcome-collect" class=PixelBtn width="100%" min-height=44 border="2px solid #9cffb8" background-color="#5ee886"
                   text "Collect!" font-size=15 font-weight=800 color="#140d24"
 
-        if hud.presented and not started
-          column testId="start-menu" position="absolute" top=0 right=0 bottom=0 left=0 align-items="center" justify-content="center" background-color="#141026a8" overflow="hidden" animation="fadeIn 220ms ease-out both" -exact-exit-animation=(still ? "fadeOut 120ms ease-out both" : "startExit 260ms ease-out both")
-            row position="absolute" top=0 right=0 bottom=0 left=0 pointer-events="none" background-image="repeating-linear-gradient(0deg, #0000001e 0 1px, transparent 1px 3px)"
-            ConfettiLayer(still=still)
-            column position="relative" width="min(100%, 440px)" max-height="100%" overflow-y="auto" box-sizing="border-box" padding-top="calc(max(env(-exact-safe-area-corners-inset-top), var(--exact-safe-area-inset-top)) + 16px)" padding-bottom="calc(var(--exact-safe-area-inset-bottom) + 16px)" padding-left=16 padding-right=16 align-items="center" justify-content="center" gap=(twoDown ? 10 : 14)
-              MarqueeStrip(still=still)
-              row gap=8 align-items="center" justify-content="center"
-                image "assets/ui/confetti_pop.png" alt="" width=26 height=26 image-rendering="pixelated" animation=(still ? "none" : "logoFloat 2.4s ease-in-out -0.6s infinite")
-                image "assets/brand/logo-wordmark.png" alt="Arcade Empire" width=(twoDown ? 210 : (wide ? 310 : 256)) height=(twoDown ? 118 : (wide ? 174 : 144)) image-rendering="pixelated" animation=(still ? "none" : "logoFloat 2.8s ease-in-out infinite")
-                image "assets/ui/joystick.png" alt="" width=26 height=26 image-rendering="pixelated" animation=(still ? "none" : "logoFloat 2.4s ease-in-out -1.2s infinite")
-              row padding-top=4 padding-bottom=4 padding-left=12 padding-right=12 border-radius=4 background-color="#140d24e0" border="1px solid #7c65b8"
-                text "BUILD · COLLECT · RUN THE FLOOR" font-size=11 font-weight=800 color="#ffd23f" letter-spacing=1.1 text-align="center"
-              row gap=10 align-items="center" justify-content="center"
-                StartCabinet(id="claw_plush", accent="#ff4fd8", delay=0, compact=twoDown, still=still)
-                StartCabinet(id="cabinet_retro", accent="#52e5ff", delay=160, compact=twoDown, still=still)
-                StartCabinet(id="pinball", accent="#ffd23f", delay=320, compact=twoDown, still=still)
-                StartCabinet(id="dance_stage", accent="#6bff95", delay=480, compact=twoDown, still=still)
-              if saved != ""
-                row testId="start-summary" class=PixelPanel border="2px solid #52e5ff" padding-top=7 padding-bottom=7 padding-left=12 padding-right=12 gap=6 align-items="center" justify-content="center"
-                  image "assets/ui/star.png" alt="" width=16 height=16 image-rendering="pixelated"
-                  text `LV ${hud.level} · ${money(hud.cash)} · Branch #${hud.franchise.location}` class=Tabular font-size=13 font-weight=800 color="#ffd23f" white-space="nowrap"
-              button press=startGame autofocus testId="btn-play" aria-label=(saved != "" ? "Continue arcade" : "Open arcade") class=PixelBtn width="min(100%, 272px)" min-height=54 padding-top=12 padding-bottom=12 padding-left=20 padding-right=20 border="2px solid #9cffb8" background-color="#5ee886" -exact-press-scale=0.95 -exact-press-haptic="impact-medium" animation=(still ? "none" : "playPulse 2s ease-in-out infinite")
-                row gap=10 align-items="center" justify-content="center"
-                  image "assets/ui/play_arrow.png" alt="" width=20 height=20 image-rendering="pixelated"
-                  text (saved != "" ? "CONTINUE ARCADE" : "OPEN ARCADE") font-size=16 font-weight=800 color="#140d24" letter-spacing=0.8 white-space="nowrap"
-              button press=toggleMute testId="start-mute" aria-label=(muted ? "Sound off, tap to unmute" : "Sound on, tap to mute") aria-pressed=muted class=PixelBtn min-height=44 padding-top=8 padding-bottom=8 padding-left=16 padding-right=16 border="2px solid #7c65b8" background-color="#23183de6" -exact-press-scale=0.96 -exact-press-haptic="selection"
-                row gap=7 align-items="center" justify-content="center"
-                  image (muted ? "assets/ui/act_sound_off.png" : "assets/ui/act_sound_on.png") alt="" width=18 height=18 image-rendering="pixelated"
-                  text (muted ? "Sound Off" : "Sound On") font-size=13 font-weight=700 color="#cfc4ea"
-              column testId="start-presets" width="min(100%, 312px)" gap=5 align-items="center"
-                text "JUMP INTO A TEST WORLD" font-size=10 font-weight=800 color="#cfc4ea" letter-spacing=0.9
-                row gap=6 width="100%"
-                  button press=loadPreset("small") testId="start-preset-small" aria-label="Open Small test arcade" class=PixelBtn flex=1 min-height=44 padding-top=6 padding-bottom=6 padding-left=8 padding-right=8 border="2px solid #52e5ff" background-color="#1a2444e6" -exact-press-scale=0.96 -exact-press-haptic="impact-medium"
-                    text "Small" font-size=12 font-weight=800 color="#52e5ff"
-                  button press=loadPreset("medium") testId="start-preset-medium" aria-label="Open Medium test arcade" class=PixelBtn flex=1 min-height=44 padding-top=6 padding-bottom=6 padding-left=8 padding-right=8 border="2px solid #ffd23f" background-color="#352512e6" -exact-press-scale=0.96 -exact-press-haptic="impact-medium"
-                    text "Medium" font-size=12 font-weight=800 color="#ffd23f"
-                  button press=loadPreset("large") testId="start-preset-large" aria-label="Open Large test arcade" class=PixelBtn flex=1 min-height=44 padding-top=6 padding-bottom=6 padding-left=8 padding-right=8 border="2px solid #ff4fd8" background-color="#3c1545e6" -exact-press-scale=0.96 -exact-press-haptic="impact-medium"
-                    text "Large" font-size=12 font-weight=800 color="#ff4fd8"
+        if not started
+          column position="absolute" top=0 right=0 bottom=0 left=0 overflow="hidden" background-color="#0c0827" -exact-exit-animation=(still ? "fadeOut 120ms ease-out both" : "startExit 260ms ease-out both")
+            image "assets/brand/arcade-night.png" alt="" position="absolute" width="100%" height="100%" object-fit=(vp.width > vp.height * 2.5 ? "fill" : "cover") image-rendering="pixelated"
+            column position="absolute" top=0 width="100%" height="33%" align-items="center" justify-content="center" box-sizing="border-box" padding-top="max(env(-exact-safe-area-corners-inset-top), var(--exact-safe-area-inset-top))" pointer-events="none"
+              image "assets/brand/logo-wordmark.png" alt="Arcade Empire" width=(vp.width < 530 and vp.height < vp.width * 2.05 ? "calc(100% - 100px)" : "94%") height="91%" object-fit="contain" image-rendering="pixelated" animation=(still ? "none" : "logoFloat 3.6s ease-in-out infinite")
+            if hud.presented
+              column testId="start-menu" position="absolute" top=0 right=0 bottom=0 left=0 animation="fadeIn 180ms ease-out both"
+                button press=toggleMute testId="start-mute" aria-label=(muted ? "Unmute sound" : "Mute sound") aria-pressed=muted class=CabinetKey position="absolute" top="calc(max(env(-exact-safe-area-corners-inset-top), var(--exact-safe-area-inset-top)) + 10px)" right="calc(max(env(-exact-safe-area-corners-inset-right), var(--exact-safe-area-inset-right)) + 10px)"
+                  image (muted ? "assets/ui/act_sound_off.png" : "assets/ui/act_sound_on.png") alt="" width=24 height=24 image-rendering="pixelated"
+                row position="absolute" top="61%" bottom=0 left=0 width="100%" box-sizing="border-box" padding-left=drawerLeft padding-right=drawerRight padding-bottom="calc(var(--exact-safe-area-inset-bottom) + 8px)" justify-content="center" align-items="center" overflow-y="auto"
+                  column width=(shortTitle ? "min(100%, 564px)" : "min(100%, 334px)") flex-direction=(shortTitle ? "row" : "column") align-items="center" gap=(shortTitle ? 18 : (vp.height >= 720 ? 28 : 14)) margin-top="auto" margin-bottom="auto"
+                    column width=(shortTitle ? "42%" : "92%") gap=10 align-items="center"
+                      if saved != ""
+                        row testId="start-summary" gap=6 align-items="center" justify-content="center" background-color="#0c0929ea" padding-left=12 padding-right=12 border-radius=6
+                          image "assets/ui/star.png" alt="" width=16 height=16 image-rendering="pixelated"
+                          text `LV ${hud.level}  ·  ${money(hud.cash)}  ·  Branch #${hud.franchise.location}` class=Display font-size=19 color="#fff3a8" white-space="nowrap"
+                      button press=startGame autofocus testId="btn-play" aria-label=(saved != "" ? "Continue arcade" : "Open arcade") class=PixelBtn width="100%" min-height=(vp.height >= 690 ? 64 : 50) padding=0 border="3px solid #1c0b2a" border-radius=10 background-color="#ffcf32" background-image="linear-gradient(180deg, #ffeb76 0%, #ffdc42 49%, #ffcb2e 50%, #ffac1f 100%)" box-shadow="0 5px 0 #ad391d, 0 8px 0 #17092b, 0 6px 22px #ff6d3444, inset 0 3px 0 #fffac2, inset 0 -3px 0 #f38919" -exact-press-haptic="impact-medium"
+                        row gap=14 align-items="center" justify-content="center"
+                          image "assets/ui/play_arrow.png" alt="" width=26 height=26 image-rendering="pixelated" animation=(still ? "none" : "blink8bit 1.6s infinite")
+                          text (saved != "" ? "CONTINUE" : "PRESS START") class=Display font-size=(shortTitle ? 32 : 38) letter-spacing=1 color="#301333" white-space="nowrap"
+                    column testId="start-presets" width=(shortTitle ? "54%" : "100%") gap=6 align-items="center"
+                      row gap=10 align-items="center"
+                        row width=32 height=2 background-color="#846cbb"
+                        text "TEST ARCADES" class=Display font-size=19 letter-spacing=2 color="#e2d9ff"
+                        row width=32 height=2 background-color="#846cbb"
+                      row gap=8 width="100%"
+                        PresetKey(size="small", label="Small", accent="#79efff", pick=loadPreset("small"))
+                        PresetKey(size="medium", label="Medium", accent="#ffdc65", pick=loadPreset("medium"))
+                        PresetKey(size="large", label="Large", accent="#ff93e1", pick=loadPreset("large"))
+            else
+              column testId="loading" position="absolute" top="64%" left=0 width="100%" align-items="center" gap=10
+                text "POWERING UP" class=Display font-size=26 letter-spacing=2 color="#fff6ad"
+                column width="min(80%, 260px)" height=14 box-sizing="border-box" border-radius=4 background-color="#100a22" border="2px solid #9575ed" overflow="hidden" position="relative"
+                  column width="38%" height="100%" background-image="linear-gradient(90deg, #ff4fd8, #52e5ff, #ffd23f)" animation=(still ? "none" : "loadSweep 1.35s linear infinite")
 
-        if not hud.presented
-          column testId="loading" position="absolute" top=0 right=0 bottom=0 left=0 align-items="center" justify-content="center" background-color="#141026" overflow="hidden" -exact-exit-animation="fadeOut 220ms ease-out both"
-            row position="absolute" top=0 right=0 bottom=0 left=0 pointer-events="none" background-image="repeating-linear-gradient(0deg, #00000024 0 1px, transparent 1px 3px)"
-            ConfettiLayer(still=still)
-            column position="relative" width="min(100%, 420px)" box-sizing="border-box" padding=20 align-items="center" justify-content="center" gap=16
-              MarqueeStrip(still=still)
-              image "assets/brand/logo-marquee.png" alt="Arcade Empire" width=(wide ? 280 : 250) height=(wide ? 188 : 168) image-rendering="pixelated" animation=(still ? "none" : "logoFloat 2.6s ease-in-out infinite")
-              row gap=8 align-items="center" justify-content="center"
-                StartCabinet(id="cabinet_retro", accent="#52e5ff", delay=0, compact=true, still=still)
-                StartCabinet(id="claw_plush", accent="#ff4fd8", delay=140, compact=true, still=still)
-                StartCabinet(id="pinball", accent="#ffd23f", delay=280, compact=true, still=still)
-                StartCabinet(id="vr_pod", accent="#b07aff", delay=420, compact=true, still=still)
-                StartCabinet(id="dance_stage", accent="#6bff95", delay=560, compact=true, still=still)
-              column width="min(100%, 260px)" height=14 box-sizing="border-box" border-radius=4 background-color="#0e081a" border="2px solid #7c65b8" overflow="hidden" position="relative"
-                column width="38%" height="100%" background-image="linear-gradient(90deg, #ff4fd8, #52e5ff, #ffd23f)" animation=(still ? "none" : "loadSweep 1.35s linear infinite")
-              text "POWERING ON CABINETS…" font-size=13 font-weight=800 color="#52e5ff" letter-spacing=1.2 animation=(still ? "none" : "blink8bit 1.1s infinite")
-              MarqueeStrip(still=still)
-
-component ConfettiLayer
+component PresetKey
   props
-    still: bool
-  view
-    column position="absolute" top=0 right=0 bottom=0 left=0 overflow="hidden" pointer-events="none"
-      for i in [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19] key=i
-        if i % 4 == 3
-          image "assets/ui/sparkle.png" alt="" width=14 height=14 image-rendering="pixelated" position="absolute" top=(still ? confettiStaticTop(i) : "-20px") left=confettiLeft(i) opacity=(still ? 0.5 : 1) animation=(still ? "none" : confettiAnim(i))
-        else
-          column position="absolute" top=(still ? confettiStaticTop(i) : "-20px") left=confettiLeft(i) width=(i % 3 == 0 ? 10 : (i % 3 == 1 ? 8 : 6)) height=(i % 3 == 0 ? 10 : 14) border-radius=2 background-color=confettiColor(i) opacity=(still ? 0.45 : 1) animation=(still ? "none" : confettiAnim(i))
-
-component MarqueeStrip
-  props
-    still: bool
-  view
-    row gap=8 align-items="center" justify-content="center" padding-top=5 padding-bottom=5 padding-left=10 padding-right=10 border-radius=4 background-color="#0e081ae0" border="1px solid #4d3d7a"
-      for b in [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] key=b
-        column width=7 height=7 border-radius=2 background-color=(b % 2 == 0 ? "#ffd23f" : "#52e5ff") animation=(still ? "none" : (b % 2 == 0 ? "marqueeA 0.9s steps(2, end) infinite" : "marqueeB 0.9s steps(2, end) infinite"))
-
-component StartCabinet
-  props
-    id: string
+    size: string
+    label: string
     accent: string
-    delay: number
-    compact: bool
-    still: bool
+    pick: action
   view
-    column width=(compact ? 48 : 58) height=(compact ? 48 : 58) border-radius=6 background-color="#0e081ae6" border="2px solid #7c65b8" border-color=accent box-shadow="0 3px 0 #090512, inset 0 1px 0 #ffffff28" align-items="center" justify-content="center" animation=(still ? "none" : `cabinetWave 1.8s ease-in-out ${delay}ms infinite`)
-      image `assets/thumbs/${id}.png` alt="" width=(compact ? 38 : 46) height=(compact ? 38 : 46) image-rendering="pixelated"
+    button press=pick testId=`start-preset-${size}` aria-label=`Open ${label} test arcade` class=PixelBtn flex=1 min-width=0 min-height=46 padding=0 border="2px solid #7452ae" border-color=accent border-radius=7 background-color="#251952" box-shadow="0 3px 0 #100b2a, inset 0 3px 0 #ffffff21, inset 0 -4px 0 #10093288"
+      text label class=Display text-transform="uppercase" font-size=21 letter-spacing=0.6 color=accent
+
 
 component GoalBanner
   props

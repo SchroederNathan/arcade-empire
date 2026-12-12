@@ -74,7 +74,7 @@ test('an EAS upload carries the icon, pixel UI assets, and no credentials', () =
   expect(ignored).not.toContain('!/assets/brand/');
   expect(ignored).not.toContain('!/assets/ui/');
   expect(ignored).not.toContain('!/assets/thumbs/');
-  for (const required of ['art/atlas.png', 'art/atlas2.png', 'art/textures/glow.png', 'combos.json', 'assets/brand/logo-wordmark.png', 'assets/brand/logo-marquee.png']) {
+  for (const required of ['art/atlas.png', 'art/atlas2.png', 'art/textures/glow.png', 'combos.json', 'assets/brand/logo-wordmark.png', 'assets/brand/logo-marquee.png', 'assets/brand/arcade-night.png', 'assets/brand/Jersey10-Regular.ttf', 'assets/brand/Jersey10-OFL.txt']) {
     expect(existsSync(resolve(root, required))).toBe(true);
     expect(ignored).not.toContain(`/${required}`);
   }

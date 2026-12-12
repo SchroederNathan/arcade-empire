@@ -4,8 +4,13 @@ test "The arcade opens on its world, shows the start menu, and enters the floor"
   expect tree missing "loading"
   expect tree has "start-menu"
   expect tree has "btn-play"
+  tap "start-mute"
+  expect state muted == true
   tap "btn-play"
   expect tree missing "start-menu"
+  expect state muted == true
+  tap "btn-mute"
+  expect state muted == false
   expect text "hud-cash" == "$600"
   expect text "hud-level" == "LV 1"
   expect text "hud-income" == "+$0/hr"
