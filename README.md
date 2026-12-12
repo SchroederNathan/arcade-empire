@@ -4,7 +4,7 @@
 
 Arcade Empire is an isometric pixel-art tycoon game built on [Exact](https://github.com/expo/exact). You start with an empty 6 by 6 room on a 48 by 48 expandable plot, buy arcade machines, divide rooms with rotatable interior walls, and guests walk in from the street to play them. Their money pays for more machines, more land, staff, and upgrades.
 
-The world is Rust in `logic/`. The HUD and animated confetti start menu are Contract in `app.contract`. The same source builds for the web, iOS, Android, and macOS. Web HUD tests pass on the current branch; native iOS, Android, and macOS runs were last verified before the Wave 1 idle tycoon overhaul and have not been re-run since. Windows and Linux are not tested.
+The world is Rust in `logic/`. The HUD and pixel-art title screen are Contract in `app.contract`. The same source builds for the web, iOS, Android, and macOS. Web HUD tests pass on the current branch; native iOS, Android, and macOS runs were last verified before the Wave 1 idle tycoon overhaul and have not been re-run since. Windows and Linux are not tested.
 
 ## Run the game
 
@@ -156,7 +156,8 @@ bun run exact:pin
 | `logic/src/iso.rs`, `pick.rs`, `view.rs`, `gesture.rs` | Projection, sprite-silhouette picking, camera, taps, long-press carries, drags, and pinches |
 | `logic/src/scene.rs`, `hud.rs`, `lib.rs` | Diffed sprites, interior wall cutaways, moving street traffic, bloom light pools, particles, chiptune audio, the HUD record, and the game tick |
 | `logic/tests/` | Hostless tests for each module, 60-minute bot economy pacing, and the whole world |
-| `app.contract`, `app.test.contract` | The animated confetti start menu, 8-bit HUD, 3-lane Contracts Board, and its tests |
+| `app.contract`, `app.test.contract` | The pixel-art title screen, 8-bit HUD, 3-lane Contracts Board, and its tests |
+| `assets/brand/` | Title artwork and the [Jersey 10 display font](assets/brand/Jersey10-OFL.txt) under the SIL Open Font License |
 | `tools/sprites/` | Procedural pixel-art generators, two-page atlas packer with hit spans, icon generator, and tests |
 | `decisions.tsv` | The decisions made while the game was built, with evidence |
 

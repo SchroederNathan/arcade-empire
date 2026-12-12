@@ -7,10 +7,14 @@ import { buildAll, checkAll } from './ui-icons.mjs';
 const root = resolve(import.meta.dir, '../..');
 const catalog = JSON.parse(readFileSync(resolve(root, 'items.json'), 'utf8'));
 
-test('every UI icon and item, floor, and wall thumbnail is generated and non-empty', () => {
+test('every UI icon and item, staff, floor, and wall thumbnail is generated and non-empty', () => {
   const files = buildAll(root);
   for (const item of catalog.items) {
     expect(files.has(`assets/thumbs/${item.id}.png`)).toBe(true);
+  }
+  const { perks } = JSON.parse(readFileSync(resolve(root, 'perks.json'), 'utf8'));
+  for (const { kind, id } of perks) {
+    if (kind === 'staff') expect(files.has(`assets/thumbs/staff_${id}.png`)).toBe(true);
   }
   for (const floor of catalog.floors) {
     expect(files.has(`assets/thumbs/floor_${floor.id}.png`)).toBe(true);
