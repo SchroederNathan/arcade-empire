@@ -1,4 +1,5 @@
 use crate::arcade::Arcade;
+use crate::build::LOANER_ITEM;
 use crate::catalog::{Behavior, Catalog, ItemDef};
 use crate::combos::{self, ComboDef, Combos, PAY_PER_DISCOVERY};
 use crate::franchise::PAY_PER_STAR;
@@ -404,12 +405,17 @@ pub fn snapshot(
         .items
         .iter()
         .map(|item| {
+            let price = arcade.offer_price(catalog, item);
             row(
                 &item.id,
                 &item.name,
                 &item.category,
-                item_detail(item),
-                arcade.item_price(item).clamp(0, i64::from(u32::MAX)) as u32,
+                if item.id == LOANER_ITEM && price == 0 {
+                    "Loaner · No resale".to_owned()
+                } else {
+                    item_detail(item)
+                },
+                price.clamp(0, i64::from(u32::MAX)) as u32,
                 item.unlock_level,
                 placing(&item.id),
             )
@@ -425,7 +431,7 @@ pub fn snapshot(
             } else {
                 "Base floor".to_owned()
             },
-            floor.price,
+            arcade.next_floor_price(floor),
             floor.unlock_level,
             flooring(&floor.id),
         )
@@ -478,7 +484,11 @@ pub fn snapshot(
             Selected {
                 id: placed.id,
                 item_id: def.id.clone(),
-                name: def.name.clone(),
+                name: if arcade.is_loaner(placed.id) {
+                    format!("{} · Loaner", def.name)
+                } else {
+                    def.name.clone()
+                },
                 condition: (placed.condition * 100.0).round() as u32,
                 uses: placed.uses,
                 earned: placed.earned,
@@ -506,7 +516,15 @@ pub fn snapshot(
     let (active_name, active_price) = match &ui.tool {
         Tool::Place { item, .. } => catalog
             .item(item)
-            .map(|def| (def.name.clone(), arcade.item_price(def)))
+            .map(|def| {
+                let price = arcade.offer_price(catalog, def);
+                let name = if def.id == LOANER_ITEM && price == 0 {
+                    "Retro loaner".to_owned()
+                } else {
+                    def.name.clone()
+                };
+                (name, price)
+            })
             .unwrap_or_default(),
         Tool::Move { id, .. } => arcade
             .objects
@@ -516,7 +534,7 @@ pub fn snapshot(
             .unwrap_or_default(),
         Tool::Floor { style } => catalog
             .floor(style)
-            .map(|floor| (floor.name.clone(), i64::from(floor.price)))
+            .map(|floor| (floor.name.clone(), i64::from(arcade.next_floor_price(floor))))
             .unwrap_or_default(),
         Tool::Land => ("Expand Land".to_owned(), arcade.land_price(tuning)),
         Tool::Erase => ("Remove Floor".to_owned(), 0),

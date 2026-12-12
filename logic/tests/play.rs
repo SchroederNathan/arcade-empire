@@ -1071,7 +1071,7 @@ fn the_answer_for_the_preview_is_kept_until_the_layout_the_tool_the_tile_or_the_
     let mut bench = Bench::new();
     let catalog = common::catalog();
     bench.ui.tool = Tool::Place {
-        item: "cabinet_retro".into(),
+        item: "vending_soda".into(),
         rotation: Rotation::new(0),
     };
     bench.ui.hover = Tile::new(22, 34);
@@ -1094,7 +1094,7 @@ fn the_answer_for_the_preview_is_kept_until_the_layout_the_tool_the_tile_or_the_
     assert!(allowed(&bench), "another tile");
     bench.ui.hover = Tile::new(22, 34);
     bench.ui.tool = Tool::Place {
-        item: "cabinet_retro".into(),
+        item: "vending_soda".into(),
         rotation: Rotation::new(1),
     };
     assert!(allowed(&bench), "another rotation");

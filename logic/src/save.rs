@@ -20,7 +20,7 @@ use crate::plot::{Plot, Wall};
 use crate::tuning::Tuning;
 use exact_game::{json, Data};
 
-pub const VERSION: u32 = 5;
+pub const VERSION: u32 = 6;
 
 /// The only field that every version of the save shares.
 #[derive(Clone, Debug, Default, PartialEq, Data)]
@@ -235,12 +235,42 @@ pub struct SaveV5 {
     pub repairs: u32,
 }
 
-/// The newest save format.
-pub type Save = SaveV5;
+/// Format 6 keeps the compact plot intact. A loaner, the VIP clock and a
+/// tournament belong to the venue where they started.
+#[derive(Clone, Debug, Default, PartialEq, Data)]
+pub struct SaveV6 {
+    pub version: u32,
+    pub venue: SaveV5,
+    pub loaner: bool,
+    pub vip_ticks: u64,
+    pub league: crate::league::League,
+}
+
+impl From<SaveV5> for SaveV6 {
+    fn from(venue: SaveV5) -> Self {
+        Self { version: VERSION, venue, ..Self::default() }
+    }
+}
+
+impl std::ops::Deref for SaveV6 {
+    type Target = SaveV5;
+
+    fn deref(&self) -> &SaveV5 {
+        &self.venue
+    }
+}
+
+impl std::ops::DerefMut for SaveV6 {
+    fn deref_mut(&mut self) -> &mut SaveV5 {
+        &mut self.venue
+    }
+}
+
+pub type Save = SaveV6;
 
 /// The most bytes that `encode` lets a save take in the host's string, quotes and escapes
 /// counted. The host refuses a string of more than 16,384 bytes.
-pub const MAX_PERSISTED_BYTES: usize = 15_500;
+pub const MAX_PERSISTED_BYTES: usize = 16_000;
 
 /// The bytes that a save takes as a JSON string: the text, its two quotes, and one more for
 /// each quote and backslash in it.
@@ -724,8 +754,8 @@ fn write(arcade: &Arcade, saved_at_ms: f64, renumber: bool) -> String {
     let ledger = &arcade.ledger;
     let board = &arcade.board;
     let lanes = || (0..LANES).map(|lane| board.lane(lane));
-    let save = SaveV5 {
-        version: VERSION,
+    let venue = SaveV5 {
+        version: 5,
         saved_at_ms,
         cash: arcade.cash,
         level: arcade.level,
@@ -781,6 +811,13 @@ fn write(arcade: &Arcade, saved_at_ms: f64, renumber: bool) -> String {
         early_pops: arcade.early_pops,
         repairs: arcade.repairs,
     };
+    let save = SaveV6 {
+        version: VERSION,
+        venue,
+        loaner: arcade.loaner,
+        vip_ticks: arcade.crowd.vip_ticks,
+        league: arcade.league.clone(),
+    };
     json::to_string(&save).unwrap_or_default()
 }
 
@@ -794,20 +831,25 @@ pub fn decode(text: &str) -> Result<Save, String> {
             .map(SaveV3::from)
             .map(SaveV4::from)
             .map(SaveV5::from)
+            .map(SaveV6::from)
             .map_err(damaged),
         2 => json::from_str::<SaveV2>(text)
             .map(SaveV3::from)
             .map(SaveV4::from)
             .map(SaveV5::from)
+            .map(SaveV6::from)
             .map_err(damaged),
         3 => json::from_str::<SaveV3>(text)
             .map(SaveV4::from)
             .map(SaveV5::from)
+            .map(SaveV6::from)
             .map_err(damaged),
         4 => json::from_str::<SaveV4>(text)
             .map(SaveV5::from)
+            .map(SaveV6::from)
             .map_err(damaged),
-        5 => json::from_str(text).map_err(damaged),
+        5 => json::from_str::<SaveV5>(text).map(SaveV6::from).map_err(damaged),
+        6 => json::from_str(text).map_err(damaged),
         0 => Err("not a save: it has no version".into()),
         newer => Err(format!(
             "this save is version {newer}, and this game reads up to version {VERSION}"
@@ -1015,6 +1057,11 @@ pub fn restore(save: &Save, catalog: &Catalog, perks: &Perks) -> Result<Arcade, 
             }
         }
     }
+    arcade.loaner = save.loaner
+        && arcade.objects.iter().any(|item| item.item == crate::build::LOANER_ITEM);
+    arcade.crowd.vip_ticks = save.vip_ticks;
+    arcade.league = save.league.clone();
+    arcade.league.validate()?;
     // An empty venue, a cold start or a loss cannot earn from theoretical capacity.
     let can_trade = arcade.objects.iter().any(|placed| {
         placed.condition > 0.0 && catalog.item(&placed.item).is_some_and(|def| def.revenue_per_use > 0)

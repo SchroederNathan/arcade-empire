@@ -73,7 +73,7 @@ fn a_construction_change_is_saved_within_a_second_with_the_hosts_time() {
     let sent = saves(&mut game);
     let save = sent.last().expect("no save after a change");
     assert_eq!(save.cash, 400);
-    assert_eq!(save.version, 5);
+    assert_eq!(save.version, arcade_empire_logic::save::VERSION);
     assert_eq!(save.objects.split(',').count(), 1, "one item: {}", save.objects);
     let elapsed_ms = (f64::from(game.world().now().seconds()) - started) * 1000.0;
     assert!(save.saved_at_ms > NOON && save.saved_at_ms <= NOON + elapsed_ms + 100.0);

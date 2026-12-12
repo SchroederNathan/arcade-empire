@@ -181,8 +181,8 @@ pub struct Crowd {
     pub satisfaction: f32,
     /// Customers who have left since the game began.
     pub served: u32,
-    /// The tick when the next VIP arrives. Zero while none is planned.
-    pub next_vip_tick: u64,
+    /// Ticks of active play toward the next VIP visit, carried across reloads.
+    pub vip_ticks: u64,
 }
 
 impl Crowd {

@@ -16,6 +16,7 @@ pub mod grid;
 pub mod hud;
 pub mod hype;
 pub mod iso;
+pub mod league;
 pub mod ledger;
 pub mod manage;
 pub mod objects;

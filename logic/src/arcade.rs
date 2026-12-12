@@ -28,12 +28,15 @@ pub struct Arcade {
     pub objects: Objects,
     pub crowd: Crowd,
     pub perks: Vec<Owned>,
+    /// When true, the oldest Retro Cabinet was supplied free and has no base resale value.
+    pub loaner: bool,
     pub cash: i64,
     pub level: u32,
     pub xp: f32,
     /// The contract board: the active contract of each lane.
     pub board: Board,
     pub ledger: Ledger,
+    pub league: crate::league::League,
     pub hype: HypeState,
     pub staff: Staff,
     pub combos: ComboState,

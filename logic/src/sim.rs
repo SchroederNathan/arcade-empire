@@ -687,15 +687,11 @@ impl Arcade {
             return;
         }
         let wait = u64::from(ctx.tuning.vip_interval_seconds) * u64::from(ctx.clock.hz);
-        if self.crowd.next_vip_tick == 0 {
-            self.crowd.next_vip_tick = ctx.clock.tick + wait;
+        self.crowd.vip_ticks = self.crowd.vip_ticks.saturating_add(1);
+        if self.crowd.vip_ticks < wait || self.crowd.has_vip() || self.guests_here() >= MAX_WALKERS {
             return;
         }
-        let room = self.guests_here() < MAX_WALKERS;
-        if ctx.clock.tick < self.crowd.next_vip_tick || self.crowd.has_vip() || !room {
-            return;
-        }
-        self.crowd.next_vip_tick = ctx.clock.tick + wait;
+        self.crowd.vip_ticks = 0;
         if let Some(id) = self.admit(
             Archetype::Vip,
             ctx.catalog,

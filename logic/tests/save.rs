@@ -120,7 +120,7 @@ fn the_tiles_the_edges_and_the_items_are_packed_text() {
     let arcade = busy_arcade();
     let text = encode(&arcade, 0.0);
     let save = decode(&text).unwrap();
-    assert_eq!((save.version, save.plot_size), (5, 48));
+    assert_eq!((save.version, save.plot_size), (VERSION, 48));
     // 31 rows of nothing and 19 tiles more, then the lot: a run is written once.
     assert!(save.tiles.starts_with("1507.10_"), "{}", &save.tiles[..40]);
     assert!(save.tiles.len() < 200, "{} characters for 2,304 tiles", save.tiles.len());
@@ -604,7 +604,7 @@ fn a_version_4_save_of_the_24_by_24_plot_moves_to_the_street_side_of_the_new_plo
     assert_eq!(&old.objects[..5], [1, 0, 9, 9, 0], "the first cabinet stood at (9, 9)");
     let text = exact_game::json::to_string(&old).unwrap();
     let upgraded = decode(&text).unwrap();
-    assert_eq!((upgraded.version, upgraded.plot_size), (5, 48));
+    assert_eq!((upgraded.version, upgraded.plot_size), (VERSION, 48));
     let back = restore(&upgraded, &common::catalog(), &common::perks()).unwrap();
     // Everything stands 12 tiles to the right and 24 tiles to the front.
     assert_eq!(back.plot, arcade.plot);
@@ -617,7 +617,7 @@ fn a_version_4_save_of_the_24_by_24_plot_moves_to_the_street_side_of_the_new_plo
     );
     assert_eq!(back.objects.iter().next().unwrap().at, Tile::new(21, 33));
     assert_eq!(back.objects.last_id(), arcade.objects.last_id());
-    // The loaded arcade saves as format 5 and loads back the same.
+    // The loaded arcade saves in the current format and loads back the same.
     let again = reloaded(&back);
     assert_eq!(again.plot, arcade.plot);
     assert_eq!(again.objects.len(), arcade.objects.len());
@@ -738,4 +738,47 @@ fn legacy_save_with_machine_facing_interior_wall_opens_the_wall_on_restore() {
     assert!(restored
         .plot
         .open_to(&[Tile::new(22, 34)], Tile::new(22, 35)));
+}
+
+#[test]
+fn format_five_upgrades_without_converting_a_paid_retro_to_a_loaner() {
+    let r = common::rules();
+    let arcade = busy_arcade();
+    let old = decode(&encode(&arcade, 1234.0)).unwrap().venue;
+    assert_eq!(old.version, 5);
+    let save = decode(&exact_game::json::to_string(&old).unwrap()).unwrap();
+    assert_eq!(save.version, VERSION);
+    let restored = restore(&save, &r.catalog, &r.perks).unwrap();
+    assert_eq!(restored.plot, arcade.plot);
+    assert_eq!(restored.cash, arcade.cash);
+    assert_eq!(restored.board, arcade.board);
+    assert!(!restored.loaner);
+    assert_eq!(restored.crowd.vip_ticks, 0);
+    assert_eq!(restored.league, Default::default());
+}
+
+#[test]
+fn a_loaner_and_a_paid_copy_keep_their_resale_values_after_a_reload() {
+    let r = common::rules();
+    let mut a = Arcade::starter(&r.tuning);
+    for (x, cash) in [(21, 0), (23, 1000)] {
+        a.cash = cash;
+        a.apply(&r.catalog, &r.tuning, Command::Place {
+            item: "cabinet_retro".into(),
+            at: Tile::new(x, 33),
+            rotation: Rotation::new(0),
+        }).unwrap();
+    }
+    a.crowd.vip_ticks = 321;
+    let mut back = reloaded(&a);
+    assert_eq!(back.crowd.vip_ticks, 321);
+    assert!(back.is_loaner(1));
+    assert!(!back.is_loaner(2));
+    let before = back.cash;
+    back.apply(&r.catalog, &r.tuning, Command::Sell { id: 1 }).unwrap();
+    assert_eq!(back.cash, before);
+    let mut again = reloaded(&back);
+    assert!(!again.loaner);
+    again.apply(&r.catalog, &r.tuning, Command::Sell { id: 2 }).unwrap();
+    assert_eq!(again.cash, before + 100);
 }

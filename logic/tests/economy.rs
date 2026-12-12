@@ -1217,7 +1217,7 @@ fn fullest_arcade(rules: &Rules) -> Arcade {
 }
 
 #[test]
-fn the_fullest_48_by_48_arcade_saves_in_15_500_persisted_bytes_and_loads_back_the_same() {
+fn the_fullest_48_by_48_arcade_saves_in_16_000_persisted_bytes_and_loads_back_the_same() {
     let rules = common::rules();
     let arcade = fullest_arcade(&rules);
     let most = rules.tuning.max_items as usize;
@@ -1233,11 +1233,11 @@ fn the_fullest_48_by_48_arcade_saves_in_15_500_persisted_bytes_and_loads_back_th
     );
     assert_eq!(persisted, save::persisted_bytes(&text));
     assert!(text.is_ascii(), "the host escapes nothing but quotes and backslashes");
-    assert!(persisted <= 15_500, "{persisted} bytes in the host's string");
+    assert!(persisted <= save::MAX_PERSISTED_BYTES, "{persisted} bytes in the host's string");
     assert!(save::MAX_PERSISTED_BYTES < 16_384, "the host refuses a string of 16,384 bytes");
 
     let decoded = save::decode(&text).unwrap();
-    assert_eq!(decoded.version, 5);
+    assert_eq!(decoded.version, save::VERSION);
     let back = save::restore(&decoded, &rules.catalog, &rules.perks).unwrap();
     assert_eq!(back.plot, arcade.plot);
     assert_eq!(back.objects.len(), most, "every item fits again");

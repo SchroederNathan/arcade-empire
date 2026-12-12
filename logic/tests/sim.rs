@@ -1220,3 +1220,25 @@ fn a_technician_can_keep_late_machines_profitable_at_base_stats() {
         assert_eq!(run.arcade.cash - start_cash, run.arcade.ledger.lifetime_earned - costs);
     }
 }
+
+#[test]
+fn a_broke_player_on_bare_ground_can_reopen_and_earn_with_a_loaner() {
+    let mut run = Run::new();
+    run.apply(Command::RemoveFloor {
+        from: Arcade::START_ROOM.0,
+        to: Arcade::START_ROOM.1,
+    });
+    run.arcade.cash = 0;
+    run.apply(Command::ExpandFloor {
+        from: Tile::new(24, 37),
+        to: Tile::new(24, 38),
+        style: Arcade::START_FLOOR.into(),
+    });
+    assert_eq!(run.arcade.plot.entrances().count(), 1);
+    let id = run.place("cabinet_retro", 24, 37, 0);
+    assert_eq!(run.arcade.cash, 0);
+    assert!(run.arcade.is_loaner(id));
+    run.seconds(120);
+    assert!(run.uses(id) > 0);
+    assert!(run.arcade.cash > 0);
+}

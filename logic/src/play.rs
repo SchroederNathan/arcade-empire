@@ -753,7 +753,7 @@ fn ghost_answer(arcade: &Arcade, ui: &Ui, catalog: &Catalog) -> Option<(Ghost, b
         _ => return None,
     };
     let def = catalog.item(&item)?;
-    let affordable = moving.is_some() || arcade.item_price(def) <= arcade.cash;
+    let affordable = moving.is_some() || arcade.offer_price(catalog, def) <= arcade.cash;
     let memo = &ui.ghost;
     let kept = memo.known
         && memo.revision == arcade.revision

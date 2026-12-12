@@ -599,3 +599,63 @@ fn a_wall_drag_shows_how_many_walls_it_builds_or_removes() {
     ui.dragging = false;
     assert_eq!(label(&arcade, &ui), (String::new(), true));
 }
+
+#[test]
+fn shop_and_preview_show_the_same_recovery_prices_as_building() {
+    let mut arcade = Arcade::starter(&common::tuning());
+    arcade.cash = 0;
+    let ui = Ui {
+        tool: Tool::Place {
+            item: "cabinet_retro".into(),
+            rotation: Rotation::default(),
+        },
+        hover: Tile::new(22, 34),
+        hovering: true,
+        ..Ui::default()
+    };
+    let offer = hud(&arcade, &ui, 0);
+    let row = offer.shop.iter().find(|r| r.id == "cabinet_retro").unwrap();
+    assert!(row.affordable && row.detail.contains("Loaner"));
+    assert!(offer.ghost_ok && offer.active_name.contains("loaner"));
+    assert_eq!((row.price, offer.active_price), (0, 0));
+    let id = place(&mut arcade, "cabinet_retro", 22, 34);
+    let selected = hud(&arcade, &selecting(id), 0).selected;
+    assert!(selected.name.contains("Loaner"));
+    assert_eq!(selected.sell_price, 0);
+    let next = hud(&arcade, &ui, 0);
+    assert_eq!(next.active_price, 236);
+    assert!(!next.ghost_ok);
+
+    let mut bare = Arcade::starter(&common::tuning());
+    bare.cash = 0;
+    bare.apply(
+        &common::catalog(),
+        &common::tuning(),
+        Command::RemoveFloor {
+            from: Arcade::START_ROOM.0,
+            to: Arcade::START_ROOM.1,
+        },
+    )
+    .unwrap();
+    let floor = hud(
+        &bare,
+        &Ui {
+            tool: Tool::Floor {
+                style: Arcade::START_FLOOR.into(),
+            },
+            dragging: true,
+            drag_from: Tile::new(24, 37),
+            drag_to: Tile::new(24, 38),
+            ..Ui::default()
+        },
+        0,
+    );
+    let row = floor
+        .shop
+        .iter()
+        .find(|r| r.id == Arcade::START_FLOOR)
+        .unwrap();
+    assert_eq!((row.price, floor.active_price), (0, 0));
+    assert!(row.affordable && floor.drag_ok);
+    assert_eq!(floor.drag_label, "+2 floor tiles · $0");
+}

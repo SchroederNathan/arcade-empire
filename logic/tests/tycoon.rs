@@ -2059,7 +2059,7 @@ fn a_version_3_save_loads_with_level_1_machines_the_same_cash_and_an_income_rate
     assert!(text.contains("\"version\":3"));
     let upgraded = save::decode(&text).unwrap();
     assert_eq!(upgraded.version, save::VERSION);
-    assert_eq!(save::VERSION, 5);
+    assert_eq!(save::VERSION, 6);
     assert_eq!(upgraded.objects.split(',').count(), 2);
     assert_eq!(upgraded.cash, arcade.cash, "the cash is not changed");
     assert_eq!((upgraded.golden_tokens, upgraded.franchise_stars), (0, 0));
