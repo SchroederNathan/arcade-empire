@@ -782,3 +782,24 @@ fn a_loaner_and_a_paid_copy_keep_their_resale_values_after_a_reload() {
     again.apply(&r.catalog, &r.tuning, Command::Sell { id: 2 }).unwrap();
     assert_eq!(again.cash, before + 100);
 }
+
+#[test]
+fn version_six_keeps_local_progress_and_starts_a_fresh_accounting_minute() {
+    let r = common::rules();
+    let active = busy_arcade();
+    let mut old = arcade_empire_logic::save::SaveV6::from(decode(&encode(&active, 0.)).unwrap().venue);
+    old.vip_ticks = 100;
+    old.league.tier = 1;
+    old.league.left = 88;
+    old.league.score = 52;
+    old.venue.hype = 67;
+    old.venue.fevers = 3;
+    let saved = decode(&exact_game::json::to_string(&old).unwrap()).unwrap();
+    assert_eq!(saved.version, VERSION);
+    let back = restore(&saved, &r.catalog, &r.perks).unwrap();
+    assert_eq!(back.league, old.league);
+    assert_eq!((back.hype.charge, back.hype.fevers_triggered), (67.0, 3));
+    assert_eq!(back.crowd.vip_ticks, 100);
+    assert_eq!(back.ledger.minute_ticks, 0);
+    assert_eq!(back.cash, active.cash);
+}

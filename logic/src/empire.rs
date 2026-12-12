@@ -60,20 +60,49 @@ pub struct Branch {
 
 #[derive(Clone, Debug, Default, PartialEq, Data)]
 pub struct Portfolio {
-    venues: Vec<Save>,
+    venues: Vec<Archive>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Data)]
+struct Archive {
+    record: Save,
+    owned: Vec<crate::perks::Owned>,
+    rate: i64,
+}
+
+impl Archive {
+    /// Compute eligibility with the same catalog and condition checks as an
+    /// actual visit, once per branch instead of every frame.
+    fn read(text: &str, catalog: &Catalog, perks: &Perks) -> Result<Self, String> {
+        let record = save::decode(text)?;
+        let venue = save::restore(&record, catalog, perks)?;
+        Ok(Self {
+            record,
+            owned: venue.perks,
+            rate: venue.ledger.base_income_per_minute,
+        })
+    }
 }
 
 impl Portfolio {
-    fn venue(&self, slot: usize) -> Option<&Save> {
-        self.venues.iter().find(|v| district(v.location) == slot)
+    fn venue(&self, slot: usize) -> Option<&Archive> {
+        self.venues
+            .iter()
+            .find(|v| district(v.record.location) == slot)
     }
 
-    pub fn store(&mut self, slot: usize, text: &str) -> Result<(), String> {
-        let saved = save::decode(text)?;
-        if district(saved.location) != slot {
+    pub fn store(
+        &mut self,
+        slot: usize,
+        text: &str,
+        catalog: &Catalog,
+        perks: &Perks,
+    ) -> Result<(), String> {
+        let saved = Archive::read(text, catalog, perks)?;
+        if district(saved.record.location) != slot {
             return Err("Wrong district in branch save.".into());
         }
-        self.venues.retain(|v| district(v.location) != slot);
+        self.venues.retain(|v| district(v.record.location) != slot);
         self.venues.push(saved);
         Ok(())
     }
@@ -108,21 +137,10 @@ impl Portfolio {
                     row.level = arcade.level;
                     row.cash = arcade.cash;
                 } else if let Some(v) = saved {
-                    row.level = v.level;
-                    row.cash = v.cash;
-                    let owned = v
-                        .perks
-                        .iter()
-                        .zip(&v.perk_levels)
-                        .filter_map(|(id, &level)| {
-                            Some(crate::perks::Owned {
-                                id: id.clone(),
-                                level: level.min(perks.get(id)?.max_level),
-                            })
-                        })
-                        .collect::<Vec<_>>();
+                    row.level = v.record.level;
+                    row.cash = v.record.cash.saturating_add(v.record.pending.max(0));
                     row.banked =
-                        save::away(v, v.income_per_minute, now_ms, tuning, perks, &owned).earned;
+                        save::away(&v.record, v.rate, now_ms, tuning, perks, &v.owned).earned;
                 }
                 row
             })
@@ -149,12 +167,16 @@ impl Portfolio {
             return Err("Choose another location.".into());
         }
         let checkpoint = save::encode(arcade, now_ms);
-        let departing = save::decode(&checkpoint)?;
+        let departing = Archive::read(&checkpoint, catalog, perks)?;
         let message = if let Some(saved) = self.venue(slot) {
+            let saved = &saved.record;
             let mut back = save::restore(saved, catalog, perks)?;
             // Settle the local till before copying the live boost clock. The shared clock
             // already ran down while the owner was managing the other branch.
-            back.ledger.lifetime_earned = arcade.ledger.lifetime_earned;
+            back.ledger.lifetime_earned = arcade
+                .ledger
+                .lifetime_earned
+                .saturating_add(saved.pending.max(0));
             let earned = save::welcome_back(&mut back, saved, now_ms, tuning, perks).earned;
             let other_takings = arcade
                 .ledger
@@ -193,7 +215,7 @@ impl Portfolio {
             )
         };
         self.venues
-            .retain(|v| ![slot, from].contains(&district(v.location)));
+            .retain(|v| ![slot, from].contains(&district(v.record.location)));
         self.venues.push(departing);
         Ok((checkpoint, message))
     }

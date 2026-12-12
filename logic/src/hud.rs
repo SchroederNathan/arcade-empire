@@ -800,7 +800,7 @@ pub fn snapshot(
             .collect(),
         franchise: FranchiseHud {
             unlocked: arcade.franchise_unlocked(),
-            location: arcade.location + 1,
+            location: crate::empire::district(arcade.location) as u32 + 1,
             stars: arcade.franchise_stars,
             pending_stars,
             bonus_pct: star_bonus(arcade.franchise_stars),

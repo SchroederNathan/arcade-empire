@@ -56,6 +56,8 @@ pub struct Options {
     #[live]
     pub paused: bool,
     #[live]
+    pub at_menu: bool,
+    #[live]
     pub muted: bool,
     #[restart]
     pub restart: bool,
@@ -274,7 +276,11 @@ impl Game for ArcadeEmpire {
         keep(w, input);
         let mut beat = Beat::default();
         play(w, input, &gestures, &mut beat);
-        simulate(w, &mut beat);
+        // Keep the save handshake and presentation live behind the start
+        // menu without using the player's remaining tournament or Fever time.
+        if !args.at_menu {
+            simulate(w, &mut beat);
+        }
         sound(w, beat, args.muted);
         scene::sync(w);
         audio::step(w);
@@ -723,7 +729,7 @@ fn keep(w: &mut World, input: &Input) {
             if let Some(archive) = text.strip_prefix("venue ") {
                 if let Some((slot, record)) = archive.split_once(' ') {
                     if let Ok(slot) = slot.parse::<usize>() {
-                        if session.portfolio.store(slot, record).is_err() {
+                        if session.portfolio.store(slot, record, catalog, perks).is_err() {
                             player.ui.say("Unable to load a saved branch.", tick);
                         }
                     }

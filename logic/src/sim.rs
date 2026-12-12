@@ -575,13 +575,13 @@ impl Arcade {
             Some(HypeChange::FeverEnd { earned }) => events.push(Event::FeverEnd { earned }),
             None => {}
         }
+        // Boosts use the shared clock. Payroll, usage and tournament time
+        // advance only while this venue is being managed.
         if clock.tick > 0 && clock.tick % u64::from(clock.hz) == 0 {
             self.ledger.elapse(1);
-            if self.league.left > 0 {
-                self.league.left -= 1;
-                self.dirty += 1;
-            }
         }
+        self.ledger.minute_ticks = self.ledger.minute_ticks.saturating_add(1);
+        let second = self.ledger.minute_ticks % clock.hz == 0;
         let ctx = StepCtx {
             catalog,
             tuning,
@@ -595,14 +595,18 @@ impl Arcade {
         }
         self.step_staff(catalog, perks, &covered, clock, dice, &mut events);
         self.pay_pops(clock, &mut events);
-        if clock.tick > 0 && clock.tick % u64::from(clock.hz) == 0 {
+        if second {
             self.insights.sample(&self.objects, catalog, &self.crowd);
+            if self.league.left > 0 {
+                self.league.left -= 1;
+                self.dirty += 1;
+            }
         }
         self.crowd
             .customers
             .retain(|customer| customer.activity != Activity::Leaving || customer.is_walking());
-        let minute = u64::from(clock.hz) * 60;
-        if clock.tick > 0 && clock.tick % minute == 0 {
+        if self.ledger.minute_ticks >= clock.hz * 60 {
+            self.ledger.minute_ticks = 0;
             let upkeep = self.upkeep_per_minute(catalog);
             let pay = wages(perks, &self.perks);
             self.charge(LedgerReason::Upkeep, upkeep);
@@ -613,6 +617,7 @@ impl Arcade {
             if previous != self.ledger.base_income_per_minute {
                 self.dirty += 1;
             }
+            goals::respect_capacity(self, tuning.max_items, perks, combos.combos.len());
             goals::on_minute(self, net);
             self.hype.close_minute();
         }

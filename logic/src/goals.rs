@@ -378,6 +378,25 @@ pub fn activate_all(arcade: &mut Arcade, catalog: &Catalog, perks: &Perks) {
     arcade.board.unsettled = false;
 }
 
+/// A venue built from a blueprint can already be at the physical limit
+/// when a contract starts. Let it qualify at the next minute boundary.
+/// A claim alone still cannot finish the next contract.
+pub(crate) fn respect_capacity(arcade: &mut Arcade, max_items: u32, perks: &Perks, combos: usize) {
+    for (lane, state) in arcade.board.lanes.iter_mut().enumerate() {
+        let Some(goal) = def(lane, state.rank) else { continue };
+        let limit = match goal.metric {
+            Metric::FloorTiles => i64::from(Arcade::PLOT_SIZE).pow(2),
+            Metric::Machines | Metric::FoodItems | Metric::DecorItems | Metric::MaxedMachines => i64::from(max_items),
+            Metric::MachineLevels => i64::from(max_items) * i64::from(MAX_LEVEL - 1),
+            Metric::Staff => perks.perks.iter().filter(|p| p.kind == "staff")
+                .map(|p| i64::from(p.max_level)).sum(),
+            Metric::ActiveCombos => combos as i64,
+            _ => continue,
+        };
+        state.baseline = state.baseline.min((limit - i64::from(goal.target)).max(0));
+    }
+}
+
 /// A whole minute closed with this net income. A contract that counts minutes counts it.
 pub fn on_minute(arcade: &mut Arcade, net: i64) {
     if arcade.board.unsettled {

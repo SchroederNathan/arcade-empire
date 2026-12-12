@@ -154,7 +154,7 @@ bun run exact:pin
 | `logic/src/crowd.rs`, `staff.rs`, `sim.rs`, `path.rs`, `goals.rs` | Customers, visible walking staff, street walks, simulation tick, A* paths, 3-lane Contract Board |
 | `logic/src/empire.rs`, `blueprint.rs` | District specialties, branch visits, layout pricing and construction |
 | `logic/src/themes.rs`, `league.rs`, `insights.rs` | Permanent themes, seasonal competition, recent machine and guest activity |
-| `logic/src/save.rs` | Compact versioned saves (v1 through v6) and offline earnings |
+| `logic/src/save.rs` | Compact versioned saves (v1 through v7) and offline earnings |
 | `logic/src/iso.rs`, `pick.rs`, `view.rs`, `gesture.rs` | Projection, sprite-silhouette picking, camera, taps, long-press carries, drags, and pinches |
 | `logic/src/scene.rs`, `hud.rs`, `lib.rs` | Diffed sprites, interior wall cutaways, moving street traffic, bloom light pools, particles, chiptune audio, the HUD record, and the game tick |
 | `logic/tests/` | Hostless tests for each module, 60-minute bot economy pacing, and the whole world |
@@ -171,7 +171,7 @@ The HUD persists the active game, a separate record for each inactive district a
 
 Offline and inactive branches earn 50% of their measured base net for up to eight hours before perk bonuses. The first completed minute starts the rate. A profitable minute weighs one third in the moving average. A loss stops passive earnings. Sales of earning machines and price changes clear the old rate. Fever and the two-minute double cash boost only increase active takings.
 
-`logic/src/save.rs` reads versions 1 through 6, including legacy 24 by 24 plots. Version 6 wraps the packed version 5 venue. An older save restores the existing venue and has no dormant locations. Prior locations erased by older releases cannot be recovered. To change the format, add a new record type, a conversion and a test loading the previous format.
+`logic/src/save.rs` reads versions 1 through 7, including legacy 24 by 24 plots. Version 6 wraps the packed version 5 venue. Version 7 also saves the local payroll clock, partial receipts, costs and Fever state. Pending jackpots pay their base amount once when a venue reopens. An older save restores the existing venue and has no dormant locations. Prior locations erased by older releases cannot be recovered. To change the format, add a new record type, a conversion and a test loading the previous format.
 
 ## Known limits
 

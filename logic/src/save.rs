@@ -20,7 +20,7 @@ use crate::plot::{Plot, Wall};
 use crate::tuning::Tuning;
 use exact_game::{json, Data};
 
-pub const VERSION: u32 = 6;
+pub const VERSION: u32 = 7;
 
 /// The only field that every version of the save shares.
 #[derive(Clone, Debug, Default, PartialEq, Data)]
@@ -248,11 +248,48 @@ pub struct SaveV6 {
 
 impl From<SaveV5> for SaveV6 {
     fn from(venue: SaveV5) -> Self {
-        Self { version: VERSION, venue, ..Self::default() }
+        Self { version: 6, venue, ..Self::default() }
     }
 }
 
-impl std::ops::Deref for SaveV6 {
+/// Format 7 resumes a venue partway through a trading minute. Customers
+/// leave on unload, so outstanding jackpots settle once at their base value.
+#[derive(Clone, Debug, Default, PartialEq, Data)]
+pub struct SaveV7 {
+    pub version: u32,
+    pub venue: SaveV5,
+    pub loaner: bool,
+    pub vip_ticks: u64,
+    pub league: crate::league::League,
+    pub fever: crate::hype::HypeState,
+    pub pending: i64,
+    pub ticks: u32,
+    pub gross: i64,
+    pub base: i64,
+    pub costs: i64,
+    pub parts: i64,
+}
+
+impl From<SaveV6> for SaveV7 {
+    fn from(old: SaveV6) -> Self {
+        let fever = crate::hype::HypeState {
+            charge: old.venue.hype.min(100) as f32,
+            fevers_triggered: old.venue.fevers,
+            ..Default::default()
+        };
+        Self {
+            version: VERSION,
+            venue: old.venue,
+            loaner: old.loaner,
+            vip_ticks: old.vip_ticks,
+            league: old.league,
+            fever,
+            ..Self::default()
+        }
+    }
+}
+
+impl std::ops::Deref for SaveV7 {
     type Target = SaveV5;
 
     fn deref(&self) -> &SaveV5 {
@@ -260,13 +297,13 @@ impl std::ops::Deref for SaveV6 {
     }
 }
 
-impl std::ops::DerefMut for SaveV6 {
+impl std::ops::DerefMut for SaveV7 {
     fn deref_mut(&mut self) -> &mut SaveV5 {
         &mut self.venue
     }
 }
 
-pub type Save = SaveV6;
+pub type Save = SaveV7;
 
 /// The most bytes that `encode` lets a save take in the host's string, quotes and escapes
 /// counted. The host refuses a string of more than 16,384 bytes.
@@ -811,12 +848,19 @@ fn write(arcade: &Arcade, saved_at_ms: f64, renumber: bool) -> String {
         early_pops: arcade.early_pops,
         repairs: arcade.repairs,
     };
-    let save = SaveV6 {
+    let save = SaveV7 {
         version: VERSION,
         venue,
         loaner: arcade.loaner,
         vip_ticks: arcade.crowd.vip_ticks,
         league: arcade.league.clone(),
+        fever: arcade.hype.clone(),
+        pending: arcade.pops.iter().map(|p| p.amount).sum(),
+        ticks: ledger.minute_ticks,
+        gross: ledger.minute_operating_income,
+        base: ledger.minute_base_income,
+        costs: ledger.minute_operating_expense,
+        parts: ledger.minute_repairs,
     };
     json::to_string(&save).unwrap_or_default()
 }
@@ -832,24 +876,29 @@ pub fn decode(text: &str) -> Result<Save, String> {
             .map(SaveV4::from)
             .map(SaveV5::from)
             .map(SaveV6::from)
+            .map(SaveV7::from)
             .map_err(damaged),
         2 => json::from_str::<SaveV2>(text)
             .map(SaveV3::from)
             .map(SaveV4::from)
             .map(SaveV5::from)
             .map(SaveV6::from)
+            .map(SaveV7::from)
             .map_err(damaged),
         3 => json::from_str::<SaveV3>(text)
             .map(SaveV4::from)
             .map(SaveV5::from)
             .map(SaveV6::from)
+            .map(SaveV7::from)
             .map_err(damaged),
         4 => json::from_str::<SaveV4>(text)
             .map(SaveV5::from)
             .map(SaveV6::from)
+            .map(SaveV7::from)
             .map_err(damaged),
-        5 => json::from_str::<SaveV5>(text).map(SaveV6::from).map_err(damaged),
-        6 => json::from_str(text).map_err(damaged),
+        5 => json::from_str::<SaveV5>(text).map(SaveV6::from).map(SaveV7::from).map_err(damaged),
+        6 => json::from_str::<SaveV6>(text).map(SaveV7::from).map_err(damaged),
+        7 => json::from_str(text).map_err(damaged),
         0 => Err("not a save: it has no version".into()),
         newer => Err(format!(
             "this save is version {newer}, and this game reads up to version {VERSION}"
@@ -976,8 +1025,14 @@ pub fn restore(save: &Save, catalog: &Catalog, perks: &Perks) -> Result<Arcade, 
         })
         .collect();
     arcade.jackpots = save.jackpots;
-    arcade.hype.fevers_triggered = save.fevers;
-    arcade.hype.charge = (save.hype as f32).clamp(0.0, 100.0);
+    arcade.hype = save.fever.clone();
+    arcade.hype.charge = arcade.hype.charge.clamp(0.0, 100.0);
+    arcade.ledger.minute_ticks = save.ticks;
+    arcade.ledger.minute_operating_income = save.gross.max(0);
+    arcade.ledger.minute_base_income = save.base.max(0);
+    arcade.ledger.minute_operating_expense = save.costs.max(0);
+    arcade.ledger.minute_repairs = save.parts.clamp(0, arcade.ledger.minute_operating_expense);
+    arcade.credit_cash(LedgerReason::Jackpot, save.pending.max(0));
     arcade.tickets_redeemed = save.tickets_redeemed;
     arcade.vips_served = save.vips;
     arcade.quick_fixes = save.fixes;

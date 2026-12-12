@@ -50,7 +50,7 @@ fn a_branch_keeps_its_own_till_and_cannot_duplicate_rewards_or_passive_income() 
     )
     .unwrap();
     let mut map = Portfolio::default();
-    map.store(0, &original).unwrap();
+    map.store(0, &original, &r.catalog, &r.perks).unwrap();
     assert_eq!(map.rows(&a, 60_000., &r.tuning, &r.perks)[0].banked, 10);
     map.travel(&mut a, 0, false, 60_000., &r.catalog, &r.tuning, &r.perks)
         .unwrap();
@@ -101,4 +101,78 @@ fn the_host_can_restore_a_dormant_branch_and_its_build_after_a_relaunch() {
         (a.location, a.objects.len(), a.level, a.franchise_stars),
         (0, 1, 10, 3)
     );
+}
+
+#[test]
+fn local_payroll_fever_and_pending_jackpots_resume_at_the_correct_venue() {
+    use arcade_empire_logic::crowd::Pop;
+    use arcade_empire_logic::sim::Clock;
+    let mut r = rules();
+    r.tuning.arrivals_per_appeal = 0.0;
+    let mut a = Arcade::starter(&r.tuning);
+    a.level = 10;
+    a.ledger.lifetime_earned = 150_000;
+    a.apply(
+        &r.catalog,
+        &r.tuning,
+        Command::Place {
+            item: "cabinet_retro".into(),
+            at: Arcade::START_ROOM.0,
+            rotation: Rotation::new(0),
+        },
+    )
+    .unwrap();
+    a.ledger.minute_ticks = 590;
+    a.ledger.minute_operating_income = 64;
+    a.ledger.minute_base_income = 52;
+    a.ledger.minute_operating_expense = 2;
+    a.ledger.minute_repairs = 2;
+    a.hype.fever_ticks = 193;
+    a.hype.fever_length = 250;
+    a.pops.push(Pop {
+        amount: 70,
+        until_tick: 710,
+        ..Pop::default()
+    });
+    let mut map = Portfolio::default();
+    map.travel(&mut a, 1, true, 0., &r.catalog, &r.tuning, &r.perks)
+        .unwrap();
+    for tick in 591..=605 {
+        a.step(
+            &r.catalog,
+            &r.tuning,
+            &r.perks,
+            &r.combos,
+            Clock { tick, hz: 10 },
+            &mut common::Lcg(1),
+        );
+    }
+    assert_eq!(a.ledger.minute_ticks, 15);
+    map.travel(&mut a, 0, false, 1500., &r.catalog, &r.tuning, &r.perks)
+        .unwrap();
+    assert_eq!(a.ledger.minute_ticks, 590);
+    assert_eq!(a.hype.fever_ticks, 193);
+    assert_eq!(a.ledger.lifetime_earned, 150_070);
+    assert_eq!(a.cash, 470);
+    for tick in 606..=615 {
+        a.step(
+            &r.catalog,
+            &r.tuning,
+            &r.perks,
+            &r.combos,
+            Clock { tick, hz: 10 },
+            &mut common::Lcg(1),
+        );
+    }
+    assert_eq!(a.cash, 462);
+    assert_eq!(a.ledger.last_operating_income, 64);
+    assert_eq!(a.ledger.last_operating_expense, 10);
+    assert_eq!(a.ledger.base_income_per_minute, 14);
+    a.objects.get_mut(1).unwrap().condition = 0.;
+    map.travel(&mut a, 1, false, 2500., &r.catalog, &r.tuning, &r.perks)
+        .unwrap();
+    assert_eq!(map.rows(&a, 62500., &r.tuning, &r.perks)[0].banked, 0);
+    map.travel(&mut a, 0, false, 62500., &r.catalog, &r.tuning, &r.perks)
+        .unwrap();
+    assert_eq!((a.cash, a.ledger.lifetime_earned), (462, 150_070));
 }

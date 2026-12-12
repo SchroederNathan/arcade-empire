@@ -82,6 +82,8 @@ pub fn grant_gift(id: &str) -> (i64, u32) {
 
 #[derive(Clone, Debug, Default, PartialEq, Data)]
 pub struct Ledger {
+    /// Active simulation ticks toward the next local payroll.
+    pub minute_ticks: u32,
     pub minute_operating_income: i64,
     pub minute_operating_expense: i64,
     pub last_operating_income: i64,

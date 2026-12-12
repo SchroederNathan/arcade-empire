@@ -468,3 +468,20 @@ fn claiming_a_goal_through_the_hud_awards_cash_and_spawns_feedback() {
     assert_eq!(published_number(&game, "cash"), cash);
     assert_eq!(game.world().resource::<Arcade>().board.claimed(), 1);
 }
+
+#[test]
+fn a_maximum_size_blueprint_can_finish_an_expansion_goal_at_the_next_minute() {
+    let mut game = Game::rich();
+    let plot = &mut game.arcade.plot;
+    for tile in plot.tiles().collect::<Vec<_>>() {
+        plot.own(tile);
+        plot.set_floor(tile, Some(Arcade::START_FLOOR));
+    }
+    game.jump(GROWTH, 5);
+    assert_eq!(game.progress(GROWTH), (0, 12));
+    game.arcade.ledger.minute_ticks = HZ * 60 - 1;
+    game.tick();
+    assert_eq!(game.progress(GROWTH), (12, 12));
+    game.claim(GROWTH).unwrap();
+    assert_eq!(game.progress(GROWTH), (0, 2));
+}

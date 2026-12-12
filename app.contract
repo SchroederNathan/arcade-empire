@@ -589,7 +589,7 @@ component ArcadeEmpire
 
   view
     main viewport-fit="cover" color-scheme="dark" width="100%" height="100%" overflow="hidden" background-color="#141026" color="#f8f5ff"
-      canvas surface=world(seed=7, paused=paused, muted=muted, restart=again) hatch="world-touch" touch-action="none" testId="world" width="100%" height="100%" position="relative" overflow="hidden" message=heard
+      canvas surface=world(seed=7, paused=paused, at_menu=(not started), muted=muted, restart=again) hatch="world-touch" touch-action="none" testId="world" width="100%" height="100%" position="relative" overflow="hidden" message=heard
         if started
           if panel != ""
             button press=closePanel testId="dismiss-panel" aria-label="Close panel" position="absolute" top=0 left=0 width="100%" height="100%" background-color="#09051c40" border="none" padding=0
