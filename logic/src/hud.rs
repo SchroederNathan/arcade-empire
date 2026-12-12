@@ -132,6 +132,7 @@ pub struct PerkRow {
 
 #[derive(Clone, Debug, Default, PartialEq, Data)]
 pub struct Hud {
+    pub testing: bool,
     pub cash: i64,
     /// Takings less upkeep, per hour, at the last whole minute's rate.
     pub income: i64,
@@ -526,6 +527,7 @@ pub fn snapshot(
     let star_bonus = |stars: u32| percent(PAY_PER_STAR * stars as f32).max(0) as u32;
     let pending_stars = arcade.stars_available();
     Hud {
+        testing: false,
         cash: arcade.cash,
         income: (arcade.ledger.last_operating_income - arcade.ledger.last_operating_expense) * 60,
         customers: arcade.guests_here() as u32,

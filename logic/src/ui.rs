@@ -106,6 +106,7 @@ pub enum HudMessage {
     Preset {
         name: String,
     },
+    ReturnToCareer,
     /// The host has no save. `now_ms` is its clock in milliseconds since 1970.
     Start {
         now_ms: f64,
@@ -179,6 +180,7 @@ impl HudMessage {
             ["preset", name] => Self::Preset {
                 name: (*name).to_owned(),
             },
+            ["return", "career"] => Self::ReturnToCareer,
             ["start", now] => Self::Start {
                 now_ms: now.parse().ok()?,
             },

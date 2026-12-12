@@ -374,6 +374,7 @@ impl Table<'_> {
             }
             HudMessage::DismissWelcome => self.ui.cheer.welcome.show = false,
             HudMessage::Preset { .. }
+            | HudMessage::ReturnToCareer
             | HudMessage::Start { .. }
             | HudMessage::Load { .. }
             | HudMessage::ZoomIn

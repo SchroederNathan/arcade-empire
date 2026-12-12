@@ -78,6 +78,8 @@ pub struct Player {
 /// What the world knows about the host's clock and the last save it sent.
 #[derive(Default, Resource)]
 pub struct Session {
+    /// An in-memory checkpoint while exploring test worlds. Only career data can be persisted.
+    pub career: Option<String>,
     /// The host answered `hello` with `start` or `load`.
     pub known: bool,
     /// The host's clock less the world's clock, in milliseconds.
@@ -679,6 +681,16 @@ fn keep(w: &mut World, input: &Input) {
                 let Some(preset) = presets::Preset::parse(&name) else {
                     continue;
                 };
+                if session.career.is_none() {
+                    let checkpoint = save::encode(&arcade, session.clock_offset_ms + world_ms);
+                    if session.known && (arcade.revision != session.saved_revision
+                        || arcade.cash != session.saved_cash || arcade.dirty != session.saved_dirty)
+                    {
+                        // Capture even a build made just before the player opened the demo.
+                        w.emit(format!("save {checkpoint}"));
+                    }
+                    session.career = Some(checkpoint);
+                }
                 let mut back = presets::build(preset, catalog, tuning, perks, combos);
                 back.revision = arcade.revision + 1;
                 back.paths_revision = back.revision;
@@ -692,7 +704,12 @@ fn keep(w: &mut World, input: &Input) {
                 framed_preset = Some((preset, centre));
                 continue;
             }
+            let returning = text == "return career";
             let (now_ms, loaded) = match HudMessage::parse(text) {
+                Some(HudMessage::ReturnToCareer) => {
+                    let Some(checkpoint) = session.career.clone() else { continue };
+                    (session.clock_offset_ms + world_ms, Some(checkpoint))
+                }
                 Some(HudMessage::Start { now_ms }) => (now_ms, None),
                 Some(HudMessage::Load { now_ms, text }) => (now_ms, Some(text)),
                 _ => continue,
@@ -714,6 +731,10 @@ fn keep(w: &mut World, input: &Input) {
             });
             match restored {
                 Ok((mut back, away)) => {
+                    session.career = None;
+                    if returning {
+                        framed_preset = Some((presets::Preset::Starter, floor_centre(&back)));
+                    }
                     back.revision = arcade.revision + 1;
                     back.paths_revision = back.revision;
                     *arcade = back;
@@ -753,7 +774,7 @@ fn keep(w: &mut World, input: &Input) {
             if tick % hz == 1 {
                 w.emit("hello");
             }
-        } else {
+        } else if session.career.is_none() {
             let rebuilt = arcade.revision != session.saved_revision
                 || arcade.board.claimed() != session.saved_goal;
             let changed =
@@ -1140,7 +1161,7 @@ fn publish(w: &World) {
     ) else {
         return;
     };
-    let hud = hud::snapshot(
+    let mut hud = hud::snapshot(
         &w.resource::<Arcade>(),
         &w.resource::<Player>().ui,
         catalog,
@@ -1150,6 +1171,7 @@ fn publish(w: &World) {
         w.tick(),
         ArcadeEmpire::HZ,
     );
+    hud.testing = w.resource::<Session>().career.is_some();
     w.publish_record(&hud);
 }
 
