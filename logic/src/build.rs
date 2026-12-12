@@ -1,6 +1,7 @@
 //! Construction: every change to the land, the floor, the walls and the placed items is one
 //! `Command`. `Arcade::apply` checks a command, charges for it, and records how to undo it.
 use crate::arcade::Arcade;
+use crate::blueprint::Blueprint;
 use crate::catalog::{Behavior, Catalog, ItemDef, SurfaceDef};
 use crate::grid::{Edge, Rotation, Tile};
 use crate::ledger::LedgerReason;
@@ -74,6 +75,9 @@ pub enum Command {
         edge: Edge,
         open: bool,
     },
+    ApplyBlueprint {
+        plan: Box<Blueprint>,
+    },
     Undo,
 }
 
@@ -94,6 +98,7 @@ pub enum Refusal {
     ItemOnFloor,
     BlocksEntrance,
     Unreachable { item: String },
+    BlueprintExtraItem { item: String },
     NoSuchObject,
     NoWall,
     NeedsFloorOnBothSides,
@@ -141,6 +146,9 @@ impl Refusal {
             Self::ItemOnFloor => "Move the item off this floor first.".into(),
             Self::BlocksEntrance => "That would block the entrance.".into(),
             Self::Unreachable { item } => format!("Customers could not reach the {item}."),
+            Self::BlueprintExtraItem { item } => {
+                format!("The plan has no spot for your {item}. Sell it first or use another plan.")
+            }
             Self::NoSuchObject => "That item is gone.".into(),
             Self::NoWall => "There is no wall here.".into(),
             Self::NeedsFloorOnBothSides => "A wall needs floor on both sides.".into(),
@@ -331,7 +339,7 @@ impl Arcade {
         }
     }
 
-    fn floor_cost(&self, floor: &SurfaceDef, tiles: &[Tile]) -> i64 {
+    pub(crate) fn floor_cost(&self, floor: &SurfaceDef, tiles: &[Tile]) -> i64 {
         let free = self.free_floor_tiles(floor);
         let covered = tiles
             .iter()
@@ -539,20 +547,8 @@ impl Arcade {
         Ok((plan, plot))
     }
 
-    /// Whether an item can stand at a place. `moving` names the placed item that is being
-    /// moved, so that it does not collide with itself.
-    pub fn can_place(
-        &self,
-        catalog: &Catalog,
-        item: &str,
-        at: Tile,
-        rotation: Rotation,
-        moving: Option<u32>,
-    ) -> Result<(), Refusal> {
-        let def = catalog.item(item).ok_or(Refusal::UnknownItem)?;
-        let covered = self.objects.covered(catalog, moving);
-        let footprint: Vec<Tile> = def.tiles(at, rotation).collect();
-        for tile in &footprint {
+    fn check_footprint(&self, footprint: &[Tile], covered: &[Tile]) -> Result<(), Refusal> {
+        for tile in footprint {
             if !self.plot.contains(*tile) {
                 return Err(Refusal::OutsidePlot);
             }
@@ -564,8 +560,8 @@ impl Arcade {
             }
         }
         if footprint.len() > 1 {
-            for a in &footprint {
-                for b in &footprint {
+            for a in footprint {
+                for b in footprint {
                     if let Some(edge) = Edge::between(*a, *b) {
                         if self.plot.wall(edge).is_some() {
                             return Err(Refusal::Occupied);
@@ -582,6 +578,46 @@ impl Arcade {
         if footprint.iter().any(|tile| inside_doors.contains(tile)) {
             return Err(Refusal::BlocksEntrance);
         }
+        Ok(())
+    }
+
+    /// Validate a whole room in one pass. A simultaneous swap can be legal even when
+    /// neither machine could move first. All customers must still be able to play.
+    pub(crate) fn check_layout(&self, catalog: &Catalog) -> Result<(), Refusal> {
+        let covered = self.objects.covered(catalog, None);
+        if covered.windows(2).any(|pair| pair[0] == pair[1]) {
+            return Err(Refusal::Occupied);
+        }
+        let reach = self.reach(&covered);
+        for placed in self.objects.iter() {
+            let def = catalog.item(&placed.item).ok_or(Refusal::UnknownItem)?;
+            let body: Vec<Tile> = def.tiles(placed.at, placed.rotation).collect();
+            self.check_footprint(&body, &[])?;
+            if def.behavior() != Some(Behavior::Decoration)
+                && !def.interaction_tiles(placed.at, placed.rotation).iter().any(|spot| {
+                    self.plot.open_to(&body, *spot) && reach.contains(*spot)
+                })
+            {
+                return Err(Refusal::Unreachable { item: def.name.clone() });
+            }
+        }
+        Ok(())
+    }
+
+    /// Whether an item can stand at a place. `moving` names the placed item that is being
+    /// moved, so that it does not collide with itself.
+    pub fn can_place(
+        &self,
+        catalog: &Catalog,
+        item: &str,
+        at: Tile,
+        rotation: Rotation,
+        moving: Option<u32>,
+    ) -> Result<(), Refusal> {
+        let def = catalog.item(item).ok_or(Refusal::UnknownItem)?;
+        let covered = self.objects.covered(catalog, moving);
+        let footprint: Vec<Tile> = def.tiles(at, rotation).collect();
+        self.check_footprint(&footprint, &covered)?;
         let mut after = covered.clone();
         after.extend(&footprint);
         after.sort_unstable();
@@ -850,6 +886,13 @@ impl Arcade {
                     return Err(refusal);
                 }
                 Ok(0)
+            }
+            Command::ApplyBlueprint { plan } => {
+                let (plot, objects, price) = plan.prepare(self, catalog, tuning)?;
+                let price = self.afford(price)?;
+                self.plot = plot;
+                self.objects = objects;
+                Ok(price)
             }
             Command::Undo => Err(Refusal::NothingToUndo),
         }

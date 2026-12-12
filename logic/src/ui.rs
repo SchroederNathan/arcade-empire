@@ -126,7 +126,9 @@ pub enum HudMessage {
 impl HudMessage {
     /// Parses `tool place cabinet_retro`, `rotate`, `undo` and the other HUD messages.
     pub fn parse(text: &str) -> Option<Self> {
-        if text.starts_with("venue ") { return None; }
+        if text.starts_with("venue ") || text.starts_with("plan ") {
+            return None;
+        }
         if let Some(rest) = text.strip_prefix("load ") {
             let (now, save) = rest.split_once(' ')?;
             return Some(Self::Load {

@@ -153,7 +153,15 @@ shape LeagueHud
   trophies: string
   next: string
 
+shape PlanHud
+  saved: bool
+  items: number
+  floors: number
+  price: number
+  reason: string
+
 shape Hud
+  plan: PlanHud
   league: LeagueHud
   branches: Branch[]
   testing: bool
@@ -389,6 +397,8 @@ component ArcadeEmpire
   state confirmTheme = ""
   state saved = "" persist
   state confirmBranch = -1
+  state confirmPlan = ""
+  state blueprint = "" persist
   state branch0 = "" persist
   state branch1 = "" persist
   state branch2 = "" persist
@@ -447,6 +457,8 @@ component ArcadeEmpire
         postMessage(`start ${round(time.epochAtZero + performanceNow())}`, "world")
       else
         postMessage(`load ${round(time.epochAtZero + performanceNow())} ${saved}`, "world")
+      if blueprint != ""
+        postMessage(`plan load ${blueprint}`, "world")
       if branch0 != ""
         postMessage(`venue 0 ${branch0}`, "world")
       if branch1 != ""
@@ -459,6 +471,8 @@ component ArcadeEmpire
         postMessage(`venue 4 ${branch4}`, "world")
       if branch5 != ""
         postMessage(`venue 5 ${branch5}`, "world")
+    else if m.startsWith("blueprint ")
+      blueprint = m.slice(10)
     else if m.startsWith("venue 0 ")
       branch0 = m.slice(8)
     else if m.startsWith("venue 1 ")
@@ -517,6 +531,27 @@ component ArcadeEmpire
       panel = ""
     else
       confirmBranch = slot
+
+  action previewPlan
+    confirmPlan = ""
+    postMessage("plan preview", "world")
+    panel = "plan"
+
+  action savePlan
+    if hud.plan.saved and confirmPlan != "replace"
+      confirmPlan = "replace"
+    else
+      postMessage("plan save", "world")
+      confirmPlan = ""
+      haptic("success")
+
+  action applyPlan
+    if confirmPlan == "apply"
+      postMessage(`plan apply ${hud.plan.price}`, "world")
+      confirmPlan = ""
+      panel = ""
+    else
+      confirmPlan = "apply"
 
   action show(p: string)
     confirmBranch = -1
@@ -877,6 +912,39 @@ component ArcadeEmpire
                     row gap=5 align-items="center" background-color="#261949" padding="0 9px" border="1px solid #9884e6" border-radius=5
                       text "MORE" class=Display letter-spacing=1 font-size=15 color="#ffda63"
                       image "assets/ui/arrow_up.png" alt="" rotate="180deg" width=14 height=14 image-rendering="pixelated"
+
+            if panel == "plan"
+              column testId="blueprint" class=PixelPanel pointer-events="auto" margin-left=drawerLeft margin-right=drawerRight margin-bottom=8 padding=12 gap=9 max-height=(twoDown ? "210px" : "382px") overflow-y="scroll" animation=drawerAnim -exact-exit-animation=drawerExit
+                row align-items="center" gap=8
+                  image "assets/ui/nav_build.png" alt="" width=24 height=24 image-rendering="pixelated"
+                  column flex=1 min-width=0 gap=3
+                    text (hud.testing ? "Test blueprint" : "Empire blueprint") font-size=16 font-weight=800 color="#52e5ff"
+                    text (hud.testing ? "Cleared on leaving this test world." : "One saved layout shared by all branches.") font-size=12 color="#cfc4ea"
+                  button press=closePanel testId="plan-close" aria-label="Close blueprint" class=PixelBtn width=44 min-height=44 background-color="#23183d" border="2px solid #7c65b8"
+                    image "assets/ui/act_close.png" alt="" width=18 height=18 image-rendering="pixelated"
+                column gap=6 padding=10 background-color="#101b37" border="1px solid #42739c" border-radius=4
+                  if hud.plan.saved
+                    text `Saved · ${hud.plan.items} ${hud.plan.items == 1 ? "item" : "items"} · ${hud.plan.floors} floor tiles` testId="plan-summary" font-size=14 font-weight=800 color="#f8f5ff"
+                  else
+                    text "Save your current room, then rebuild it in any arcade." font-size=14 font-weight=700 color="#f8f5ff"
+                  text "Reuses matching items at their current levels. Buys missing items, land and finishes. The plan must include every item you own here." font-size=12 color="#cfc4ea"
+                  if hud.plan.saved
+                    if hud.plan.reason != ""
+                      text hud.plan.reason testId="plan-reason" font-size=13 font-weight=700 color="#ffd23f"
+                    else
+                      text `Build cost ${money(hud.plan.price)} · Available ${money(hud.cash)}` testId="plan-cost" class=Tabular font-size=13 font-weight=800 color=(hud.plan.price <= hud.cash ? "#6bff95" : "#ffd23f")
+                if confirmPlan != ""
+                  text (confirmPlan == "replace" ? "Replace the saved blueprint with this layout?" : "Replace this floor, walls and doors? You can undo the build.") font-size=13 font-weight=700 color="#ffd23f"
+                row gap=8 flex-wrap="wrap"
+                  if confirmPlan != "apply"
+                    button press=savePlan testId="plan-save" class=PixelBtn flex=1 min-height=44 padding=8 background-color="#132741" border="2px solid #52e5ff"
+                      text (confirmPlan == "replace" ? "Confirm replace" : (hud.plan.saved ? "Replace plan" : "Save blueprint")) font-size=13 font-weight=800 color="#52e5ff"
+                  if hud.plan.saved and hud.plan.reason == "" and confirmPlan != "replace"
+                    button press=applyPlan testId="plan-apply" disabled=(hud.plan.price > hud.cash) class=PixelBtn flex=1 min-height=44 padding=8 background-color=(hud.plan.price <= hud.cash ? "#6bff95" : "#23183d") border="2px solid #6bff95"
+                      text (confirmPlan == "apply" ? `Confirm ${money(hud.plan.price)}` : "Build here") font-size=13 font-weight=800 color=(hud.plan.price <= hud.cash ? "#140d24" : "#cfc4ea")
+                  if confirmPlan != ""
+                    button press=previewPlan testId="plan-cancel" class=PixelBtn flex=1 min-height=44 padding=8 background-color="#23183d" border="2px solid #7c65b8"
+                      text "Cancel" font-size=13 font-weight=800 color="#f8f5ff"
 
             if panel == "build"
               column testId="build" class=PixelPanel pointer-events="auto" margin-left=drawerLeft margin-right=drawerRight margin-bottom=8 padding=10 gap=8 max-height=sheetHeight overflow-y="scroll" position="relative" animation=drawerAnim -exact-exit-animation=drawerExit

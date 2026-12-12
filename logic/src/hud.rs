@@ -152,6 +152,7 @@ pub struct PerkRow {
 #[derive(Clone, Debug, Default, PartialEq, Data)]
 pub struct Hud {
     pub branches: Vec<crate::empire::Branch>,
+    pub plan: crate::blueprint::PlanHud,
     pub league: crate::league::LeagueHud,
     pub testing: bool,
     pub cash: i64,
@@ -662,6 +663,7 @@ pub fn snapshot(
     let pending_stars = arcade.stars_available();
     Hud {
         branches: Vec::new(),
+        plan: crate::blueprint::PlanHud::default(),
         league: arcade.league.hud(arcade.level),
         testing: false,
         cash: arcade.cash,
