@@ -567,3 +567,78 @@ test "A saved blueprint can rebuild a room after a reload and undo the purchase"
   tap "build-undo"
   clock +300
   expect state hud.items == 0
+
+test "District Tour unlocks, switches routes and offers only matching machines"
+  clock +500
+  tap "btn-play"
+  tap "nav-manage"
+  tap "manage-tour"
+  expect text "tour-show" == "Opening act"
+  expect tree has "tour-locked"
+  expect disabled "tour-spotlight"
+  expect disabled "tour-house"
+  tap "tour-close"
+  tap "nav-manage"
+  tap "preset-small"
+  clock +500
+  tap "tour-live"
+  tap "tour-spotlight"
+  clock +500
+  expect state hud.tour.route == 1
+  tap "tour-house"
+  clock +500
+  expect state hud.tour.route == 2
+  tap "tour-games"
+  expect tree has "shop-cabinet_retro"
+  expect tree missing "shop-claw_plush"
+  expect disabled "shop-prism"
+  tap "back-to-tour"
+  tap "tour-map"
+  expect text "tour-total" == "Shows won · 0/114"
+  expect tree has "tour-district-5"
+  tap "tour-branches"
+  expect tree has "franchise-panel"
+
+test "Festival shows the last district challenge and the items for its live combo"
+  clock +500
+  tap "btn-play"
+  tap "nav-manage"
+  tap "preset-festival"
+  clock +500
+  expect text "hud-level" == "LV 25"
+  tap "tour-live"
+  expect text "tour-show" == "Silver ball social"
+  expect state hud.tour.combo_live == true
+  tap "tour-recipe"
+  expect tree has "tour-requirements"
+  expect enabled "shop-orbit"
+  expect enabled "shop-neon_sign"
+  tap "back-to-tour"
+  tap "tour-house"
+  clock +5000
+  expect state hud.tour.house_score >= 1
+  tap "tour-spotlight"
+  clock +300
+  expect state hud.tour.house_score >= 1
+  tap "tour-close"
+  tap "return-career"
+  clock +300
+  expect state hud.tour.stage == 0
+  expect state hud.tour.route == 0
+
+test "A small phone keeps the tour close button and both bookings reachable" on web
+  size 320x568
+  prefer prefers-reduced-motion reduce
+  clock +600
+  tap "start-preset-small"
+  clock +500
+  tap "tour-live"
+  clock +400
+  expect layout "tour-close" right <= 320
+  expect layout "tour-map" width >= 44
+  expect layout "tour-spotlight" height >= 44
+  tap "tour-house"
+  clock +300
+  expect state hud.tour.route == 2
+  tap "tour-close"
+  expect tree has "tour-live"

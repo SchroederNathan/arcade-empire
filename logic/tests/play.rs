@@ -1105,3 +1105,34 @@ fn the_plan_of_the_wall_tool_is_kept_until_the_layout_or_the_edges_change() {
     play::remember(&bench.arcade, &mut bench.ui, &catalog);
     assert!(!bench.ui.wall.known);
 }
+
+#[test]
+fn the_last_tour_claim_crowns_the_career_once_and_keeps_the_arcade_playable() {
+    use arcade_empire_logic::tour::{ALL, STAGES};
+
+    let mut game = start();
+    post(&mut game, "start 100000");
+    {
+        let mut arcade = game.world_mut().resource_mut::<Arcade>();
+        arcade.level = 25;
+        arcade.tour.honors = ALL & !1;
+        arcade.tour.stage = STAGES - 1;
+    }
+    post(&mut game, "tour spotlight");
+    let prize = {
+        let mut arcade = game.world_mut().resource_mut::<Arcade>();
+        let status = arcade.tour.hud(arcade.location, arcade.level);
+        assert!(status.open && !status.ready && status.target > 0);
+        arcade.tour.score = status.target;
+        arcade.golden_tokens + status.tokens
+    };
+    post(&mut game, "tour claim");
+    assert!(published_text(&game, "toast").contains("Empire Crown"));
+    assert_eq!(game.world().resource::<Arcade>().tour.honors, ALL);
+    post(&mut game, "tour claim");
+    assert_eq!(game.world().resource::<Arcade>().golden_tokens, prize);
+    post(&mut game, "tool place cabinet_retro");
+    tap_tile(&mut game, 22, 34);
+    assert_eq!(objects(&game).len(), 1);
+    assert_eq!(game.world().resource::<Arcade>().tour.honors, ALL);
+}

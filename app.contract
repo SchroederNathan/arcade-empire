@@ -9,6 +9,8 @@ shape ShopRow
   affordable: bool
   active: bool
   combo_hint: bool
+  featured: bool
+  house_item: bool
 
 shape Performance
   uses: number
@@ -133,6 +135,41 @@ shape Branch
   level: number
   cash: number
   banked: number
+  tour_stage: number
+  honored: bool
+  reward: string
+
+shape TourHud
+  stage: number
+  total: number
+  name: string
+  district: string
+  slot: number
+  level: number
+  open: bool
+  route: number
+  focus: string
+  collection: string
+  machines: number
+  house_combo: string
+  recipe: string
+  combo_live: bool
+  next: string
+  shows_won: number
+  spotlight_rule: string
+  house_rule: string
+  spotlight_score: number
+  spotlight_target: number
+  house_score: number
+  house_target: number
+  points: number
+  target: number
+  ready: bool
+  tokens: number
+  earned: number
+  reward: string
+  done: bool
+  complete: bool
 
 shape LeagueHud
   season: string
@@ -161,6 +198,7 @@ shape PlanHud
 shape Hud
   plan: PlanHud
   league: LeagueHud
+  tour: TourHud
   branches: Branch[]
   testing: bool
   presented: bool
@@ -445,6 +483,9 @@ component ArcadeEmpire
   derive sheetReserve = hideScore ? 84 : (vp.height < 540 ? 190 : (showGoal and not twoAcross ? 310 : 236))
   derive sheetHeight = twoDown ? "calc(100% - env(viewport-segment-top 0 1) - 150px - var(--exact-safe-area-inset-bottom))" : `min(448px, calc(100% - ${sheetReserve}px - var(--exact-safe-area-inset-bottom) - var(--exact-safe-area-inset-top)))`
   derive compactShop = shortWide or twoDown or hideScore
+  derive needsCombo = hud.tour.house_combo != "" and not hud.tour.combo_live
+  derive tourHint = hud.tour.route == 2 and needsCombo ? "Build combo" : (hud.tour.route == 1 and hud.tour.machines == 0 ? "Add games" : "")
+  derive tourLive = hud.tour.open and not (hud.testing and hud.league.entered)
   derive canFranchise = hud.franchise.unlocked and hud.franchise.pending_stars > 0
 
   action heard(m: string)
@@ -518,6 +559,11 @@ component ArcadeEmpire
   action choose(c: string)
     postMessage(c, "world")
     panel = ""
+
+  action visitBranches
+    confirmBranch = -1
+    manageTab = "franchise"
+    panel = "manage"
 
   action branchAction(slot: number, owned: bool)
     if owned or confirmBranch == slot
@@ -858,6 +904,89 @@ component ArcadeEmpire
                 button press=show("cup") testId="goals-cup" class=PixelBtn min-height=44 padding=8 background-color="#132741" border="2px solid #52e5ff"
                   text `Seasonal tournament · ${hud.league.season}` font-size=13 font-weight=800 color="#52e5ff"
 
+                button press=show("tour") testId="goals-tour" class=PixelBtn min-height=44 padding=8 background-color="#321f50" border="2px solid #ffda63"
+                  text `District Tour · Trophies ${hud.tour.earned}/${hud.branches.length}` font-size=13 font-weight=800 color="#ffda63"
+
+            if panel == "tour"
+              column testId="tour" class=PixelPanel pointer-events="auto" margin-left=drawerLeft margin-right=drawerRight margin-bottom=8 padding=10 gap=8 max-height=sheetHeight animation=drawerAnim -exact-exit-animation=drawerExit
+                row gap=8 align-items="center" flex-shrink=0
+                  image (hud.tour.complete ? "assets/districts/crown.png" : `assets/districts/${hud.tour.slot}.png`) alt="" width=48 height=48 image-rendering="pixelated"
+                  column flex=1 min-width=0 gap=1
+                    text `${hud.tour.district}  ·  ${hud.tour.done ? "TOUR WON" : `${narrow ? "" : "SHOW "}${hud.tour.stage + 1}/${hud.tour.total}`}` class=Tabular font-size=11 font-weight=800 color="#d7c1ff"
+                    text (hud.tour.complete ? "Empire Crown" : (hud.tour.done ? "Trophy won!" : hud.tour.name)) testId="tour-show" class=Display font-size=25 color="#ffda63"
+                  button press=show("tour-road") testId="tour-map" aria-label="View district trophies and progress" class=PixelBtn padding=6 min-width=48 min-height=44 background-color="#321f50" border="2px solid #ffda63"
+                    row align-items="center" gap=3
+                      image "assets/ui/trophy.png" alt="" width=16 height=16 image-rendering="pixelated"
+                      text `${hud.tour.earned}/${hud.branches.length}` class=Display font-size=18 color="#ffda63"
+                  button press=closePanel testId="tour-close" aria-label="Close District Tour" class=CabinetKey
+                    image "assets/ui/act_close.png" alt="" width=20 height=20 image-rendering="pixelated"
+                column testId="tour-body" gap=8 overflow-y="scroll" min-height=0 padding-bottom=3
+                  if hud.tour.done
+                    column class=PixelCard border="2px solid #ffda63" gap=8 padding=12 align-items="center" background-color="#2b1a4d"
+                      image (hud.tour.complete ? "assets/districts/crown.png" : `assets/districts/${hud.tour.slot}.png`) alt="" width=88 height=88 image-rendering="pixelated"
+                      text (hud.tour.complete ? "Arcade Empire complete!" : `${hud.tour.district} champion`) testId="tour-victory" class=Display font-size=25 text-align="center" color="#ffda63"
+                      text hud.tour.reward font-weight=800 font-size=13 color="#6bff95" text-align="center"
+                      text (hud.tour.complete ? "Every district is yours. Your crown stands outside every arcade. Keep building and competing for cups." : "This trophy boosts all your arcades. Win all six districts for the Empire Crown.") font-size=13 color="#f8f5ff" text-align="center"
+                    button press=show("tour-road") testId="tour-next-district" class=PixelBtn min-height=44 background-color="#ffda63" border="2px solid #fff3a8"
+                      text (hud.tour.complete ? "See your trophies" : "Choose the next district") class=Display font-size=21 color="#190e30"
+                  else
+                    if hud.tour.ready
+                      button press=runSuccess("tour claim") testId="tour-claim" class=PixelBtn min-height=48 padding=6 background-color="#ffda63" border="2px solid #fff3a8"
+                        text `Claim ${tokens(hud.tour.tokens)}${hud.tour.next == "" ? " + trophy" : ""}` class=Display font-size=22 color="#190e30"
+                    else if not hud.tour.open
+                      text `Unlock at LV ${hud.tour.level} · Play games and finish contracts to earn XP.` testId="tour-locked" font-size=13 font-weight=700 color="#ffda63"
+                    else
+                      text `${hud.tour.route == 0 ? "Pick one way to win" : "Switch freely. Both scores are saved"} · +${tokens(hud.tour.tokens)}` font-size=12 font-weight=700 color="#f8f5ff"
+                    TourRoute(id="spotlight", title=`Spotlight · ${hud.tour.collection}`, detail=`2 per paid ${hud.tour.collection} play · ${hud.tour.spotlight_rule}`, accent="#76efff", fill="#10374b", score=hud.tour.spotlight_score, target=hud.tour.spotlight_target, active=(hud.tour.route == 1), missing=(hud.tour.machines == 0), locked=(not hud.tour.open), pick=run("tour spotlight"))
+                    TourRoute(id="house", title="House · All games", detail=`1 per paid play · ${hud.tour.house_rule}`, accent="#ff94d9", fill="#44173e", score=hud.tour.house_score, target=hud.tour.house_target, active=(hud.tour.route == 2), missing=needsCombo, locked=(not hud.tour.open), pick=run("tour house"))
+                    if hud.tour.house_combo != ""
+                      button press=show("tour-build") testId="tour-recipe" class=PixelBtn padding=7 min-height=44 background-color="#341739" border="2px solid #ff94d9"
+                        text (hud.tour.combo_live ? `House · ${hud.tour.house_combo} active ✓` : `House needs ${hud.tour.house_combo} · See recipe`) font-size=13 font-weight=800 color=(hud.tour.combo_live ? "#6bff95" : "#ffb7e4")
+                    button press=show("tour-games") testId="tour-games" class=PixelBtn padding=6 min-height=44 background-color="#112943" border="2px solid #52e5ff"
+                      row align-items="center" gap=6
+                        image "assets/ui/nav_shop.png" alt="" width=21 height=21 image-rendering="pixelated"
+                        text (hud.tour.machines == 0 ? `Shop ${hud.tour.collection} games for Spotlight` : `See ${hud.tour.collection} games · ${hud.tour.machines} placed`) font-weight=800 font-size=13 color="#89edff"
+                    text "Spotlight brings fans to your featured games. Only plays at this arcade count. Finish either route to advance." font-size=12 color="#d7c9f7"
+                    text (hud.tour.next != "" ? `Up next · ${hud.tour.next}` : `Trophy · ${hud.tour.reward}`) font-size=12 font-weight=700 color="#ffda63"
+
+            if panel == "tour-road" or panel == "tour-games" or panel == "tour-build"
+              column testId="tour-guide" class=PixelPanel pointer-events="auto" margin-left=drawerLeft margin-right=drawerRight margin-bottom=8 padding=10 gap=8 max-height=sheetHeight animation=drawerAnim -exact-exit-animation=drawerExit
+                row gap=8 align-items="center" flex-shrink=0
+                  button press=show("tour") testId="back-to-tour" aria-label="Back to District Tour" class=PixelBtn padding=8 min-height=44 background-color="#322155" border="2px solid #9884e6"
+                    text "‹ Tour" class=Display font-size=20 color="#f8f5ff"
+                  text (panel == "tour-road" ? "District trophies" : (panel == "tour-build" ? hud.tour.house_combo : `${hud.tour.collection} games`)) flex=1 min-width=0 class=Display font-size=23 color="#ffda63"
+                  button press=closePanel testId="tour-guide-close" aria-label="Close tour guide" class=CabinetKey
+                    image "assets/ui/act_close.png" alt="" width=20 height=20 image-rendering="pixelated"
+                if panel == "tour-road"
+                  row gap=8 align-items="center"
+                    image "assets/districts/crown.png" alt="" width=42 height=42 image-rendering="pixelated"
+                    column flex=1 min-width=0 gap=2
+                      text `Shows won · ${hud.tour.shows_won}/${hud.tour.total * hud.branches.length}` testId="tour-total" font-size=14 font-weight=800 color="#ffda63"
+                      text "Win all six trophies. Each bonus applies everywhere." font-size=12 color="#d7c9f7"
+                  column testId="districts" gap=6 overflow-y="scroll" min-height=0 padding-bottom=3
+                    for b in hud.branches key=b.slot
+                      row class=PixelCard testId=`tour-district-${b.slot}` padding=7 gap=8 align-items="center" border=(b.honored ? "2px solid #ffda63" : (b.current ? "2px solid #52e5ff" : "2px solid #514477"))
+                        image `assets/districts/${b.slot}.png` alt="" width=44 height=44 image-rendering="pixelated" opacity=(b.owned ? 1 : 0.6)
+                        column flex=1 min-width=0 gap=3
+                          row align-items="center" justify-content="space-between" gap=4 flex-wrap="wrap"
+                            text b.name class=Display font-size=20 color=(b.current ? "#76efff" : "#f8f5ff")
+                            text (b.honored ? "WON" : (b.owned ? `${b.tour_stage}/${hud.tour.total}` : `LV ${b.unlock}`)) font-size=12 font-weight=800 color=(b.honored ? "#ffda63" : "#d7c9f7")
+                          text b.reward font-size=12 color=(b.honored ? "#6bff95" : "#d7c9f7")
+                          column height=5 background-color="#0e081f" border-radius=2 overflow="hidden"
+                            column height="100%" width=pct(b.tour_stage, hud.tour.total) background-color=(b.honored ? "#ffda63" : "#52e5ff")
+                  button press=visitBranches testId="tour-branches" class=PixelBtn min-height=44 background-color="#5ee886" border="2px solid #9cffb8"
+                    text "Open or visit a branch" class=Display font-size=20 color="#140d24"
+                else
+                  column testId="tour-items" gap=8 overflow-y="scroll" min-height=0 padding-bottom=3
+                    if panel == "tour-build"
+                      text "Keep this combo active to score on House. Choose one option for each part." font-size=13 font-weight=700 color="#ff94d9"
+                      text hud.tour.recipe testId="tour-requirements" font-size=12 color="#fffaff"
+                    else
+                      text "Book Spotlight to attract fans. Put these games where guests can reach them." font-size=13 color="#89edff"
+                    column display="grid" grid-template-columns="repeat(auto-fill, minmax(102px, 1fr))" gap=8 flex-shrink=0
+                      for r in hud.shop.filter(r => panel == "tour-build" ? r.house_item : r.featured) key=r.id
+                        ShopItem(r=r, pick=choose(`tool place ${r.id}`))
+
             if panel == "cup"
               column testId="cup" class=PixelPanel pointer-events="auto" margin-left=drawerLeft margin-right=drawerRight margin-bottom=8 padding=12 gap=8 max-height=sheetHeight overflow-y="scroll" animation=drawerAnim -exact-exit-animation=drawerExit
                 row align-items="center" gap=8
@@ -1002,10 +1131,15 @@ component ArcadeEmpire
                     text "Branch" font-size=12 font-weight=800 color=(manageTab == "franchise" ? "#140d24" : "#f8f5ff")
 
                 if manageTab == "overview"
-                  button press=show("cup") testId="manage-cup" class=PixelBtn min-height=44 padding=8 background-color="#132741" border="2px solid #52e5ff"
-                    row gap=6 align-items="center"
-                      image "assets/ui/trophy.png" alt="" width=18 height=18 image-rendering="pixelated"
-                      text (hud.level < 5 ? "Seasonal tournaments · LV 5" : `${hud.league.cup} · ${hud.league.season}`) font-size=13 font-weight=800 color="#52e5ff"
+                  row gap=6
+                    button press=show("tour") testId="manage-tour" class=PixelBtn flex=1 min-width=0 min-height=44 padding=4 background-color="#321f50" border="2px solid #ffda63"
+                      row gap=4 align-items="center"
+                        image (hud.tour.complete ? "assets/districts/crown.png" : `assets/districts/${hud.tour.slot}.png`) alt="" width=26 height=26 image-rendering="pixelated"
+                        text (hud.tour.ready ? "Claim show" : "District Tour") class=Display font-size=19 color="#ffda63"
+                    button press=show("cup") testId="manage-cup" class=PixelBtn flex=1 min-width=0 min-height=44 padding=4 background-color="#132741" border="2px solid #52e5ff"
+                      row gap=5 align-items="center"
+                        image "assets/ui/trophy.png" alt="" width=18 height=18 image-rendering="pixelated"
+                        text (hud.level < 5 ? "Cups · LV 5" : hud.league.cup) class=Display font-size=19 color="#52e5ff"
                   column padding=7 gap=4 border-radius=4 background-color="#100c29" border="1px solid #514477"
                     row gap=4 align-items="center" justify-content="space-between" flex-wrap="wrap"
                       text `${hud.items} ${hud.items == 1 ? "item" : "items"} · ${hud.served} ${hud.served == 1 ? "guest" : "guests"} served` testId="manage-totals" class=Tabular font-size=13 font-weight=700 color="#f8f5ff"
@@ -1036,6 +1170,8 @@ component ArcadeEmpire
                         text "Medium" font-size=12 font-weight=800 color="#ffd23f"
                       button press=loadPreset("large") testId="preset-large" aria-label="Load Large decorated test arcade" class=PixelBtn flex=1 min-height=44 padding=8 border="2px solid #ff4fd8" background-color="#40174a"
                         text "Large" font-size=12 font-weight=800 color="#ff4fd8"
+                    button press=loadPreset("festival") testId="preset-festival" aria-label="Try the level 25 Festival arcade" class=PixelBtn min-height=44 padding=6 border="2px solid #6bff95" background-color="#123824"
+                      text "Festival · LV 25 finale" class=Display font-size=19 color="#6bff95"
 
                 if manageTab == "combos"
                   column testId="combo-codex" gap=6
@@ -1115,18 +1251,23 @@ component ArcadeEmpire
                               text b.name testId=`district-${b.slot}` font-size=14 font-weight=800 color=(b.current ? "#52e5ff" : "#f8f5ff")
                               text b.specialty font-size=11 color="#cfc4ea"
                               if b.owned
-                                text `LV ${b.level} · ${money(b.cash)}${b.banked > 0 ? " · +" + money(b.banked) + " waiting" : ""}` font-size=11 font-weight=700 color="#6bff95"
+                                text `LV ${b.level} · ${money(b.cash)} · ${b.honored ? "Trophy" : `Tour ${b.tour_stage}/${hud.tour.total}`}${b.banked > 0 ? " · +" + money(b.banked) + " waiting" : ""}` font-size=11 font-weight=700 color="#6bff95"
                             if b.current
                               text "HERE" font-size=11 font-weight=800 color="#52e5ff"
                             else
                               button press=branchAction(b.slot, b.owned) testId=(b.slot == 1 ? "btn-franchise" : `branch-${b.slot}`) disabled=(not b.available) class=PixelBtn min-height=44 min-width=86 padding=8 background-color=(b.available ? "#5ee886" : "#23183d") border=(b.available ? "2px solid #9cffb8" : "2px solid #4d3d7a")
                                 text (b.owned ? "Visit" : (b.available ? "Open" : `LV ${b.unlock}`)) font-size=12 font-weight=800 color=(b.available ? "#140d24" : "#cfc4ea")
 
-            if not sheetOpen and hud.tool == "inspect" and not hud.heatmap and (hud.testing or hud.league.entered)
+            if not sheetOpen and hud.tool == "inspect" and not hud.heatmap and (hud.testing or hud.league.entered or tourLive)
               row margin-left=drawerLeft margin-right=drawerRight margin-bottom=8 gap=8 justify-content="center"
                 if hud.testing
                   button press=choose("return career") testId="return-career" aria-label="Test arcade · Return to my arcade" pointer-events="auto" class=PixelBtn padding=8 min-height=44 background-color="#3a2914" border="2px solid #ffd23f"
-                    text (hud.league.entered ? "Exit test" : "Test arcade · Return to my arcade") class=Display font-size=18 color="#ffd23f"
+                    text (hud.league.entered or tourLive ? "Exit test" : "Test arcade · Return to my arcade") class=Display font-size=18 color="#ffd23f"
+                if tourLive
+                  button press=show("tour") testId="tour-live" aria-label=`District Tour · ${hud.tour.name}` pointer-events="auto" class=PixelBtn padding=7 min-height=44 min-width=0 background-color="#28183e" border="2px solid #ffda63"
+                    row align-items="center" gap=5
+                      image `assets/districts/${hud.tour.slot}.png` alt="" width=24 height=24 image-rendering="pixelated"
+                      text (hud.tour.ready ? "Claim show" : (hud.tour.route == 0 ? "Book a show" : (tourHint != "" ? tourHint : `${hud.tour.route == 1 ? hud.tour.collection : "House"} · ${hud.tour.points}/${hud.tour.target}`))) testId="tour-status" class=Display font-size=18 color="#ffda63"
                 if hud.league.entered
                   button press=show("cup") testId="cup-live" aria-label=`${hud.league.season} · Open tournament` pointer-events="auto" class=PixelBtn padding=8 min-width=0 min-height=44 background-color="#21133c" border="2px solid #52e5ff"
                     row gap=6 align-items="center"
@@ -1235,6 +1376,30 @@ component GoalBanner
               if g.reward_tokens > 0
                 image "assets/ui/crown.png" alt="" width=14 height=14 image-rendering="pixelated"
                 text `${g.reward_tokens}` class=Tabular font-size=12 font-weight=800 color="#261343"
+
+component TourRoute
+  props
+    id: string
+    title: string
+    detail: string
+    accent: string
+    fill: string
+    score: number
+    target: number
+    active: bool
+    missing: bool
+    locked: bool
+    pick: action
+  view
+    button press=pick testId=`tour-${id}` disabled=(active or locked) aria-pressed=active aria-label=`${active ? "Playing" : "Book"} ${title}, ${score} of ${target}. ${detail}` class=PixelBtn padding=9 border="2px solid #645198" border-color=(active ? accent : "#715ca3") background-color=(active ? fill : "#21173e")
+      column width="100%" gap=5
+        row justify-content="space-between" align-items="center" gap=4
+          text title class=Display font-size=20 flex=1 min-width=0 color=accent
+          text `${score}/${target}` testId=`tour-score-${id}` class=Tabular font-size=12 font-weight=800 color="#fffaff"
+          text (locked ? "LOCKED" : (not active ? "BOOK" : (score >= target ? "WON" : (missing ? "PAUSED" : "LIVE")))) font-size=11 font-weight=800 color=(locked ? "#cfc4ea" : (active ? (missing and score < target ? "#ffda63" : "#6bff95") : accent)) padding-left=4
+        column height=6 background-color="#0e081f" border-radius=2 overflow="hidden"
+          column height="100%" width=pct(score, target) background-color=accent
+        text detail font-size=12 color="#f8f5ff"
 
 component SheetHeader
   props

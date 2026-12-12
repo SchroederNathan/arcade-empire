@@ -1247,6 +1247,7 @@ fn publish(w: &World) {
     let portfolio = if hud.testing { &session.demo } else { &session.portfolio };
     let now = session.clock_offset_ms + w.tick() as f64 * 1000.0 / f64::from(ArcadeEmpire::HZ);
     hud.branches = portfolio.rows(&w.resource::<Arcade>(), now, tuning, perks);
+    hud.tour.shows_won = hud.branches.iter().map(|b| b.tour_stage).sum();
     w.publish_record(&hud);
 }
 

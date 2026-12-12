@@ -629,3 +629,26 @@ fn shop_and_preview_show_the_same_recovery_prices_as_building() {
     assert!(row.affordable && floor.drag_ok);
     assert_eq!(floor.drag_label, "+2 floor tiles · $0");
 }
+
+#[test]
+fn tour_lists_only_featured_games_and_live_combo_ingredients() {
+    let r = common::rules();
+    let mut arcade = Arcade::starter(&r.tuning);
+    arcade.level = 25;
+    arcade.cash = 200_000;
+    arcade.tour.stage = arcade_empire_logic::tour::STAGES - 1;
+    place(&mut arcade, "prism", 21, 33);
+    place(&mut arcade, "orbit", 22, 33);
+    place(&mut arcade, "neon_sign", 23, 33);
+    refresh(&mut arcade);
+    let view = hud(&arcade, &Ui::default(), 1);
+    let row = |id: &str| view.shop.iter().find(|r| r.id == id).unwrap();
+    assert!(row("prism").featured && row("prism").house_item);
+    assert!(row("orbit").house_item && !row("orbit").featured);
+    assert!(!row("prize_counter").house_item);
+    assert_eq!(view.tour.machines, 1);
+    assert_eq!(view.tour.house_combo, "Pinball Wizard");
+    assert!(view.tour.recipe.contains("Orbit Pinball"));
+    assert!(view.tour.combo_live);
+    assert!(view.tour.next.is_empty());
+}

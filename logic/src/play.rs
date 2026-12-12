@@ -348,6 +348,32 @@ impl Table<'_> {
                     self.feedback.push(Feedback::Boosted);
                 }
             }
+            HudMessage::BookTour { route } => {
+                if self.manage(Order::BookTour { route }) {
+                    let tour = self.arcade.tour.hud(self.arcade.location, self.arcade.level);
+                    let message = if route == crate::tour::SPOTLIGHT {
+                        format!("Spotlight booked. {} fans are on the way!", tour.collection)
+                    } else {
+                        format!("House booked for {}.", tour.name)
+                    };
+                    self.ui.say(message, self.tick);
+                }
+            }
+            HudMessage::ClaimTour => {
+                let before = self.arcade.tour.hud(self.arcade.location, self.arcade.level);
+                if self.manage(Order::ClaimTour) {
+                    let message = if self.arcade.tour.honors == crate::tour::ALL {
+                        "All six trophies! The Empire Crown is yours.".to_owned()
+                    } else if self.arcade.tour.stage == crate::tour::STAGES {
+                        format!("{} trophy! {}.", before.district, before.reward)
+                    } else {
+                        format!("{} complete! +{} Golden Token{}", before.name, before.tokens,
+                            if before.tokens == 1 { "" } else { "s" })
+                    };
+                    self.ui.say(message, self.tick);
+                    self.feedback.push(Feedback::Boosted);
+                }
+            }
             HudMessage::EnterTournament => {
                 if self.manage(Order::EnterTournament) {
                     self.ui.say("Cup started! Combo games score double.", self.tick);

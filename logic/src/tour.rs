@@ -222,6 +222,12 @@ pub struct TourHud {
     pub route: u32,
     pub focus: String,
     pub collection: String,
+    pub machines: u32,
+    pub house_combo: String,
+    pub recipe: String,
+    pub combo_live: bool,
+    pub next: String,
+    pub shows_won: u32,
     pub spotlight_rule: String,
     pub house_rule: String,
     pub spotlight_score: u32,
@@ -297,6 +303,9 @@ impl Tour {
             hud.collection = event.feature.name.into();
             hud.spotlight_rule = event.spotlight.hint().into();
             hud.house_rule = event.house.hint().into();
+            if let Some(next) = show(location, self.stage + 1) {
+                hud.next = format!("{} · {} · LV {}", next.name, next.feature.name, next.level);
+            }
             hud.spotlight_target = event.target;
             hud.house_target = event.house_target;
             (hud.points, hud.target) = match self.route {

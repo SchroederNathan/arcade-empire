@@ -90,6 +90,8 @@ pub enum HudMessage {
     UseBoost {
         kind: String,
     },
+    BookTour { route: u32 },
+    ClaimTour,
     EnterTournament,
     FinishTournament,
     SetTheme { id: String },
@@ -172,6 +174,9 @@ impl HudMessage {
             ["boost", kind] => Self::UseBoost {
                 kind: (*kind).to_owned(),
             },
+            ["tour", "spotlight"] => Self::BookTour { route: crate::tour::SPOTLIGHT },
+            ["tour", "house"] => Self::BookTour { route: crate::tour::HOUSE },
+            ["tour", "claim"] => Self::ClaimTour,
             ["tournament", "enter"] => Self::EnterTournament,
             ["tournament", "finish"] => Self::FinishTournament,
             ["theme", id] => Self::SetTheme { id: (*id).to_owned() },

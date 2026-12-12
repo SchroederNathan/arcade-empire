@@ -56,6 +56,9 @@ pub struct Branch {
     pub level: u32,
     pub cash: i64,
     pub banked: i64,
+    pub tour_stage: u32,
+    pub honored: bool,
+    pub reward: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Data)]
@@ -127,6 +130,8 @@ impl Portfolio {
                     slot: slot as u32,
                     name: name.into(),
                     specialty: specialty.into(),
+                    honored: arcade.tour.has(slot),
+                    reward: crate::tour::REWARDS[slot].into(),
                     unlock,
                     current,
                     owned: current || saved.is_some(),
@@ -134,9 +139,11 @@ impl Portfolio {
                     ..Branch::default()
                 };
                 if current {
+                    row.tour_stage = arcade.tour.stage;
                     row.level = arcade.level;
                     row.cash = arcade.cash;
                 } else if let Some(v) = saved {
+                    row.tour_stage = v.record.tour.stage;
                     row.level = v.record.level;
                     row.cash = v.record.cash.saturating_add(v.record.pending.max(0));
                     row.banked =

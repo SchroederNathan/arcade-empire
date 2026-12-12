@@ -32,6 +32,8 @@ pub struct ShopRow {
     pub active: bool,
     /// One more of this item, in the right place, completes a combo that is not active now.
     pub combo_hint: bool,
+    pub featured: bool,
+    pub house_item: bool,
 }
 
 /// The selected item. `id` is 0 when nothing is selected.
@@ -148,6 +150,7 @@ pub struct Hud {
     pub branches: Vec<crate::empire::Branch>,
     pub plan: crate::blueprint::PlanHud,
     pub league: crate::league::LeagueHud,
+    pub tour: crate::tour::TourHud,
     pub testing: bool,
     pub cash: i64,
     /// Takings less upkeep and wages, per hour, at the last whole minute's rate.
@@ -252,6 +255,7 @@ pub fn unlocks_at(catalog: &Catalog, perks: &Perks, level: u32) -> String {
         .chain(staff)
         .filter(|(unlock, _)| *unlock == level)
         .map(|(_, name)| name.as_str())
+        .chain((level == 2).then_some("District Tour"))
         .chain(crate::league::TIERS.iter().filter(|t| t.0 == level).map(|t| t.1))
         .chain(crate::empire::DISTRICTS.iter()
             .filter(|(_, unlock, _)| *unlock == level && level > 1)
@@ -456,6 +460,14 @@ pub fn snapshot(
             &arcade.combos.active,
         ))
     };
+    let mut tour = arcade.tour.hud(arcade.location, arcade.level);
+    let installation = crate::tour::house_combo(arcade.location, tour.stage)
+        .and_then(|id| combos.get(id));
+    if let Some(combo) = installation {
+        tour.house_combo = combo.name.clone();
+        tour.recipe = recipe(combo, catalog);
+        tour.combo_live = arcade.combos.is_active(&combo.id);
+    }
     let row = |id: &str,
                name: &str,
                category: &str,
@@ -473,6 +485,8 @@ pub fn snapshot(
         affordable: i64::from(price) <= arcade.cash,
         active,
         combo_hint: level <= arcade.level && hints.iter().any(|hinted| hinted == id),
+        featured: false,
+        house_item: false,
     };
     let placing = |id: &str| matches!(&ui.tool, Tool::Place { item, .. } if item == id);
     let flooring = |id: &str| matches!(&ui.tool, Tool::Floor { style } if style == id);
@@ -481,7 +495,7 @@ pub fn snapshot(
         .iter()
         .map(|item| {
             let price = arcade.offer_price(catalog, item);
-            row(
+            let mut entry = row(
                 &item.id,
                 &item.name,
                 &item.category,
@@ -493,7 +507,15 @@ pub fn snapshot(
                 price.clamp(0, i64::from(u32::MAX)) as u32,
                 item.unlock_level,
                 placing(&item.id),
-            )
+            );
+            entry.featured = !tour.done && item.category == "arcade" && item.answers(&tour.focus);
+            if entry.featured {
+                tour.machines += arcade.objects.iter().filter(|o| o.item == item.id).count() as u32;
+            }
+            entry.house_item = installation.is_some_and(|combo| {
+                combo.needs.iter().any(|need| need.met_by(item))
+            });
+            entry
         })
         .collect();
     shop.extend(catalog.floors.iter().map(|floor| {
@@ -637,6 +659,7 @@ pub fn snapshot(
         branches: Vec::new(),
         plan: crate::blueprint::PlanHud::default(),
         league: arcade.league.hud(arcade.level),
+        tour,
         testing: false,
         cash: arcade.cash,
         income: (arcade.ledger.last_operating_income - arcade.ledger.last_operating_expense) * 60,
