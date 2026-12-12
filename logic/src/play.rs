@@ -234,6 +234,11 @@ impl Table<'_> {
     pub fn message(&mut self, message: HudMessage) {
         match message {
             HudMessage::Inspect => self.pick(Tool::Inspect),
+            HudMessage::ProfitMap => {
+                let enable = !self.ui.showing_heatmap();
+                self.pick(Tool::Inspect);
+                self.ui.heatmap = enable;
+            }
             HudMessage::Place { item } => match self.catalog.item(&item) {
                 None => self.ui.say(Refusal::UnknownItem.message(), self.tick),
                 Some(def) if def.unlock_level > self.arcade.level => {
@@ -859,6 +864,7 @@ pub fn remember(arcade: &Arcade, ui: &mut Ui, catalog: &Catalog) {
                 hover: ui.hover,
                 affordable,
                 allowed: ghost.allowed,
+                preview: None,
             };
         }
         None if ui.ghost.known => ui.ghost = GhostMemo::default(),
@@ -873,4 +879,31 @@ pub fn remember(arcade: &Arcade, ui: &mut Ui, catalog: &Catalog) {
     if let Some(memo) = wall {
         ui.wall = memo;
     }
+}
+
+/// Compare the carried layout to the one just refreshed by the simulation. Reuse
+/// the result until the ghost moves, without discovering or paying out a combo.
+pub fn preview_combos(
+    arcade: &Arcade,
+    ui: &mut Ui,
+    catalog: &Catalog,
+    defs: &crate::combos::Combos,
+) {
+    if !ui.ghost.allowed || ui.ghost.preview.is_some() {
+        return;
+    }
+    let mut layout = arcade.objects.clone();
+    match &ui.ghost.tool {
+        Tool::Move { id, rotation } => {
+            let Some(placed) = layout.get_mut(*id) else { return };
+            placed.at = ui.ghost.hover;
+            placed.rotation = *rotation;
+        }
+        Tool::Place { item, rotation } => {
+            layout.add(item, ui.ghost.hover, *rotation);
+        }
+        _ => return,
+    }
+    let (after, _) = crate::combos::evaluate(defs, catalog, &layout);
+    ui.ghost.preview = Some(crate::combos::Preview::between(&arcade.combos.active, &after));
 }

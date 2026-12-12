@@ -27,6 +27,7 @@ pub struct Arcade {
     pub plot: Plot,
     pub objects: Objects,
     pub crowd: Crowd,
+    pub insights: crate::insights::Insights,
     pub perks: Vec<Owned>,
     /// When true, the oldest Retro Cabinet was supplied free and has no base resale value.
     pub loaner: bool,

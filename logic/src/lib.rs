@@ -15,6 +15,7 @@ pub mod goals;
 pub mod grid;
 pub mod hud;
 pub mod hype;
+pub mod insights;
 pub mod iso;
 pub mod league;
 pub mod ledger;
@@ -204,6 +205,7 @@ impl Game for ArcadeEmpire {
         w.register::<scene::ContactShadow>();
         w.register::<scene::LevelPip>();
         w.register::<scene::ComboMark>();
+        w.register::<scene::ProfitMark>();
         w.register::<scene::LitterSprite>();
         w.register::<scene::JackpotSprite>();
         w.register::<scene::Trouble>();
@@ -1045,6 +1047,7 @@ fn simulate(w: &mut World, beat: &mut Beat) {
         beat.cues.push("fever_pulse");
     }
     let mut player = w.resource_mut::<Player>();
+    play::preview_combos(&arcade, &mut player.ui, catalog, combos);
     let mut effects = w.resource_mut::<scene::Effects>();
     let mut gate = w.resource_mut::<AudioGate>();
     let mut haptic = false;

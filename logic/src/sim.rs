@@ -454,7 +454,7 @@ impl Arcade {
         self.objects
             .iter()
             .filter_map(|placed| Some((placed, catalog.item(&placed.item)?)))
-            .map(|(placed, def)| (def.upkeep_per_minute as f32 * placed.stats().pay).round() as i64)
+            .map(|(placed, def)| placed.upkeep_per_minute(def))
             .sum()
     }
 
@@ -593,6 +593,9 @@ impl Arcade {
         }
         self.step_staff(catalog, perks, &covered, clock, dice, &mut events);
         self.pay_pops(clock, &mut events);
+        if clock.tick > 0 && clock.tick % u64::from(clock.hz) == 0 {
+            self.insights.sample(&self.objects, catalog, &self.crowd);
+        }
         self.crowd
             .customers
             .retain(|customer| customer.activity != Activity::Leaving || customer.is_walking());
@@ -998,6 +1001,7 @@ impl Arcade {
                         * customer.archetype.impatience();
                 }
                 if customer.patience <= 0.0 {
+                    self.insights.quit_queue();
                     customer.mood = (customer.mood - 20.0).max(0.0);
                     customer.emote = Some((Emote::Angry, ctx.clock.after(EMOTE_SECONDS)));
                     customer.activity = Activity::Choosing {
@@ -1072,6 +1076,7 @@ impl Arcade {
                     customer.emote = Some((emote, ctx.clock.after(EMOTE_SECONDS)));
                 }
                 let mood = customer.mood;
+                self.insights.departure(emote, customer.plays, mood);
                 customer.path = way_out.unwrap_or_default();
                 customer.activity = Activity::Leaving;
                 self.crowd.satisfaction = self.crowd.satisfaction * 0.9 + mood * 0.1;
@@ -1262,6 +1267,9 @@ impl Arcade {
         };
         placed.uses += 1;
         placed.earned += paid;
+        if paid > 0 {
+            self.insights.sale(object, paid);
+        }
         let was = placed.condition;
         placed.condition = (placed.condition - wear).max(0.0);
         if was > 0.0 && placed.condition == 0.0 {

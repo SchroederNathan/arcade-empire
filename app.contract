@@ -10,6 +10,14 @@ shape ShopRow
   active: bool
   combo_hint: bool
 
+shape Performance
+  seconds: number
+  gross: number
+  upkeep: number
+  repairs: number
+  profit: number
+  busy_pct: number
+
 shape Selected
   id: number
   item_id: string
@@ -20,6 +28,9 @@ shape Selected
   sell_price: number
   price: number
   price_step: number
+  price_effect: string
+  performance: Performance
+  waiting: number
   repair_cost: number
   broken: bool
   level: number
@@ -76,6 +87,7 @@ shape ComboRow
   id: string
   name: string
   riddle: string
+  recipe: string
   bonus: string
   discovered: bool
   active: bool
@@ -146,6 +158,11 @@ shape Hud
   active_name: string
   active_price: number
   ghost_ok: bool
+  preview_gains: string
+  preview_losses: string
+  heatmap: bool
+  queue_status: string
+  guest_feedback: string
   drag_label: string
   drag_ok: bool
   can_undo: bool
@@ -330,6 +347,7 @@ style Tabular
   font-variant-numeric="tabular-nums"
 
 fn money(n: number): string = n >= 1000000000 ? `$${formatNumber(n / 1000000000, "decimal", 2)}B` : (n >= 1000000 ? `$${formatNumber(n / 1000000, "decimal", 2)}M` : (n >= 100000 ? `$${formatNumber(n / 1000, "decimal", 1)}K` : `$${formatNumber(n, "decimal", 0)}`))
+fn netLabel(n: number): string = n < 0 ? `−${money(0 - n)}` : money(n)
 fn mins(sec: number): string = sec >= 60 ? `${ceil(sec / 60)}m` : `${sec}s`
 fn toolLabel(tool: string): string = tool == "place" ? "Drag ghost or tap a tile to place" : tool == "move" ? "Drag ghost or tap a tile to move" : tool == "floor" ? "Drag to expand floor & land" : tool == "erase" ? "Drag to remove floor" : tool == "land" ? "Drag grass to buy land" : tool == "wall" ? "Drag or tap to build walls · Rotate to flip" : tool == "door" ? "Tap any wall to toggle a doorway" : ""
 fn guests(n: number): string = n == 1 ? "1 guest" : `${n} guests`
@@ -625,6 +643,10 @@ component ArcadeEmpire
                   if hud.drag_label != ""
                     row padding-top=4 padding-bottom=4 padding-left=8 padding-right=8 border-radius=4 background-color="#0e081a" border=(hud.drag_ok ? "1px solid #6bff95" : "1px solid #ff8aa0")
                       text hud.drag_label testId="drag-quote" class=Tabular font-size=12 font-weight=700 color=(hud.drag_ok ? "#6bff95" : "#ff8aa0")
+                if hud.preview_gains != ""
+                  text `Gain · ${hud.preview_gains}` testId="combo-gains" font-size=12 font-weight=800 color="#6bff95"
+                if hud.preview_losses != ""
+                  text `Lose · ${hud.preview_losses}` testId="combo-losses" font-size=12 font-weight=800 color="#ff8aa0"
                 row gap=6 flex-wrap="wrap" align-items="center" justify-content="flex-end"
                   if hud.tool == "place"
                     button press=confirmPlace disabled=(not hud.ghost_ok) testId="tool-confirm" aria-label=`Place ${hud.active_name} for ${money(hud.active_price)}` class=PixelBtn flex=(shortWide ? "none" : 1) padding-top=8 padding-bottom=8 padding-left=8 padding-right=8 min-height=44 border=(hud.ghost_ok ? "2px solid #9cffb8" : "2px solid #4d3d7a") background-color=(hud.ghost_ok ? "#5ee886" : "#19112b")
@@ -657,13 +679,23 @@ component ArcadeEmpire
                         for s in [1, 2, 3, 4, 5] key=s
                           image (s == 5 and hud.selected.level >= 5 ? "assets/ui/crown.png" : "assets/ui/star.png") alt="" width=14 height=14 image-rendering="pixelated" opacity=(s <= hud.selected.level ? 1 : 0.28)
                         text `LV ${hud.selected.level}/${hud.selected.max_level}` testId="selected-level" class=Tabular font-size=11 font-weight=800 color="#ffd23f"
-                        if hud.selected.income_per_min > 0
-                          text `· ${money(hud.selected.income_per_min)}/min` class=Tabular font-size=11 font-weight=700 color="#6bff95"
                     text (hud.selected.broken ? "Broken. Repair it to open it again." : `Condition ${hud.selected.condition}% · ${plays(hud.selected.uses)} · ${money(hud.selected.earned)} earned`) testId="selected-stats" class=Tabular font-size=12 font-weight=600 color=(hud.selected.broken ? "#ff8aa0" : "#cfc4ea")
                     column width="100%" height=6 box-sizing="border-box" border-radius=2 background-color="#0e081a" border="1px solid #4d3d7a" overflow="hidden"
                       column height="100%" width=pct(hud.selected.condition, 100) background-color=(hud.selected.condition <= 25 ? "#ff5c7c" : (hud.selected.condition <= 60 ? "#ffd23f" : "#6bff95")) -exact-layout-transition=(still ? "none" : "180ms ease-out") transition=(still ? "none" : "background-color 180ms ease-out")
                   button press=run("deselect") testId="selected-close" aria-label="Close" class=PixelBtn padding=0 width=44 height=44 border="2px solid #7c65b8" background-color="#23183d"
                     image "assets/ui/act_close.png" alt="" width=18 height=18 image-rendering="pixelated"
+
+                if hud.selected.max_level > 0
+                  column testId="selected-performance" padding=7 gap=3 border-radius=4 background-color="#0e081a"
+                    if hud.selected.performance.seconds > 0
+                      row gap=8 flex-wrap="wrap" justify-content="space-between" align-items="center"
+                        text `${netLabel(hud.selected.performance.profit)} net · ${hud.selected.performance.seconds}s` testId="selected-net" class=Tabular font-size=13 font-weight=800 color=(hud.selected.performance.profit < 0 ? "#ff8aa0" : "#6bff95")
+                        text `${hud.selected.performance.busy_pct}% busy · ${hud.selected.waiting} waiting` class=Tabular font-size=12 font-weight=700 color=(hud.selected.waiting > 0 ? "#ffd23f" : "#52e5ff")
+                      text `${money(hud.selected.performance.gross)} sales · ${money(hud.selected.performance.upkeep)} upkeep · ${money(hud.selected.performance.repairs)} repairs` class=Tabular font-size=11 color="#cfc4ea"
+                    else
+                      text "Measuring sales and usage…" font-size=12 color="#cfc4ea"
+                else if hud.selected.waiting > 0
+                  text `${hud.selected.waiting} waiting` font-size=12 font-weight=700 color="#ffd23f"
 
                 if hud.selected.synergies.length > 0
                   row testId="selected-synergies" gap=6 flex-wrap="wrap" align-items="center"
@@ -675,18 +707,19 @@ component ArcadeEmpire
                 if hud.selected.max_level > 0
                   if hud.selected.level < hud.selected.max_level
                     button press=runSuccess("upgrade") disabled=(not hud.selected.affordable_upgrade) testId="selected-upgrade" aria-label=`Upgrade to level ${hud.selected.level + 1} for ${money(hud.selected.upgrade_cost)}` class=PixelBtn width="100%" min-height=44 padding-top=7 padding-bottom=7 padding-left=10 padding-right=10 border=(hud.selected.affordable_upgrade ? "2px solid #9cffb8" : "2px solid #4d3d7a") background-color=(hud.selected.affordable_upgrade ? "#5ee886" : "#19112b")
-                      row gap=8 align-items="center" justify-content="space-between" width="100%"
+                      row gap=6 flex-wrap="wrap" align-items="center" justify-content="space-between" width="100%"
                         row gap=6 align-items="center"
                           image "assets/ui/arrow_up.png" alt="" width=18 height=18 image-rendering="pixelated"
                           text `Upgrade LV ${hud.selected.level + 1} · ${money(hud.selected.upgrade_cost)}` class=Tabular font-size=13 font-weight=800 color=(hud.selected.affordable_upgrade ? "#140d24" : "#a89bc9")
                         if hud.selected.next_income_per_min > hud.selected.income_per_min
-                          text `${money(hud.selected.income_per_min)} -> ${money(hud.selected.next_income_per_min)}/m` class=Tabular font-size=12 font-weight=800 color=(hud.selected.affordable_upgrade ? "#140d24" : "#6bff95")
+                          text `~${money(hud.selected.next_income_per_min)}/min at 50% busy` class=Tabular font-size=11 font-weight=800 color=(hud.selected.affordable_upgrade ? "#140d24" : "#6bff95")
                   else
                     row testId="selected-maxed" width="100%" box-sizing="border-box" padding=8 gap=6 align-items="center" justify-content="center" border-radius=4 background-color="#2b1b4a" border="1px solid #ffd23f"
                       image "assets/ui/crown.png" alt="" width=16 height=16 image-rendering="pixelated"
                       text "MAX LEVEL 5 CABINET" font-size=12 font-weight=800 color="#ffd23f"
 
                 if hud.selected.price > 0
+                  text hud.selected.price_effect testId="price-effect" font-size=12 font-weight=600 color="#cfc4ea"
                   row gap=8 align-items="center" padding-top=4 padding-bottom=4 padding-left=8 padding-right=8 border-radius=4 background-color="#0e081a" border="1px solid #4d3d7a"
                     text "Play price" font-size=13 font-weight=600 color="#cfc4ea" flex=1
                     button press=run("price down") testId="price-down" aria-label="Lower price" class=PixelBtn padding=0 width=44 height=44 border="2px solid #7c65b8" background-color="#23183d"
@@ -879,6 +912,13 @@ component ArcadeEmpire
                       text `${hud.floor_tiles} floor · ${hud.owned_tiles} land` class=Tabular font-size=12 font-weight=700 color="#89edff"
                     text `Upkeep ${money(hud.upkeep)} and wages ${money(hud.wages)} a minute` testId="manage-costs" class=Tabular font-size=13 color="#cfc4ea"
                     text `Combos active: ${hud.combos_active} · Codex bonus: +${hud.combos_bonus_pct}% pay` class=Tabular font-size=12 font-weight=700 color="#ff4fd8"
+                  column padding=10 gap=5 border-radius=4 background-color="#0e081a" border="1px solid #4d3d7a"
+                    text hud.queue_status testId="manage-queue" font-size=13 font-weight=800 color="#ffd23f"
+                    text `Last 60s · ${hud.guest_feedback}` testId="manage-feedback" font-size=12 color="#f8f5ff"
+                    text "An angry face above a machine means the line is full." font-size=11 color="#cfc4ea"
+                    button press=choose("profit map") testId="manage-profit" aria-pressed=hud.heatmap class=PixelBtn min-height=44 padding=8 border="2px solid #52e5ff" background-color="#1d2b4f"
+                      text (hud.heatmap ? "Hide profit map" : "Show profit map") font-size=13 font-weight=800 color="#52e5ff"
+                    text "Machine net is sales less upkeep and repairs, before wages." font-size=11 color="#cfc4ea"
                   row gap=8 flex-wrap="wrap"
                     button press=run("repair all") testId="manage-repair-all" disabled=(not hud.has_worn) class=PixelBtn flex=1 min-height=44 padding=10 border=(not hud.has_worn ? "2px solid #4d3d7a" : "2px solid #ffd23f") background-color=(not hud.has_worn ? "#19112b" : "#6d2ee6")
                       row gap=6 align-items="center" justify-content="center"
@@ -907,6 +947,8 @@ component ArcadeEmpire
                     row justify-content="space-between" align-items="center"
                       text "COMBO CODEX" class=Display font-size=22 color="#ff4fd8"
                       text `+${hud.combos_bonus_pct}% permanent pay` class=Tabular font-size=12 font-weight=800 color="#6bff95"
+                    if hud.combos_found > 0
+                      text "Measure from one of the first items, edge to edge. Diagonals count. Each slot needs its own item." font-size=12 color="#cfc4ea"
                     for c in hud.combos key=c.id
                       row class=PixelCard padding=8 gap=8 align-items="center" border=(c.active ? "2px solid #6bff95" : (c.discovered ? "2px solid #ff4fd8" : "2px solid #4d3d7a")) background-color=(c.discovered ? "#23183d" : "#19112b")
                         image (c.discovered ? "assets/ui/combo_link.png" : "assets/ui/lock.png") alt="" width=20 height=20 image-rendering="pixelated"
@@ -915,6 +957,8 @@ component ArcadeEmpire
                             text (c.discovered ? c.name : "???") font-size=13 font-weight=800 color=(c.discovered ? "#ffd23f" : "#a89bc9")
                             if c.active
                               text "ACTIVE" font-size=10 font-weight=800 color="#140d24" background-color="#6bff95" padding-left=5 padding-right=5 border-radius=2
+                          if c.discovered
+                            text c.recipe font-size=12 color="#f8f5ff"
                           text (c.discovered ? c.bonus : c.riddle) font-size=11 color=(c.discovered ? "#6bff95" : "#cfc4ea")
 
                 if manageTab == "franchise"

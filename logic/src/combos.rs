@@ -354,3 +354,38 @@ pub fn evaluate(defs: &Combos, catalog: &Catalog, objects: &Objects) -> (Vec<Act
     }
     (active, bonuses)
 }
+
+/// Membership changes matter even if a second group keeps the same combo active.
+#[derive(Clone, Debug, Default, PartialEq, Data)]
+pub struct Preview {
+    pub gains: Vec<String>,
+    pub losses: Vec<String>,
+    pub gained: Vec<u32>,
+    pub lost: Vec<u32>,
+}
+
+impl Preview {
+    pub fn between(before: &[ActiveCombo], after: &[ActiveCombo]) -> Self {
+        fn added(old: &[ActiveCombo], new: &[ActiveCombo]) -> (Vec<String>, Vec<u32>) {
+            let mut ids = Vec::new();
+            let mut members = BTreeSet::new();
+            for combo in new {
+                let prior = old.iter().find(|c| c.id == combo.id);
+                let mut changed = false;
+                for member in &combo.members {
+                    if !prior.is_some_and(|c| c.members.binary_search(member).is_ok()) {
+                        members.insert(*member);
+                        changed = true;
+                    }
+                }
+                if changed {
+                    ids.push(combo.id.clone());
+                }
+            }
+            (ids, members.into_iter().collect())
+        }
+        let (gains, gained) = added(before, after);
+        let (losses, lost) = added(after, before);
+        Self { gains, losses, gained, lost }
+    }
+}

@@ -243,6 +243,17 @@ impl Crowd {
         waiting.into_iter().map(|(_, id)| id).collect()
     }
 
+    /// Queue sizes for floor alerts and the busiest line in Manage.
+    pub fn queue_lengths(&self) -> std::collections::BTreeMap<u32, u32> {
+        let mut lines = std::collections::BTreeMap::new();
+        for customer in &self.customers {
+            if let Activity::Waiting { object, .. } = customer.activity {
+                *lines.entry(object).or_default() += 1;
+            }
+        }
+        lines
+    }
+
     pub fn has_vip(&self) -> bool {
         self.customers
             .iter()

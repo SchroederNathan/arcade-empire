@@ -210,6 +210,12 @@ pub struct ComboMark {
     pub key: u64,
 }
 
+/// One tile on the profit map.
+#[derive(Default, Component)]
+pub struct ProfitMark {
+    pub key: u64,
+}
+
 #[derive(Default, Component)]
 pub struct LitterSprite {
     pub id: u32,
@@ -277,7 +283,7 @@ keyed_by_id!(
     LitterSprite.id,
     JackpotSprite.pop,
 );
-keyed_by_key!(ContactShadow, LevelPip, ComboMark);
+keyed_by_key!(ContactShadow, LevelPip, ComboMark, ProfitMark);
 
 fn layout_key(kind: LayoutKind, tile: Tile, slot: u8) -> u64 {
     ((kind as u64) << 48) | (tile_key(tile) << 8) | u64::from(slot)
@@ -698,6 +704,7 @@ pub fn sync(w: &mut World) {
     sync_staff(w);
     sync_shadows(w, &stands);
     sync_machine_overlays(w, &stands);
+    sync_profit_map(w, &stands);
     sync_alerts(w, &stands);
     sync_trouble(w, &stands);
     sync_popups(w);
@@ -778,33 +785,85 @@ fn sync_alerts(w: &mut World, stands: &[Stand]) {
         let Ok(atlas) = w.table::<Atlas>(atlas::TABLE) else {
             return;
         };
-        let Some(frame) = atlas.find("fx/wrench") else {
+        let Ok(tuning) = w.table::<Tuning>(crate::tuning::TABLE) else {
             return;
         };
+        let lines = w.resource::<Arcade>().crowd.queue_lengths();
         stands
             .iter()
-            .filter(|stand| stand.condition <= 0.0)
-            .map(|stand| Want {
-                key: u64::from(stand.id),
-                name: None,
-                position: Vec3::new(stand.centre.x, stand.centre.y + 44.0, stand.front + FX_BIAS),
-                sprite: atlas_sprite(atlas, frame, AlphaMode::Mask),
+            .filter_map(|stand| {
+                let (icon, height) = if stand.condition <= 0.0 {
+                    ("fx/wrench", 44.0)
+                } else if lines.get(&stand.id).is_some_and(|n| *n >= tuning.max_queue) {
+                    ("fx/angry", stand.height + 3.0)
+                } else {
+                    return None;
+                };
+                Some(Want {
+                    key: u64::from(stand.id),
+                    name: None,
+                    position: Vec3::new(stand.centre.x, stand.centre.y + height, stand.front + FX_BIAS),
+                    sprite: atlas_sprite(atlas, atlas.find(icon)?, AlphaMode::Mask),
+                })
             })
             .collect()
     };
     reconcile::<AlertBadge>(w, wanted);
 }
 
+/// A solid green, striped red or dashed blue footprint stays readable beside
+/// the cabinet. Use the same live window as its inspector, including repairs.
+fn sync_profit_map(w: &mut World, stands: &[Stand]) {
+    let mut marks = Vec::new();
+    if w.resource::<Player>().ui.showing_heatmap() {
+        let arcade = w.resource::<Arcade>();
+        let Ok(atlas) = w.table::<Atlas>(atlas::TABLE) else {
+            return;
+        };
+        for stand in stands.iter().filter(|stand| stand.levels) {
+            let name = match arcade.insights.performance(stand.id).profit.signum() {
+                1 => "ui/tile_ok",
+                -1 => "ui/tile_bad",
+                _ => "ui/tile_buy",
+            };
+            for tile in &stand.tiles {
+                let Some((transform, mut sprite)) = tile_sprite(atlas, name, *tile, COMBO_Z + 0.1) else {
+                    continue;
+                };
+                sprite.alpha = AlphaMode::Blend;
+                marks.push(Want {
+                    key: tile_key(*tile),
+                    name: None,
+                    position: transform.position,
+                    sprite,
+                });
+            }
+        }
+    }
+    reconcile::<ProfitMark>(w, marks);
+}
+
 /// The light pools under the items that glow. A pool is brighter while a customer plays and
 /// during a Fever.
 fn sync_floor_lights(w: &mut World, stands: &[Stand]) {
     let fever = w.resource::<Arcade>().hype.in_fever();
+    let map = w.resource::<Player>().ui.showing_heatmap();
     let wanted: Vec<Want> = stands
         .iter()
-        .filter(|stand| stand.condition > 0.0)
         .filter_map(|stand| {
-            let [r, g, b] = stand.glow?;
-            let color = if stand.in_use || fever {
+            let color = if map {
+                if !stand.levels {
+                    return None;
+                }
+                match w.resource::<Arcade>().insights.performance(stand.id).profit.signum() {
+                    1 => [0.15, 1.0, 0.32, 0.9],
+                    -1 => [1.0, 0.08, 0.2, 0.9],
+                    _ => [0.08, 0.82, 1.0, 0.8],
+                }
+            } else if stand.condition <= 0.0 {
+                return None;
+            } else if stand.in_use || fever {
+                let [r, g, b] = stand.glow?;
                 [
                     r * GLOW_BOOST_LIT,
                     g * GLOW_BOOST_LIT,
@@ -812,6 +871,7 @@ fn sync_floor_lights(w: &mut World, stands: &[Stand]) {
                     GLOW_ALPHA_LIT,
                 ]
             } else {
+                let [r, g, b] = stand.glow?;
                 [r, g, b, GLOW_ALPHA]
             };
             Some(Want {
@@ -2120,6 +2180,21 @@ fn cursor_sprites(w: &World) -> (String, Vec<(Transform, Sprite, Cursor)>) {
             } else {
                 "ui/tile_bad"
             };
+            if let Some(preview) = &ui.ghost.preview {
+                for (ids, highlight) in [
+                    (&preview.lost, "ui/tile_bad"),
+                    (&preview.gained, "ui/tile_ok"),
+                ] {
+                    for placed in ids.iter().filter_map(|id| arcade.objects.get(*id)) {
+                        if matches!(ui.tool, Tool::Move { id, .. } if id == placed.id) {
+                            continue;
+                        }
+                        if let Some(item) = catalog.item(&placed.item) {
+                            marks.extend(item.tiles(placed.at, placed.rotation).map(|tile| (highlight, tile)));
+                        }
+                    }
+                }
+            }
             marks.extend(def.tiles(ghost.at, ghost.rotation).map(|tile| (mark, tile)));
             let spots = def.interaction_tiles(ghost.at, ghost.rotation);
             marks.extend(spots.into_iter().map(|tile| ("ui/tile_use", tile)));

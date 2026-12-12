@@ -188,7 +188,9 @@ impl Arcade {
                 if !self.worn(catalog, id) {
                     return Err(Refusal::NothingToRepair);
                 }
-                self.debit_cash(LedgerReason::Repair, self.repair_cost(catalog, id))?;
+                let cost = self.repair_cost(catalog, id);
+                self.debit_cash(LedgerReason::Repair, cost)?;
+                self.insights.repair(id, cost);
                 if let Some(placed) = self.objects.get_mut(id) {
                     placed.condition = 1.0;
                 }
@@ -207,6 +209,7 @@ impl Arcade {
                 let cost: i64 = ids.iter().map(|id| self.repair_cost(catalog, *id)).sum();
                 self.debit_cash(LedgerReason::Repair, cost)?;
                 for id in ids {
+                    self.insights.repair(id, self.repair_cost(catalog, id));
                     if let Some(placed) = self.objects.get_mut(id) {
                         placed.condition = 1.0;
                         self.repairs += 1;

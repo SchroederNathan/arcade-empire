@@ -254,7 +254,8 @@ impl Arcade {
                             });
                             // The parts take the cash that is there, so an arcade without
                             // money still gets its machines back.
-                            self.charge(LedgerReason::Repair, parts);
+                            let paid = self.charge(LedgerReason::Repair, parts);
+                            self.insights.repair(object, paid);
                             self.repairs += 1;
                             done = true;
                         }

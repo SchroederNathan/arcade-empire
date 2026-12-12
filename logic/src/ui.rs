@@ -52,6 +52,7 @@ impl Tool {
 #[derive(Clone, Debug, PartialEq)]
 pub enum HudMessage {
     Inspect,
+    ProfitMap,
     Place {
         item: String,
     },
@@ -135,6 +136,7 @@ impl HudMessage {
         let words: Vec<&str> = text.split_whitespace().collect();
         Some(match words.as_slice() {
             ["tool", "inspect"] => Self::Inspect,
+            ["profit", "map"] => Self::ProfitMap,
             ["tool", "place", item] => Self::Place {
                 item: (*item).to_owned(),
             },
@@ -280,6 +282,7 @@ pub struct GhostMemo {
     pub hover: Tile,
     pub affordable: bool,
     pub allowed: bool,
+    pub preview: Option<crate::combos::Preview>,
 }
 
 /// What the wall tool would do to the edges under the pointer, kept until the layout or the
@@ -303,6 +306,7 @@ pub struct WallMemo {
 /// The player's tool, selection and pointer, and the last thing the game told them.
 #[derive(Clone, Debug, Default, PartialEq, Data)]
 pub struct Ui {
+    pub heatmap: bool,
     pub tool: Tool,
     /// The id of the selected item, or 0.
     pub selected: u32,
@@ -333,6 +337,10 @@ pub struct Ui {
 pub const TOAST_SECONDS: u64 = 3;
 
 impl Ui {
+    pub fn showing_heatmap(&self) -> bool {
+        self.heatmap && self.tool == Tool::Inspect
+    }
+
     pub fn say(&mut self, text: impl Into<String>, tick: u64) {
         self.toast = text.into();
         self.toast_tick = tick;

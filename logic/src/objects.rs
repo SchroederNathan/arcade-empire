@@ -1,5 +1,5 @@
 //! The items that stand in the arcade.
-use crate::catalog::Catalog;
+use crate::catalog::{Catalog, ItemDef};
 use crate::grid::{Rotation, Tile};
 use exact_game::Data;
 
@@ -102,6 +102,11 @@ pub const PRICE_STEPS: [(i32, f32, f32, f32); 5] = [
 ];
 
 impl Placed {
+    /// A machine's upkeep scales with its level.
+    pub fn upkeep_per_minute(&self, def: &ItemDef) -> i64 {
+        (def.upkeep_per_minute as f32 * self.stats().pay).round() as i64
+    }
+
     /// The numbers for the machine's level.
     pub fn stats(&self) -> MachineLevel {
         MACHINE_LEVELS[usize::from(self.level.clamp(1, MAX_LEVEL)) - 1]

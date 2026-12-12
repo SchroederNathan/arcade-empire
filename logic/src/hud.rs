@@ -48,6 +48,9 @@ pub struct Selected {
     /// What one use costs a customer now.
     pub price: i64,
     pub price_step: i32,
+    pub price_effect: String,
+    pub performance: crate::insights::Performance,
+    pub waiting: u32,
     /// What a full repair costs now. It is 0 when the item is as new.
     pub repair_cost: i64,
     pub broken: bool,
@@ -75,6 +78,7 @@ pub struct ComboRow {
     pub id: String,
     pub name: String,
     pub riddle: String,
+    pub recipe: String,
     pub bonus: String,
     pub discovered: bool,
     pub active: bool,
@@ -149,6 +153,11 @@ pub struct Hud {
     pub active_name: String,
     pub active_price: i64,
     pub ghost_ok: bool,
+    pub preview_gains: String,
+    pub preview_losses: String,
+    pub heatmap: bool,
+    pub queue_status: String,
+    pub guest_feedback: String,
     pub drag_label: String,
     pub drag_ok: bool,
     pub can_undo: bool,
@@ -285,9 +294,10 @@ fn income_per_minute(def: &ItemDef, placed: &Placed, price_now: i64, level: u8) 
     (0.5 * plays * price_now as f32 * then.pay / now.pay).round() as i64
 }
 
-fn item_detail(def: &ItemDef) -> String {
+fn item_detail(def: &ItemDef, tuning: &Tuning) -> String {
     match def.behavior() {
-        Some(Behavior::TimedAttraction | Behavior::PrizeRedemption) => {
+        Some(Behavior::PrizeRedemption) => format!("${:.2}/ticket", tuning.ticket_value),
+        Some(Behavior::TimedAttraction) => {
             if def.capacity > 1 {
                 format!("${}/play · {}P", def.revenue_per_use, def.capacity)
             } else {
@@ -303,6 +313,69 @@ fn item_detail(def: &ItemDef) -> String {
         Some(Behavior::Decoration) => format!("+{} decor", def.decoration),
         None => String::new(),
     }
+}
+
+fn price_effect(def: &ItemDef, placed: &Placed) -> String {
+    if def.revenue_per_use == 0 {
+        return String::new();
+    }
+    let attraction = def.behavior() == Some(Behavior::TimedAttraction);
+    match (attraction, placed.price_step) {
+        (true, 0) => "Higher prices lower interest and mood".into(),
+        (false, 0) => "Higher prices lower mood".into(),
+        (true, _) => format!(
+            "{:+}% interest · {:+} mood",
+            percent(placed.price_desire() - 1.0),
+            placed.price_mood() as i32
+        ),
+        (false, _) => format!("{:+} mood", placed.price_mood() as i32),
+    }
+}
+
+fn recipe(combo: &ComboDef, catalog: &Catalog) -> String {
+    let parts: Vec<String> = combo.needs.iter().map(|need| {
+        let names = if need.any == ["arcade"] {
+            "any arcade machine".to_owned()
+        } else {
+            catalog.items.iter()
+                .filter(|item| need.met_by(item))
+                .map(|item| item.name.as_str())
+                .collect::<Vec<_>>()
+                .join(" / ")
+        };
+        format!("{}× {names}", need.count)
+    }).collect();
+    format!("{} · Radius {} tiles", parts.join(" + "), combo.radius)
+}
+
+fn guest_feedback(feedback: crate::insights::Reactions) -> String {
+    let labels: Vec<_> = [
+        (feedback.happy, "left happy"),
+        (feedback.hungry, "left hungry"),
+        (feedback.tired, "left tired"),
+        (feedback.no_prizes, "wanted prizes"),
+        (feedback.no_plays, "left without playing"),
+        (feedback.lost_patience, "gave up waiting"),
+    ]
+    .into_iter()
+    .filter(|(count, _)| *count > 0)
+    .map(|(count, label)| format!("{count} {label}"))
+    .collect();
+    if labels.is_empty() {
+        "No feedback yet".to_owned()
+    } else {
+        labels.join(" · ")
+    }
+}
+
+fn preview_text(ids: &[String], combos: &Combos, show_bonus: bool) -> String {
+    ids.iter().filter_map(|id| combos.get(id)).map(|combo| {
+        if show_bonus {
+            format!("{} · {}", combo.name, bonus_text(combo))
+        } else {
+            combo.name.clone()
+        }
+    }).collect::<Vec<_>>().join(", ")
 }
 
 fn drag_summary(arcade: &Arcade, ui: &Ui, catalog: &Catalog, tuning: &Tuning) -> (String, bool) {
@@ -415,7 +488,7 @@ pub fn snapshot(
                 if item.id == LOANER_ITEM && price == 0 {
                     "Loaner · No resale".to_owned()
                 } else {
-                    item_detail(item)
+                    item_detail(item, tuning)
                 },
                 price.clamp(0, i64::from(u32::MAX)) as u32,
                 item.unlock_level,
@@ -453,6 +526,15 @@ pub fn snapshot(
             arcade.plot.wall_style == wall.id,
         )
     }));
+    let lines = arcade.crowd.queue_lengths();
+    let queue_status = lines.iter()
+        .max_by_key(|(_, count)| **count)
+        .and_then(|(id, count)| {
+            let def = catalog.item(&arcade.objects.get(*id)?.item)?;
+            let status = if *count >= tuning.max_queue { "Full line" } else { "Longest line" };
+            Some(format!("{status} · {} · {count} waiting", def.name))
+        })
+        .unwrap_or_else(|| "No lines right now".to_owned());
     let selected = arcade
         .objects
         .get(ui.selected)
@@ -497,6 +579,9 @@ pub fn snapshot(
                 sell_price: arcade.sell_value(catalog, tuning, placed.id),
                 price,
                 price_step: placed.price_step,
+                price_effect: price_effect(def, placed),
+                performance: arcade.insights.performance(placed.id),
+                waiting: lines.get(&placed.id).copied().unwrap_or(0),
                 repair_cost: arcade.repair_cost(catalog, placed.id),
                 broken: placed.condition <= 0.0,
                 level: if def.earns() { u32::from(level) } else { 0 },
@@ -545,6 +630,7 @@ pub fn snapshot(
         Tool::Inspect => (String::new(), 0),
     };
     let ghost_ok = play::ghost(arcade, ui, catalog).is_some_and(|g| g.allowed);
+    let preview = ui.ghost.preview.as_ref().filter(|_| ghost_ok);
     let (drag_label, drag_ok) = drag_summary(arcade, ui, catalog, tuning);
     let toast_shown = !ui.toast.is_empty() && tick < ui.toast_tick + TOAST_SECONDS * u64::from(hz);
     let cheer = &ui.cheer;
@@ -565,6 +651,11 @@ pub fn snapshot(
         active_name,
         active_price,
         ghost_ok,
+        preview_gains: preview.map(|p| preview_text(&p.gains, combos, true)).unwrap_or_default(),
+        preview_losses: preview.map(|p| preview_text(&p.losses, combos, false)).unwrap_or_default(),
+        heatmap: ui.showing_heatmap(),
+        queue_status,
+        guest_feedback: guest_feedback(arcade.insights.feedback),
         drag_label,
         drag_ok,
         can_undo: !arcade.undo.is_empty(),
@@ -643,6 +734,11 @@ pub fn snapshot(
                 id: combo.id.clone(),
                 name: combo.name.clone(),
                 riddle: combo.riddle.clone(),
+                recipe: if arcade.discovered_combos.contains(&combo.id) {
+                    recipe(combo, catalog)
+                } else {
+                    String::new()
+                },
                 bonus: bonus_text(combo),
                 discovered: arcade.discovered_combos.contains(&combo.id),
                 active: arcade.combos.is_active(&combo.id),
