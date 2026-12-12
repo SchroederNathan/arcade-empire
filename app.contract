@@ -34,6 +34,8 @@ shape Selected
   max_level: number
   income_per_min: number
   next_income_per_min: number
+  upkeep_per_min: number
+  next_upkeep_per_min: number
   upgrade_cost: number
   affordable_upgrade: bool
   status: string
@@ -770,13 +772,15 @@ component ArcadeEmpire
 
                 if hud.selected.max_level > 0
                   if hud.selected.level < hud.selected.max_level
-                    button press=runSuccess("upgrade") disabled=(not hud.selected.affordable_upgrade) testId="selected-upgrade" aria-label=`Upgrade to level ${hud.selected.level + 1} for ${money(hud.selected.upgrade_cost)}` class=PixelBtn width="100%" min-height=44 padding-top=7 padding-bottom=7 padding-left=10 padding-right=10 border=(hud.selected.affordable_upgrade ? "2px solid #9cffb8" : "2px solid #4d3d7a") background-color=(hud.selected.affordable_upgrade ? "#5ee886" : "#19112b")
+                    button press=runSuccess("upgrade") disabled=(not hud.selected.affordable_upgrade) testId="selected-upgrade" aria-label=`Upgrade to level ${hud.selected.level + 1} for ${money(hud.selected.upgrade_cost)}, upkeep ${money(hud.selected.next_upkeep_per_min)} per minute` class=PixelBtn width="100%" min-height=44 padding-top=7 padding-bottom=7 padding-left=10 padding-right=10 border=(hud.selected.affordable_upgrade ? "2px solid #9cffb8" : "2px solid #4d3d7a") background-color=(hud.selected.affordable_upgrade ? "#5ee886" : "#19112b")
                       row gap=6 flex-wrap="wrap" align-items="center" justify-content="space-between" width="100%"
                         row gap=6 align-items="center"
                           image "assets/ui/arrow_up.png" alt="" width=18 height=18 image-rendering="pixelated"
                           text `Upgrade LV ${hud.selected.level + 1} · ${money(hud.selected.upgrade_cost)}` class=Tabular font-size=13 font-weight=800 color=(hud.selected.affordable_upgrade ? "#140d24" : "#a89bc9")
-                        if hud.selected.next_income_per_min > hud.selected.income_per_min
-                          text `~${money(hud.selected.next_income_per_min)}/min at 50% busy` class=Tabular font-size=11 font-weight=800 color=(hud.selected.affordable_upgrade ? "#140d24" : "#6bff95")
+                        column gap=2
+                          text `Upkeep ${money(hud.selected.upkeep_per_min)} → ${money(hud.selected.next_upkeep_per_min)}/min` testId="upgrade-upkeep" class=Tabular font-size=11 font-weight=700 color=(hud.selected.affordable_upgrade ? "#140d24" : "#cfc4ea")
+                          if hud.selected.next_income_per_min > hud.selected.income_per_min
+                            text `~${netLabel(hud.selected.next_income_per_min - hud.selected.next_upkeep_per_min)} net/min at 50% busy` testId="upgrade-net" class=Tabular font-size=11 font-weight=800 color=(hud.selected.affordable_upgrade ? "#140d24" : "#6bff95")
                   else
                     row testId="selected-maxed" width="100%" box-sizing="border-box" padding=8 gap=6 align-items="center" justify-content="center" border-radius=4 background-color="#2b1b4a" border="1px solid #ffd23f"
                       image "assets/ui/crown.png" alt="" width=16 height=16 image-rendering="pixelated"

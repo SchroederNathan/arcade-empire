@@ -162,7 +162,11 @@ impl Arcade {
                 let price = self.upgrade_price(catalog, id).ok_or(Refusal::MaxLevel)?;
                 self.debit_cash(LedgerReason::Upgrade, price)?;
                 if let Some(placed) = self.objects.get_mut(id) {
+                    let previous = placed.upkeep_per_minute(def);
                     placed.level = placed.level.max(1) + 1;
+                    // The extra cost is known immediately. The new sales rate
+                    // still has to be observed before it can earn offline.
+                    self.ledger.base_income_per_minute -= placed.upkeep_per_minute(def) - previous;
                 }
             }
             Order::Hire { perk } => {

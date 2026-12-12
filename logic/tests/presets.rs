@@ -27,6 +27,11 @@ fn every_preset_builds_without_refusals_activates_combos_and_fits_save_cap() {
             built.refused
         );
         let arcade = built.arcade;
+        assert_eq!(
+            arcade.ledger.last_operating_income - arcade.ledger.last_operating_expense,
+            arcade.ledger.base_income_per_minute,
+            "{preset:?} should only deduct running costs once"
+        );
         assert!(
             arcade.objects.len() >= min_items,
             "{preset:?}: expected at least {min_items} items, got {}",

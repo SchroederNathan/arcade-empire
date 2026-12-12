@@ -129,9 +129,12 @@ test "A placed machine upgrades through the inspector and raises its level"
   clock +200
   expect text "selected-level" == "LV 1/5"
   expect enabled "selected-upgrade"
+  expect text "upgrade-upkeep" == "Upkeep $8 → $12/min"
+  expect text "upgrade-net" == "~$61 net/min at 50% busy"
   tap "selected-upgrade"
   clock +200
   expect text "selected-level" == "LV 2/5"
+  expect text "upgrade-upkeep" == "Upkeep $12 → $17/min"
   expect text "hud-cash" == "$200"
 
 test "Staff and upgrades are locked at level 1 and the Manage panel shows totals, combos, and franchise"

@@ -138,7 +138,7 @@ fn machine_profit_includes_its_own_upkeep_and_excludes_staff_wages() {
     let report = v.hud(&ui).selected.performance;
     let other = v.game.insights.performance(b);
     assert_eq!(report.profit, -8);
-    assert!(other.upkeep > report.upkeep);
+    assert_eq!(other.upkeep, 12);
     assert_eq!(other.profit, -other.upkeep);
     assert_eq!(v.game.ledger.last_operating_expense, report.upkeep + other.upkeep + 28);
 }

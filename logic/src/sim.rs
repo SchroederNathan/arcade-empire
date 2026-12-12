@@ -439,8 +439,7 @@ impl Arcade {
         (wallet.round() as i64).max(tuning.base_budget)
     }
 
-    /// The upkeep of every item for one minute. A machine's upkeep grows with its level as its
-    /// pay does.
+    /// The combined running cost of all items, before wages.
     pub fn upkeep_per_minute(&self, catalog: &Catalog) -> i64 {
         self.objects
             .iter()

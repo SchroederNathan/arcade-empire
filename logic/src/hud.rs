@@ -56,6 +56,8 @@ pub struct Selected {
     /// level.
     pub income_per_min: i64,
     pub next_income_per_min: i64,
+    pub upkeep_per_min: i64,
+    pub next_upkeep_per_min: i64,
     /// The price of the next level, or 0 when there is none.
     pub upgrade_cost: i64,
     pub affordable_upgrade: bool,
@@ -540,6 +542,7 @@ pub fn snapshot(
         .map(|(placed, def)| {
             let price = arcade.price_of(catalog, perks, placed.id);
             let level = placed.level.clamp(1, MAX_LEVEL);
+            let next_level = (level + 1).min(MAX_LEVEL);
             let upgrade_cost = arcade.upgrade_price(catalog, placed.id).unwrap_or(0);
             let status = if arcade.crowd.in_use(placed.id) {
                 "running"
@@ -582,10 +585,12 @@ pub fn snapshot(
                 max_level: if def.earns() { u32::from(MAX_LEVEL) } else { 0 },
                 income_per_min: income_per_minute(arcade, def, placed, price, level),
                 next_income_per_min: if def.earns() {
-                    income_per_minute(arcade, def, placed, price, (level + 1).min(MAX_LEVEL))
+                    income_per_minute(arcade, def, placed, price, next_level)
                 } else {
                     0
                 },
+                upkeep_per_min: placed.upkeep_per_minute(def),
+                next_upkeep_per_min: MACHINE_LEVELS[usize::from(next_level - 1)].upkeep_per_minute(def),
                 upgrade_cost,
                 affordable_upgrade: upgrade_cost > 0 && upgrade_cost <= arcade.cash,
                 status: status.to_owned(),

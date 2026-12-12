@@ -171,9 +171,10 @@ fn the_selected_item_shows_its_price_and_the_venue_reports_upkeep() {
     assert_eq!((raised.selected.price, raised.selected.price_step), (15, 1));
     assert_eq!((raised.items, raised.upkeep, raised.wages), (1, 8, 0));
 
-    // The upkeep follows the machine's level as its pay does: 8 x 2.86 at level 5.
+    assert_eq!((raised.selected.upkeep_per_min, raised.selected.next_upkeep_per_min), (8, 12));
+    // A level 5 Retro runs 1.57 times as fast and takes 2.86 times as much per play.
     arcade.objects.get_mut(id).unwrap().level = 5;
-    assert_eq!(hud(&arcade, &ui, 0).upkeep, 23);
+    assert_eq!(hud(&arcade, &ui, 0).upkeep, 36);
 }
 
 #[test]

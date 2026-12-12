@@ -92,10 +92,17 @@ pub const PRICE_STEPS: [(i32, f32, f32, f32); 5] = [
     (2, 2.0, 0.5, -6.0),
 ];
 
+impl MachineLevel {
+    /// Keep the same share of full-capacity revenue at each level. Prices,
+    /// layout bonuses and boosts never increase the fixed bill.
+    pub fn upkeep_per_minute(self, def: &ItemDef) -> i64 {
+        (def.upkeep_per_minute as f32 * self.pay * self.speed).round() as i64
+    }
+}
+
 impl Placed {
-    /// A machine's upkeep scales with its level.
     pub fn upkeep_per_minute(&self, def: &ItemDef) -> i64 {
-        (def.upkeep_per_minute as f32 * self.stats().pay).round() as i64
+        self.stats().upkeep_per_minute(def)
     }
 
     /// The numbers for the machine's level.

@@ -885,6 +885,24 @@ fn a_machine_of_a_higher_level_earns_more_for_each_tile_than_every_machine_below
 }
 
 #[test]
+fn upgraded_cabinets_keep_their_running_cost_share_and_increase_net_at_half_use() {
+    let catalog = common::catalog();
+    for def in catalog.items.iter().filter(|d| d.behavior() == Some(Behavior::TimedAttraction)) {
+        let mut previous = 0.0;
+        let gross = 60.0 / def.duration_seconds * def.revenue_per_use as f32 * def.capacity as f32;
+        let share = def.upkeep_per_minute as f32 / gross;
+        for level in MACHINE_LEVELS {
+            let capacity = gross * level.pay * level.speed;
+            let cost = level.upkeep_per_minute(def) as f32;
+            assert!((cost - capacity * share).abs() <= 0.501, "{} upkeep", def.id);
+            let net = capacity * 0.5 - cost;
+            assert!(net > previous, "{} net {net} vs {previous}", def.id);
+            previous = net;
+        }
+    }
+}
+
+#[test]
 fn a_dearer_machine_takes_longer_to_pay_back() {
     let catalog = common::catalog();
     let mut machines: Vec<&ItemDef> = catalog

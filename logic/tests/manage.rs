@@ -163,3 +163,19 @@ fn retired_perks_cannot_be_purchased_or_dismissed() {
     assert_eq!((game.arcade.cash, game.arcade.dirty), before);
     assert!(game.arcade.perks.is_empty());
 }
+
+#[test]
+fn upgrades_raise_the_fixed_bill_and_adjust_the_rate_before_going_offline() {
+    let mut game = Game::new();
+    let id = game.arcade.objects.add("cabinet_retro", Tile::new(22, 34), Rotation::new(0));
+    game.arcade.cash = 10_000;
+    game.arcade.ledger.base_income_per_minute = 100;
+    for due in [12, 17, 25, 36] {
+        game.order(Order::UpgradeMachine { id }).unwrap();
+        assert_eq!(game.arcade.upkeep_per_minute(&game.catalog), due);
+        assert_eq!(game.arcade.ledger.base_income_per_minute, 100 - (due - 8));
+    }
+    game.order(Order::StepPrice { id, up: true }).unwrap();
+    assert_eq!(game.arcade.upkeep_per_minute(&game.catalog), 36);
+    assert_eq!(game.arcade.ledger.minute_operating_expense, 0);
+}

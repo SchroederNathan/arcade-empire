@@ -312,10 +312,12 @@ impl<'a> Builder<'a> {
             .arcade
             .estimated_income_per_minute(self.catalog, self.perks)
             .max(0);
-        self.arcade.ledger.last_operating_income = self.arcade.ledger.base_income_per_minute;
         self.arcade.ledger.last_operating_expense =
             self.arcade.upkeep_per_minute(self.catalog)
                 + crate::perks::wages(self.perks, &self.arcade.perks);
+        // The estimate is already net. The HUD subtracts expenses from gross.
+        self.arcade.ledger.last_operating_income =
+            self.arcade.ledger.base_income_per_minute + self.arcade.ledger.last_operating_expense;
         self.arcade.xp = 0.0;
         for lane in 0..goals::LANES {
             if let Some(state) = self.arcade.board.lanes.get_mut(lane) {
