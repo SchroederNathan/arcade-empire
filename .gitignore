@@ -15,3 +15,5 @@
 !/assets/thumbs
 !/assets/thumbs/**
 /.baked-assets.json
+!/assets/districts
+!/assets/districts/**
