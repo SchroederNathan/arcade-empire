@@ -1015,15 +1015,14 @@ pub fn restore(save: &Save, catalog: &Catalog, perks: &Perks) -> Result<Arcade, 
             }
         }
     }
-    // A save from before the first whole minute, or from an older format with a loss, has no
-    // rate to pay an absence with. The rate that the placed items would earn stands in.
-    arcade.ledger.base_income_per_minute = if save.income_per_minute > 0 {
-        save.income_per_minute
-    } else {
-        arcade.estimated_income_per_minute(catalog, perks).max(0)
-    };
-    arcade.ledger.last_operating_income = arcade.ledger.base_income_per_minute;
-    arcade.ledger.settling_minutes = 2;
+    // An empty venue, a cold start or a loss cannot earn from theoretical capacity.
+    let can_trade = arcade.objects.iter().any(|placed| {
+        placed.condition > 0.0 && catalog.item(&placed.item).is_some_and(|def| def.revenue_per_use > 0)
+    });
+    if can_trade {
+        arcade.ledger.base_income_per_minute = save.income_per_minute;
+        arcade.ledger.last_operating_income = save.income_per_minute.max(0);
+    }
     Ok(arcade)
 }
 
@@ -1036,8 +1035,7 @@ pub struct Away {
 
 /// The money for the time between a save and now: a share of an income rate, for at most the
 /// capped time. Staff and upgrades raise the share and the cap. A clock that ran backwards
-/// earns nothing. `income_per_minute` is the restored arcade's base rate, which a Fever, a
-/// hire or a repair never changes.
+/// earns nothing. `income_per_minute` is the measured base net of the restored arcade.
 pub fn away(
     save: &Save,
     income_per_minute: i64,

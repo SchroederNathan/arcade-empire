@@ -742,10 +742,10 @@ component ArcadeEmpire
                     image "assets/ui/crown.png" alt="" width=18 height=18 image-rendering="pixelated"
                     text tokens(hud.golden_tokens) class=Tabular font-size=13 font-weight=800 color="#ffda63"
                   row testId="boosts-bar" gap=6 flex-wrap="wrap"
-                    button press=runSuccess("boost income_2x") disabled=(hud.golden_tokens < 5) testId="boost-income" aria-label="Double cash for 5 minutes for 5 Golden Tokens" class=PixelBtn flex=1 min-height=44 padding-top=6 padding-bottom=6 padding-left=8 padding-right=8 border=(hud.golden_tokens >= 5 ? "2px solid #9cffb8" : "2px solid #4d3d7a") background-color=(hud.golden_tokens >= 5 ? "#264f3b" : "#19112b")
+                    button press=runSuccess("boost income_2x") disabled=(hud.golden_tokens < 5) testId="boost-income" aria-label="Double cash for 2 minutes for 5 Golden Tokens" class=PixelBtn flex=1 min-height=44 padding-top=6 padding-bottom=6 padding-left=8 padding-right=8 border=(hud.golden_tokens >= 5 ? "2px solid #9cffb8" : "2px solid #4d3d7a") background-color=(hud.golden_tokens >= 5 ? "#264f3b" : "#19112b")
                       row gap=5 align-items="center"
                         image "assets/ui/sparkle.png" alt="" width=16 height=16 image-rendering="pixelated"
-                        text (hud.boost_2x_left > 0 ? `2x Active (${mins(hud.boost_2x_left)})` : "2x Cash 5m · 5") class=Tabular font-size=12 font-weight=800 color=(hud.golden_tokens >= 5 ? "#6bff95" : "#a89bc9")
+                        text (hud.boost_2x_left > 0 ? `2x Active (${mins(hud.boost_2x_left)})` : "2x Cash 2m · 5") class=Tabular font-size=12 font-weight=800 color=(hud.golden_tokens >= 5 ? "#6bff95" : "#a89bc9")
                     button press=runSuccess("boost fever_now") disabled=(hud.golden_tokens < 3 or hud.fever.active) testId="boost-fever" aria-label="Trigger Fever Rush now for 3 Golden Tokens" class=PixelBtn flex=1 min-height=44 padding-top=6 padding-bottom=6 padding-left=8 padding-right=8 border=(hud.golden_tokens >= 3 and not hud.fever.active ? "2px solid #ff4fd8" : "2px solid #4d3d7a") background-color=(hud.golden_tokens >= 3 and not hud.fever.active ? "#4d174c" : "#19112b")
                       row gap=5 align-items="center"
                         image "assets/ui/bolt.png" alt="" width=16 height=16 image-rendering="pixelated"

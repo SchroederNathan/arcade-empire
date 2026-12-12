@@ -457,7 +457,7 @@ impl Arcade {
     }
 
     /// What the arcade would earn in a minute with every paying place half in use, less the
-    /// upkeep and the wages. A save from before the first whole minute uses it.
+    /// upkeep and the wages. Used only to seed the decorated test worlds.
     pub fn estimated_income_per_minute(&self, catalog: &Catalog, perks: &Perks) -> i64 {
         let mut takings = 0.0;
         for placed in self.objects.iter() {
@@ -596,8 +596,12 @@ impl Arcade {
             let pay = wages(perks, &self.perks);
             self.charge(LedgerReason::Upkeep, upkeep);
             self.charge(LedgerReason::Wage, pay);
-            let net = self.ledger.minute_operating_income - (upkeep + pay);
+            let net = self.ledger.minute_operating_income - upkeep - pay - self.ledger.minute_repairs;
+            let previous = self.ledger.base_income_per_minute;
             self.ledger.close_minute(upkeep + pay);
+            if previous != self.ledger.base_income_per_minute {
+                self.dirty += 1;
+            }
             goals::on_minute(self, net);
             self.hype.close_minute();
         }

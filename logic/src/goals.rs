@@ -66,7 +66,7 @@ pub enum Metric {
     // Whole minutes that closed after the contract became active and met a condition.
     /// Happiness of this percent or more at the end of the minute.
     HappyMinutes(u32),
-    /// This many dollars or more of takings less upkeep and wages in the minute.
+    /// This many dollars or more of takings less upkeep, wages and repairs in the minute.
     ProfitMinutes(i64),
 }
 

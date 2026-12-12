@@ -417,7 +417,7 @@ fn a_grant_gives_tokens_once_and_a_boost_spends_them() {
     post(&mut game, "boost income_2x");
     assert_eq!(published_number(&game, "golden_tokens"), 5.0);
     let left = published_number(&game, "boost_2x_left");
-    assert!((290.0..=300.0).contains(&left), "{left} seconds of the boost are left");
+    assert!((110.0..=120.0).contains(&left), "{left} seconds of the boost are left");
     post(&mut game, "boost fever_now");
     assert_eq!(published_number(&game, "golden_tokens"), 2.0);
     assert!(game.world().resource::<Arcade>().hype.in_fever());

@@ -1176,3 +1176,47 @@ fn bankrupt_minute_with_zero_cash_does_not_count_as_profit_minute() {
         "a minute with $700 income and $870 upkeep due is not profitable even at $0 cash"
     );
 }
+
+#[test]
+fn a_repair_can_put_a_minute_below_the_profit_contract_threshold() {
+    let mut run = Run::new();
+    run.tuning.arrivals_per_appeal = 0.0;
+    let id = run.place("cabinet_retro", 22, 34, 0);
+    run.arcade.objects.get_mut(id).unwrap().condition = 0.5;
+    run.arcade.board.lanes[2].rank = 7;
+    run.arcade.ledger.minute_operating_income = 620;
+    run.order(Order::Repair { id });
+    run.seconds(60);
+    assert_eq!(run.arcade.board.lanes[2].banked, 0, "$620 less $8 upkeep and $20 repair");
+    assert_eq!(run.arcade.ledger.last_operating_expense, 28);
+    assert_eq!(run.arcade.ledger.last_repairs, 20);
+    run.arcade.ledger.minute_operating_income = 620;
+    run.seconds(60);
+    assert_eq!(run.arcade.board.lanes[2].banked, 1);
+    assert_eq!(run.arcade.ledger.last_repairs, 0);
+}
+
+#[test]
+fn a_technician_can_keep_late_machines_profitable_at_base_stats() {
+    for item in ["claw_cat", "dance_stage"] {
+        let mut run = Run::seeded(1);
+        run.arcade.level = 10;
+        run.arcade.cash = 500_000;
+        let id = run.place(item, 23, 34, 0);
+        run.order(Order::Hire { perk: "technician".into() });
+        let start_cash = run.arcade.cash;
+        let mut parts = 0;
+        let mut costs = 0;
+        for _ in 0..10 {
+            run.seconds(60);
+            parts += run.arcade.ledger.last_repairs;
+            costs += run.arcade.ledger.last_operating_expense;
+        }
+        let fees = run.arcade.objects.get(id).unwrap().earned;
+        println!("{item} ten minutes: fees {fees}, parts {parts}, total costs {costs}");
+        assert!(run.arcade.repairs >= 2);
+        assert!(parts > 0 && parts * 9 < fees, "{item} parts {parts} vs {fees} fees");
+        assert!(fees > costs, "profitable even before jackpots and tips");
+        assert_eq!(run.arcade.cash - start_cash, run.arcade.ledger.lifetime_earned - costs);
+    }
+}

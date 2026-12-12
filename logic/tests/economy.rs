@@ -36,7 +36,7 @@ struct Summary {
     /// The seconds at which each level was reached, level 2 first.
     level_seconds: Vec<u32>,
     level: u32,
-    /// Takings less upkeep and wages for each whole minute.
+    /// Takings less upkeep, wages and repairs for each whole minute.
     net_per_minute: Vec<i64>,
     /// The base income rate after every fifth minute.
     base_rate_at_5_minute_marks: Vec<i64>,
@@ -59,7 +59,7 @@ struct Summary {
     goal_ranks: Vec<u32>,
     /// The most contracts that one look claimed.
     most_claims_in_one_look: u32,
-    /// Upkeep and wages paid, and what guests paid for plays, food and prizes.
+    /// Upkeep, wages and repairs paid, and what guests paid for plays, food and prizes.
     running_costs: i64,
     takings: i64,
     repairs: u32,
@@ -507,8 +507,9 @@ impl Bot {
         let machines = self.machines().len() as u32;
         let technicians = level_of(&self.arcade.perks, "technician");
         if technicians < machines / 8 && level >= 2 {
-            let price = self.arcade.perk_price(&rules.perks, "technician").unwrap_or(i64::MAX);
-            offers.push((2.0, price, Buy::Perk("technician")));
+            if let Some(price) = self.arcade.perk_price(&rules.perks, "technician") {
+                offers.push((2.0, price, Buy::Perk("technician")));
+            }
         }
         offers.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
         let cash = self.arcade.cash;
@@ -800,7 +801,7 @@ fn check(summary: &Summary) {
     let share = summary.running_costs as f64 / summary.takings.max(1) as f64;
     assert!(
         (0.05..=0.30).contains(&share),
-        "{who}: upkeep and wages are {:.1} percent of the takings",
+        "{who}: upkeep, wages and repairs are {:.1} percent of the takings",
         share * 100.0
     );
     assert!(summary.most_walkers <= 48);
@@ -834,12 +835,13 @@ fn an_optimal_player_and_an_average_player_both_grow_for_sixty_minutes() {
         optimal.lifetime_earned
     );
     // The pace of a first session: a franchise needs level 10 and $150,000. A player who pays
-    // attention opens it in about 25 minutes, and an average player before the hour is out.
+    // attention opens it in about 30 minutes, and an average player before the hour is out.
     let open = optimal.franchise_open_seconds;
     assert!(
-        (18 * 60..=27 * 60).contains(&open),
+        (24 * 60..=36 * 60).contains(&open),
         "optimal: the franchise opened after {open} seconds"
     );
+    assert!(open < average.franchise_open_seconds);
     let open = average.franchise_open_seconds;
     assert!(
         (30 * 60..=45 * 60).contains(&open),
@@ -923,7 +925,7 @@ fn a_machine_of_a_higher_level_earns_more_for_each_tile_than_every_machine_below
         assert_eq!(
             machine.repair_cost,
             machine.price / 5,
-            "{}: a full repair costs a fifth of the price",
+            "{}: the sticker-price upper bound on repairs is a fifth of the price",
             machine.id
         );
     }

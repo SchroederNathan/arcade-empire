@@ -17,6 +17,9 @@ use exact_game::math;
 pub const QUICK_FIX_BELOW: f32 = 0.35;
 /// What a quick fix pays, as a multiple of one play.
 pub const QUICK_FIX_TIP: i64 = 1;
+/// A complete wear cycle can cost at most a fifth of its base play revenue. Discounts,
+/// upgrades and temporary boosts do not change the price of parts.
+pub const REPAIR_SHARE: f32 = 0.20;
 /// The share of a repair's cost that a technician's repair charges for parts.
 pub const TECHNICIAN_PARTS: f32 = 0.5;
 pub const QUICK_FIX_HYPE: f32 = 4.0;
@@ -79,8 +82,14 @@ impl Arcade {
         let Some(placed) = self.objects.get(id) else {
             return 0;
         };
-        let cost = catalog.item(&placed.item).map_or(0, |def| def.repair_cost);
-        (cost as f32 * (1.0 - placed.condition)).ceil() as i64
+        let Some(def) = catalog.item(&placed.item) else {
+            return 0;
+        };
+        let mut cost = def.repair_cost as f32;
+        if def.wear_per_use > 0.0 && def.revenue_per_use > 0 {
+            cost = cost.min(def.revenue_per_use as f32 * REPAIR_SHARE / def.wear_per_use);
+        }
+        (cost * (1.0 - placed.condition)).ceil() as i64
     }
 
     pub(crate) fn worn(&self, catalog: &Catalog, id: u32) -> bool {
@@ -226,6 +235,9 @@ impl Arcade {
                     return Err(Refusal::PriceLimit);
                 }
                 placed.price_step = step;
+                if catalog.item(&placed.item).is_some_and(|def| def.revenue_per_use > 0) {
+                    self.ledger.reset_earning_rate();
+                }
             }
             Order::UpgradeMachine { id } => {
                 let placed = self.objects.get(id).ok_or(Refusal::NoSuchObject)?;
@@ -248,6 +260,11 @@ impl Arcade {
                 }
                 let price = self.perk_price(perks, &perk).ok_or(Refusal::MaxLevel)?;
                 self.debit_cash(LedgerReason::Upgrade, price)?;
+                // A new wage applies immediately even if the player closes the game now.
+                if def.kind == "staff" {
+                    let wage = def.wage_of(level_of(&self.perks, &perk));
+                    self.ledger.base_income_per_minute -= wage;
+                }
                 match self.perks.iter_mut().find(|owned| owned.id == perk) {
                     Some(owned) => owned.level += 1,
                     None => self.perks.push(Owned { id: perk, level: 1 }),

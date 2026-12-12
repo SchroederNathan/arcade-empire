@@ -55,8 +55,8 @@ fn a_repair_costs_the_share_of_the_repair_price_that_the_wear_is() {
     assert_eq!(game.arcade.repairs, 1);
     assert_eq!(game.arcade.objects.get(id).unwrap().condition, 1.0);
     assert_eq!(
-        game.arcade.ledger.minute_operating_expense, 0,
-        "a repair is paid once, so it is not a cost of every minute"
+        game.arcade.ledger.minute_operating_expense, 24,
+        "charge the repair to the minute in which it happened"
     );
     assert_eq!(
         game.order(Order::Repair { id }),

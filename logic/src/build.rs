@@ -573,7 +573,7 @@ impl Arcade {
         command: Command,
     ) -> Result<(), Refusal> {
         if command == Command::Undo {
-            return self.undo_last();
+            return self.undo_last(catalog);
         }
         let before = UndoEntry {
             plot: self.plot.clone(),
@@ -718,7 +718,10 @@ impl Arcade {
                     return Err(Refusal::NoSuchObject);
                 }
                 let refund = self.sell_value(catalog, tuning, id);
-                self.objects.remove(id);
+                let sold = self.objects.remove(id).unwrap();
+                if catalog.item(&sold.item).is_some_and(|def| def.earns()) {
+                    self.ledger.reset_earning_rate();
+                }
                 Ok(-refund)
             }
             Command::SetWallStyle { style } => {
@@ -822,7 +825,7 @@ impl Arcade {
         Ok(())
     }
 
-    fn undo_last(&mut self) -> Result<(), Refusal> {
+    fn undo_last(&mut self, catalog: &Catalog) -> Result<(), Refusal> {
         let entry = self.undo.last().ok_or(Refusal::NothingToUndo)?;
         if self.cash + entry.refund < 0 {
             return Err(Refusal::CannotAfford {
@@ -830,6 +833,14 @@ impl Arcade {
             });
         }
         let entry = self.undo.pop().ok_or(Refusal::NothingToUndo)?;
+        if self.objects.len() > entry.objects.len()
+            && self.objects.iter().any(|placed| {
+                entry.objects.get(placed.id).is_none()
+                    && catalog.item(&placed.item).is_some_and(|def| def.earns())
+            })
+        {
+            self.ledger.reset_earning_rate();
+        }
         self.plot = entry.plot;
         self.objects.rewind_to(&entry.objects);
         self.settle(LedgerReason::Refund, -entry.refund);
