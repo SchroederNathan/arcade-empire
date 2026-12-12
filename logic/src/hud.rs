@@ -2,7 +2,7 @@ use crate::arcade::Arcade;
 use crate::build::LOANER_ITEM;
 use crate::catalog::{Behavior, Catalog, ItemDef};
 use crate::combos::{self, ComboDef, Combos, PAY_PER_DISCOVERY};
-use crate::franchise::PAY_PER_STAR;
+use crate::franchise::star_bonus;
 use crate::goals::{self, BoardHud, GoalHud};
 use crate::grid::Tile;
 use crate::hype::FEVER_PAY;
@@ -289,7 +289,7 @@ fn income_per_minute(arcade: &Arcade, def: &ItemDef, placed: &Placed, price_now:
     }
     let now = placed.stats();
     let then = MACHINE_LEVELS[usize::from(level.clamp(1, MAX_LEVEL)) - 1];
-    let duration = def.duration_seconds * arcade.theme_duration_mult(placed.id);
+    let duration = def.duration_seconds * arcade.duration_mult(def, placed.id);
     let plays = 60.0 / duration * then.speed * def.capacity as f32;
     (0.5 * plays * price_now as f32 * then.pay / now.pay).round() as i64
 }
@@ -632,7 +632,6 @@ pub fn snapshot(
     let (drag_label, drag_ok) = drag_summary(arcade, ui, catalog, tuning);
     let toast_shown = !ui.toast.is_empty() && tick < ui.toast_tick + TOAST_SECONDS * u64::from(hz);
     let cheer = &ui.cheer;
-    let star_bonus = |stars: u32| percent(PAY_PER_STAR * stars as f32).max(0) as u32;
     let pending_stars = arcade.stars_available();
     Hud {
         branches: Vec::new(),

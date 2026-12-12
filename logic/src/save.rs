@@ -20,7 +20,7 @@ use crate::plot::{Plot, Wall};
 use crate::tuning::Tuning;
 use exact_game::{json, Data};
 
-pub const VERSION: u32 = 8;
+pub const VERSION: u32 = 9;
 
 /// The only field that every version of the save shares.
 #[derive(Clone, Debug, Default, PartialEq, Data)]
@@ -402,7 +402,7 @@ impl From<SaveV7> for SaveV8 {
         // The partial minute's costs already include the parts paid before
         // saving. Carry the total forward without making another withdrawal.
         Self {
-            version: VERSION,
+            version: 8,
             saved_at_ms: venue.saved_at_ms,
             cash: venue.cash,
             level: venue.level,
@@ -454,7 +454,36 @@ impl From<SaveV7> for SaveV8 {
     }
 }
 
-pub type Save = SaveV8;
+/// Format 9 adds the local tour challenge and the honors earned across districts.
+/// The compact venue record inside it still has format 8.
+#[derive(Clone, Debug, Default, PartialEq, Data)]
+pub struct SaveV9 {
+    pub version: u32,
+    pub venue: SaveV8,
+    pub tour: crate::tour::Tour,
+}
+
+impl From<SaveV8> for SaveV9 {
+    fn from(venue: SaveV8) -> Self {
+        Self { version: VERSION, venue, tour: Default::default() }
+    }
+}
+
+impl std::ops::Deref for SaveV9 {
+    type Target = SaveV8;
+
+    fn deref(&self) -> &SaveV8 {
+        &self.venue
+    }
+}
+
+impl std::ops::DerefMut for SaveV9 {
+    fn deref_mut(&mut self) -> &mut SaveV8 {
+        &mut self.venue
+    }
+}
+
+pub type Save = SaveV9;
 
 /// The most bytes that `encode` lets a save take in the host's string, quotes and escapes
 /// counted. The host refuses a string of more than 16,384 bytes.
@@ -936,8 +965,8 @@ fn write(arcade: &Arcade, saved_at_ms: f64, renumber: bool) -> String {
     let ledger = &arcade.ledger;
     let board = &arcade.board;
     let lanes = || (0..LANES).map(|lane| board.lane(lane));
-    let save = SaveV8 {
-        version: VERSION,
+    let venue = SaveV8 {
+        version: 8,
         saved_at_ms,
         cash: arcade.cash,
         level: arcade.level,
@@ -999,6 +1028,7 @@ fn write(arcade: &Arcade, saved_at_ms: f64, renumber: bool) -> String {
         base: ledger.minute_base_income,
         costs: ledger.minute_operating_expense,
     };
+    let save = SaveV9 { version: VERSION, venue, tour: arcade.tour };
     json::to_string(&save).unwrap_or_default()
 }
 
@@ -1036,18 +1066,23 @@ pub fn decode(text: &str) -> Result<Save, String> {
         5 => json::from_str::<SaveV5>(text).map(SaveV6::from).map(SaveV7::from).map_err(damaged),
         6 => json::from_str::<SaveV6>(text).map(SaveV7::from).map_err(damaged),
         7 => json::from_str::<SaveV7>(text).map_err(damaged),
-        8 => return json::from_str(text).map_err(damaged),
+        8 => return json::from_str::<SaveV8>(text).map(SaveV9::from).map_err(damaged),
+        9 => return json::from_str(text).map_err(damaged),
         0 => Err("not a save: it has no version".into()),
         newer => Err(format!(
             "this save is version {newer}, and this game reads up to version {VERSION}"
         )),
     };
-    older.map(SaveV8::from)
+    older.map(SaveV8::from).map(SaveV9::from)
 }
 
 /// Builds the arcade that a save describes. A style or an item that the catalogue no longer
 /// has is replaced or left out, so a save survives a content update.
 pub fn restore(save: &Save, catalog: &Catalog, perks: &Perks) -> Result<Arcade, String> {
+    if save.venue.version != 8 {
+        return Err("The saved venue has an unknown format.".into());
+    }
+    save.tour.validate(save.location)?;
     let size = save.plot_size;
     let wrong_size = || "the saved plot has the wrong size".to_owned();
     if size != Arcade::PLOT_SIZE {
@@ -1130,6 +1165,7 @@ pub fn restore(save: &Save, catalog: &Catalog, perks: &Perks) -> Result<Arcade, 
         level: save.level.max(1),
         xp: save.xp,
         board,
+        tour: save.tour,
         revision: 1,
         paths_revision: 1,
         ..Arcade::default()

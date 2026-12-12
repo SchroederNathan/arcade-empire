@@ -268,7 +268,7 @@ struct StepCtx<'a> {
 }
 
 fn desire(def: &ItemDef, behavior: Behavior, placed: &Placed, customer: &Customer) -> f32 {
-    let liked = def.tags.iter().any(|tag| customer.interests.contains(tag));
+    let liked = customer.interests.iter().any(|tag| def.answers(tag));
     match behavior {
         Behavior::TimedAttraction => {
             let want = (100.0 - customer.fun) / 100.0;
@@ -383,6 +383,7 @@ impl Arcade {
         (tuning.arrivals_per_appeal * appeal * mood * drawn * fever)
             .min(self.arrivals_cap(tuning, perks) * fever)
             * if crate::empire::district(self.location) == 5 { 1.25 } else { 1.0 }
+            * if self.tour.has(5) { 1.1 } else { 1.0 }
     }
 
     /// The customers that the arcade's places hold at once.
@@ -555,7 +556,9 @@ impl Arcade {
             self.replan(catalog, &covered, clock);
             self.staff.stand_down();
         }
-        match self.hype.step(clock.hz, total(perks, &self.perks, Effect::FeverSeconds)) {
+        let extra = total(perks, &self.perks, Effect::FeverSeconds)
+            + if self.tour.has(2) { 4.0 } else { 0.0 };
+        match self.hype.step(clock.hz, extra) {
             Some(HypeChange::FeverStart) => {
                 self.xp += tuning.xp_fever;
                 self.dirty += 1;
@@ -762,6 +765,11 @@ impl Arcade {
         // a favorite game in this collection, and still keeps a random interest.
         if let Some(theme) = self.theme().filter(|_| id % 2 == 0 || archetype == Archetype::Vip) {
             interests[1] = theme.interest.to_owned();
+        }
+        if id % 2 == 1 {
+            if let Some(tag) = self.tour.interest(self.location) {
+                interests[0] = tag.to_owned();
+            }
         }
         let plain = (LOOKS - VIP_LOOKS) as usize;
         let look = if archetype == Archetype::Vip {
@@ -1242,7 +1250,7 @@ impl Arcade {
         let fever = if in_fever { FEVER_PAY } else { 1.0 };
         let mut paid = (price as f32 * fever * boost).round() as i64;
         let mut seconds = def.duration_seconds / stats.speed * (1.0 + bonus.play_time).max(0.2);
-        seconds *= self.theme_duration_mult(object);
+        seconds *= self.duration_mult(def, object);
         if played && in_fever {
             seconds *= FEVER_PLAY_TIME;
         }
@@ -1256,6 +1264,7 @@ impl Arcade {
                 * (1.0 + bonus.ticket_value)
                 * if crate::empire::district(self.location) == 1 { 1.25 } else { 1.0 }
                 * stats.pay
+                * if self.tour.has(1) { 1.15 } else { 1.0 }
                 * if staffed { 1.0 + crate::staff::CASHIER_PAY } else { 1.0 }
                 * self.global_pay_mult();
             let base = ((tickets as f32 * value).round() as i64).max(1);
@@ -1270,6 +1279,7 @@ impl Arcade {
         if paid > 0 {
             self.insights.sale(object, paid);
         }
+        let (price_step, machine_level) = (placed.price_step, placed.level);
         let object_at = placed.at;
         let toward = (
             placed.at.x as f32 + 0.5 - (here.x as f32 + 0.5),
@@ -1277,6 +1287,7 @@ impl Arcade {
         );
         if let Some(base) = traded {
             self.credit_income(LedgerReason::Prize, paid, base);
+            self.tour.on_prize(self.location, &self.combos, false);
             self.tickets_redeemed = self.tickets_redeemed.saturating_add(tickets);
             self.hype.add_scaled(REDEEM_HYPE);
             self.xp += ctx.tuning.xp_redeem;
@@ -1309,6 +1320,19 @@ impl Arcade {
                 self.combo_plays = self.combo_plays.saturating_add(1);
             }
             self.league.on_play(def, in_combo);
+            if self.tour.route != 0 {
+                let guest = &self.crowd.customers[index];
+                self.tour.on_play(self.location, &self.combos, def, crate::tour::Play {
+                    combo: in_combo,
+                    price: price_step,
+                    level: machine_level,
+                    fever: in_fever,
+                    liked: guest.interests.iter().any(|tag| def.answers(tag)),
+                    returning: guest.plays > 0,
+                    happy: guest.mood >= 85.0,
+                    themed: perk.is_some(),
+                });
+            }
             let chance = stats.jackpot
                 + total(ctx.perks, &self.perks, Effect::Jackpot)
                 + bonus.jackpot
@@ -1385,7 +1409,7 @@ impl Arcade {
         let mut ate = false;
         let customer = &mut self.crowd.customers[index];
         if let Some((extra, def)) = found {
-            let liked = def.tags.iter().any(|tag| customer.interests.contains(tag));
+            let liked = customer.interests.iter().any(|tag| def.answers(tag));
             customer.fun = (customer.fun + def.gives_fun).min(100.0);
             customer.hunger = (customer.hunger - def.gives_food).max(0.0);
             customer.energy = (customer.energy + def.gives_rest).min(100.0);
@@ -1433,6 +1457,7 @@ impl Arcade {
             let luxury = self.theme().is_some_and(|theme| theme.perk == Perk::LuxuryTips)
                 && self.working_theme_games() > 0;
             let tip = if luxury { tip.saturating_mul(2) } else { tip };
+            let tip = if self.tour.has(4) { tip.saturating_add(tip / 2) } else { tip };
             self.credit_cash(LedgerReason::Tip, tip);
             self.credit_tokens(LedgerReason::Tip, 1);
             self.hype.add(15.0);

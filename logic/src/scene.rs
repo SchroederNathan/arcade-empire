@@ -105,7 +105,7 @@ pub enum LayoutKind {
     Decal,
     /// A wall on one side of a tile. The slot is the side: `WALL_NORTH` to `WALL_EAST`.
     Wall,
-    /// A lamp, a bench, a planter or a tree. The slots 1 and 2 are the lights of a lamp.
+    /// A tree, street furniture or a tour trophy. Slots 1 and 2 are the lights of a lamp.
     Prop,
 }
 
@@ -1788,6 +1788,16 @@ struct Walkway {
     crossing: i32,
 }
 
+impl Walkway {
+    fn kerb(&self) -> Tile {
+        if self.to_front {
+            Tile::new(self.crossing, EDGE)
+        } else {
+            Tile::new(EDGE, self.crossing)
+        }
+    }
+}
+
 /// The paths from the entrances to the streets, their tiles in order, and the tile outside each
 /// entrance. A path runs south or east from a door that faces a street.
 fn walkways(arcade: &Arcade) -> (Vec<Walkway>, Vec<Tile>, Vec<Tile>) {
@@ -1856,6 +1866,66 @@ fn walkway_props(plot: &Plot, ways: &[Walkway]) -> Vec<(Tile, &'static str)> {
     props
 }
 
+/// Display the district trophies on the first open strip flanking an approach.
+/// Two tiles between centres keep the crests legible in the isometric view.
+/// On a fully developed plot the row can move out to the kerb.
+fn trophy_row(
+    arcade: &Arcade,
+    ways: &[Walkway],
+    path: &[Tile],
+    mats: &[Tile],
+) -> Vec<(Tile, String)> {
+    let earned = arcade.tour.honors;
+    if earned == 0 {
+        return Vec::new();
+    }
+    let crowned = earned == crate::tour::ALL;
+    let count = earned.count_ones() as usize + usize::from(crowned);
+    let available = |tile: &Tile| {
+        if arcade.plot.contains(*tile) {
+            !arcade.plot.is_owned(*tile)
+                && path.binary_search(tile).is_err()
+                && mats.binary_search(tile).is_err()
+        } else {
+            on_kerb_strip(tile.x, tile.y) && !ways.iter().any(|way| way.kerb() == *tile)
+        }
+    };
+    let mut best = Vec::new();
+    'approaches: for way in ways {
+        for centre in way.tiles.iter().copied().chain([way.kerb()]) {
+            if arcade.plot.is_owned(centre) {
+                continue;
+            }
+            let row: Vec<_> = (1..2 * (crate::empire::DISTRICTS.len() as i32 + 1))
+                .step_by(2)
+                .flat_map(|by| [by, -by])
+                .map(|by| {
+                    if way.to_front {
+                        centre.offset(by, 0)
+                    } else {
+                        centre.offset(0, by)
+                    }
+                })
+                .filter(available)
+                .take(count)
+                .collect();
+            if row.len() > best.len() {
+                best = row;
+                if best.len() == count {
+                    break 'approaches;
+                }
+            }
+        }
+    }
+    // The crown gets the frontmost spot even when there is only room for it.
+    best.sort_unstable_by_key(|tile| std::cmp::Reverse(tile.x + tile.y));
+    let trophies = (0..crate::empire::DISTRICTS.len())
+        .filter(|i| arcade.tour.has(*i))
+        .map(|i| format!("trophies/{i}"));
+    let crown = crowned.then(|| "trophies/crown".to_owned());
+    best.into_iter().zip(crown.into_iter().chain(trophies)).collect()
+}
+
 fn ground_name(atlas: &Atlas, plot: &Plot, path: &[Tile], tile: Tile) -> String {
     match plot.floor(tile) {
         Some(style) => {
@@ -1909,6 +1979,7 @@ fn layout_wants(w: &World) -> Vec<Want> {
         return Vec::new();
     };
     let (ways, path, mats) = walkways(&arcade);
+    let trophies = trophy_row(&arcade, &ways, &path, &mats);
     let theme = arcade.theme();
     let accent = theme.and_then(|theme| glow_rgb(theme.accent));
     let floor_tint = theme_tint(accent, 0.32);
@@ -1983,10 +2054,22 @@ fn layout_wants(w: &World) -> Vec<Want> {
             }
         }
     }
+    for (tile, name) in &trophies {
+        if let Some((at, sprite)) = prop_sprite(atlas, name, *tile, 1, 1) {
+            want(LayoutKind::Prop, *tile, 0, at.position, sprite);
+        }
+    }
     let mut prop = |tile: Tile, name: &str| {
         let Some((at, sprite)) = prop_sprite(atlas, name, tile, 1, 1) else {
             return;
         };
+        // Leave the trophy's tile clear, and skip tall props directly in front of it.
+        if trophies.iter().any(|(site, _)| {
+            let dx = tile.x - site.x;
+            dx == tile.y - site.y && dx >= 0 && dx as f32 * iso::TILE_HEIGHT < sprite.size.y
+        }) {
+            return;
+        }
         if name == "world/lamp" {
             let lights = lamp_lights(tile, at.position, &sprite);
             for (slot, (light_at, light)) in lights.into_iter().enumerate() {

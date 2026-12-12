@@ -56,6 +56,8 @@ pub enum Order {
     Grant {
         id: String,
     },
+    BookTour { route: u32 },
+    ClaimTour,
     EnterTournament,
     FinishTournament,
     Franchise,
@@ -99,6 +101,7 @@ impl Arcade {
             * step
             * if crate::empire::district(self.location) == 3 && (def.answers("sport") || def.answers("racing") || def.answers("skill")) { 1.3 } else { 1.0 }
             * placed.stats().pay
+            * if self.tour.has(0) && def.answers("retro") { 1.1 } else { 1.0 }
             * compound(perks, &self.perks, Effect::Revenue)
             * (1.0 + self.combos.bonus(id).pay)
             * if self.theme_perk(id) == Some(crate::themes::Perk::RetroPay) { 1.15 } else { 1.0 }
@@ -215,6 +218,7 @@ impl Arcade {
                 self.credit_cash(LedgerReason::Jackpot, amount);
                 self.hype.add_scaled(EARLY_POP_HYPE);
                 self.early_pops += 1;
+                self.tour.on_prize(self.location, &self.combos, true);
                 self.outbox.push(Event::PopCollected {
                     pop: pop.id,
                     tile: pop.tile,
@@ -243,6 +247,8 @@ impl Arcade {
                 self.credit_cash(LedgerReason::Grant, cash);
                 self.credit_tokens(LedgerReason::Grant, tokens);
             }
+            Order::BookTour { route } => self.tour.book(self.location, self.level, route)?,
+            Order::ClaimTour => self.claim_show()?,
             Order::EnterTournament => self.league.enter(self.level)?,
             Order::FinishTournament => self.finish_tournament()?,
             Order::Franchise => {

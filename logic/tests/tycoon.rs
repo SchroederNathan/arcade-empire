@@ -7,7 +7,7 @@ use arcade_empire_logic::build::{Command, Refusal};
 use arcade_empire_logic::catalog::Behavior;
 use arcade_empire_logic::combos::{self, PAY_CAP};
 use arcade_empire_logic::crowd::{Activity, Archetype, Customer, Emote, MAX_WALKERS};
-use arcade_empire_logic::franchise::stars_for;
+use arcade_empire_logic::franchise::{star_bonus, stars_for};
 use arcade_empire_logic::goals::{self, Board, Metric};
 use arcade_empire_logic::grid::{Rotation, Tile};
 use arcade_empire_logic::hype::{HypeChange, HypeState, COOLDOWN_SECONDS, FEVER_SECONDS};
@@ -1429,6 +1429,16 @@ fn the_stars_grow_with_the_square_root_of_the_lifetime_earnings() {
 }
 
 #[test]
+fn franchise_star_income_tapers_after_the_first_four_stars() {
+    assert_eq!([0, 1, 2, 3, 4].map(star_bonus), [0, 15, 30, 45, 60]);
+    assert_eq!(star_bonus(16), 90);
+    for stars in 1..=1_000 {
+        assert!(star_bonus(stars) >= star_bonus(stars - 1));
+    }
+    assert!(star_bonus(u32::MAX) <= 120);
+}
+
+#[test]
 fn a_franchise_is_locked_until_level_10_and_150_000_dollars_earned() {
     let mut run = Run::quiet();
     run.place("cabinet_retro", 21, 33, 0);
@@ -1926,7 +1936,7 @@ fn a_version_3_save_loads_with_level_1_machines_the_same_cash_and_an_income_rate
     assert!(text.contains("\"version\":3"));
     let upgraded = save::decode(&text).unwrap();
     assert_eq!(upgraded.version, save::VERSION);
-    assert_eq!(save::VERSION, 8);
+    assert_eq!(save::VERSION, 9);
     assert_eq!(upgraded.objects.split(',').count(), 2);
     assert_eq!(upgraded.cash, arcade.cash, "the cash is not changed");
     assert_eq!((upgraded.golden_tokens, upgraded.franchise_stars), (0, 0));

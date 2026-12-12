@@ -38,6 +38,7 @@ pub struct Arcade {
     pub board: Board,
     pub ledger: Ledger,
     pub league: crate::league::League,
+    pub tour: crate::tour::Tour,
     pub hype: HypeState,
     pub staff: Staff,
     pub combos: ComboState,

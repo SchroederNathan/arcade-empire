@@ -4,12 +4,14 @@ use arcade_empire_logic::build::Command;
 use arcade_empire_logic::crowd::Pop;
 use arcade_empire_logic::grid::{Edge, Rotation, Side, Tile};
 use arcade_empire_logic::iso;
+use arcade_empire_logic::manage::Order;
 use arcade_empire_logic::scene::{
     self, ComboMark, ContactShadow, Effects, EmoteBadge, Exterior, GlowPool,
     JackpotSprite, LayoutTile, LevelPip, LitterSprite, ObjectSprite, Sparkler, StaffWalker,
     TrafficCar,
 };
 use arcade_empire_logic::save::decode;
+use arcade_empire_logic::tour;
 use arcade_empire_logic::{
     Arcade, ArcadeEmpire, AudioGate, Player, COIN_GAP_TICKS, LEVEL_FANFARE,
 };
@@ -445,6 +447,67 @@ fn an_entrance_clears_its_walkway_on_the_kerb_and_gets_planters_and_lamps_beside
     game.run(40.0);
     assert!(!layout_at(&game, "world/bench_out_e", edge, 36));
     assert!(layout_at(&game, "world/planter", edge, 35) && layout_at(&game, "world/planter", edge, 37));
+}
+
+#[test]
+fn earning_the_last_district_adds_its_trophy_and_the_crown_beside_the_entrance() {
+    let mut game = start();
+    let districts = arcade_empire_logic::empire::DISTRICTS.len();
+    let trophy = |game: &Sim<ArcadeEmpire>, i| drawn(game, &format!("trophies/{i}"));
+    assert!(drawn(&game, "trophies/crown").is_empty());
+    assert!((0..districts).all(|i| trophy(&game, i).is_empty()));
+
+    let rules = common::rules();
+    {
+        let mut arcade = game.world_mut().resource_mut::<Arcade>();
+        arcade.level = rules.tuning.max_level;
+        arcade.tour.honors = tour::ALL & !1;
+        arcade.tour.stage = tour::STAGES - 1;
+        arcade.tour.route = tour::HOUSE;
+        arcade.tour.bonus = arcade.tour.hud(arcade.location, arcade.level).house_target;
+        arcade.revision += 1;
+    }
+    game.run(40.0);
+    assert!(drawn(&game, "trophies/crown").is_empty());
+    assert!(trophy(&game, 0).is_empty());
+    assert!((1..districts).all(|i| trophy(&game, i).len() == 1));
+
+    let plot = game.world().resource::<Arcade>().plot.clone();
+    game.world_mut().resource_mut::<Arcade>()
+        .manage(&rules.catalog, &rules.tuning, &rules.perks, Order::ClaimTour).unwrap();
+    game.run(40.0);
+    assert_eq!(game.world().resource::<Arcade>().plot, plot);
+    assert_eq!(count::<ObjectSprite>(&game), 0);
+    let case = |game: &Sim<ArcadeEmpire>| {
+        let crown = drawn(game, "trophies/crown");
+        assert_eq!(crown.len(), 1);
+        let mut sites = vec![tile_under(crown[0])];
+        for i in 0..districts {
+            let crest = trophy(game, i);
+            assert_eq!(crest.len(), 1);
+            assert!(crest[0].z < crown[0].z);
+            sites.push(tile_under(crest[0]));
+        }
+        for tile in &sites {
+            assert!(!game.world().resource::<Arcade>().plot.is_owned(*tile));
+            assert!(!layout_at(game, "ground/paver", tile.x, tile.y));
+            let props = game.world().query::<&LayoutTile>().iter()
+                .filter(|(_, part)| part.tile == *tile && part.kind == scene::LayoutKind::Prop)
+                .count();
+            assert_eq!(props, 1, "no duplicate prop or stray lamp lights on {tile:?}");
+        }
+        sites
+    };
+    let sites = case(&game);
+    assert!(sites.contains(&Tile::new(25, 41)), "a trophy replaces a planter");
+    assert!(!layout_at(&game, "world/lamp", 25, 43));
+    apply(&mut game, Command::SetDoor {
+        edge: Edge::new(25, 39, Side::North),
+        open: true,
+    });
+    game.run(40.0);
+    assert!(layout_at(&game, "ground/paver", 25, 41));
+    assert!(!case(&game).contains(&Tile::new(25, 41)));
 }
 
 #[test]

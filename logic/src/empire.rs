@@ -194,6 +194,7 @@ impl Portfolio {
             back.ledger.tokens_spent = arcade.ledger.tokens_spent;
             back.discovered_combos = arcade.discovered_combos.clone();
             back.golden_tokens = arcade.golden_tokens;
+            back.tour.honors = arcade.tour.honors;
             back.franchise_stars = arcade.franchise_stars;
             back.stars_awarded = arcade.stars_awarded;
             back.cosmetics = arcade.cosmetics.clone();

@@ -7,9 +7,10 @@ use arcade_empire_logic::manage::Order;
 use arcade_empire_logic::perks::Owned;
 use arcade_empire_logic::save::{
     away, decode, encode, persisted_bytes, restore, Save, SaveV1, SaveV2, SaveV3, SaveV4,
-    SaveV5, SaveV6, SaveV7, VERSION,
+    SaveV5, SaveV6, SaveV7, SaveV8, VERSION,
 };
 use arcade_empire_logic::sim::Clock;
+use arcade_empire_logic::tour::Tour;
 use arcade_empire_logic::Arcade;
 use common::Lcg;
 
@@ -836,7 +837,7 @@ fn version_seven_reopens_cabinets_and_refunds_old_purchases_once_in_the_right_ti
     old.parts = 35;
     let text = exact_game::json::to_string(&old).unwrap();
     let save = decode(&text).unwrap();
-    assert_eq!(save.version, 8);
+    assert_eq!(save.version, VERSION);
     let cash = 100 + 800 + 1280 + 675 + 1148 + 1951;
     assert_eq!(save.cash, cash);
     let back = restore(&save, &r.catalog, &r.perks).unwrap();
@@ -915,4 +916,45 @@ fn refunds_are_bounded_by_the_five_historical_levels_per_role() {
     let save = decode(&exact_game::json::to_string(&old).unwrap()).unwrap();
     assert_eq!(save.cash, (800 + 1280 + 2048 + 3277 + 5243) + (675 + 1148 + 1951 + 3316 + 5638));
     assert!(save.perks.is_empty() && save.perk_levels.is_empty());
+}
+
+#[test]
+fn version_eight_keeps_the_entire_venue_and_starts_an_empty_tour() {
+    let r = common::rules();
+    let arcade = busy_arcade();
+    let mut old = SaveV8::from(SaveV7::from(SaveV6::from(legacy_venue(&arcade))));
+    old.location = 2;
+    old.combo_plays = 125;
+    old.league.tier = 1;
+    old.league.left = 80;
+    old.league.score = 32;
+    old.costs = 28;
+    old.ticks = 1200;
+    assert_eq!(old.version, 8);
+    let text = exact_game::json::to_string(&old).unwrap();
+    let saved = decode(&text).unwrap();
+    assert_eq!(saved.version, VERSION);
+    assert_eq!(saved.venue, old);
+    let back = restore(&saved, &r.catalog, &r.perks).unwrap();
+    assert_eq!(back.tour, Tour::default());
+    assert_eq!((back.location, back.combo_plays), (2, 125));
+    assert_eq!((back.ledger.minute_ticks, back.ledger.minute_operating_expense), (1200, 28));
+    assert_eq!(back.cash, arcade.cash);
+    assert_eq!(back.board, arcade.board);
+    assert_eq!(back.league, old.league);
+    assert_eq!(reloaded(&back).tour, Tour::default());
+}
+
+#[test]
+fn tour_progress_and_earned_honors_survive_reload_and_invalid_stages_are_refused() {
+    let r = common::rules();
+    let mut arcade = busy_arcade();
+    arcade.tour = Tour { stage: 1, route: 1, score: 18, bonus: 0, honors: 1 << 2 };
+    let text = encode(&arcade, 1_000.0);
+    let mut saved = decode(&text).unwrap();
+    let back = restore(&saved, &r.catalog, &r.perks).unwrap();
+    assert_eq!(back.tour, arcade.tour);
+    assert_eq!(encode(&back, 1_000.0), text);
+    saved.tour.stage = u32::MAX;
+    assert!(restore(&saved, &r.catalog, &r.perks).is_err());
 }
