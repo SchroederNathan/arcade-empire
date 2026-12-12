@@ -669,15 +669,6 @@ component ArcadeEmpire
                       text hud.combo_name font-size=16 font-weight=800 color="#ffd23f"
                       text hud.combo_bonus font-size=12 font-weight=700 color="#6bff95"
 
-            if not compactCam
-              column testId="cam-controls" align-self=(twoAcross ? "flex-start" : "flex-end") flex-direction=(wide or twoAcross ? "column" : "row") gap=6 pointer-events="none"
-                button press=run("zoom in") testId="cam-zoom-in" aria-label="Zoom in" class=PixelPanel display="flex" padding=0 width=44 height=44 align-items="center" justify-content="center" pointer-events="auto" -exact-press-scale=0.96 -exact-press-haptic="impact-light"
-                  image "assets/ui/act_zoom_in.png" alt="" width=22 height=22 image-rendering="pixelated"
-                button press=run("zoom out") testId="cam-zoom-out" aria-label="Zoom out" class=PixelPanel display="flex" padding=0 width=44 height=44 align-items="center" justify-content="center" pointer-events="auto" -exact-press-scale=0.96 -exact-press-haptic="impact-light"
-                  image "assets/ui/act_zoom_out.png" alt="" width=22 height=22 image-rendering="pixelated"
-                button press=run("recenter") testId="cam-recenter" aria-label="Center camera on arcade" class=PixelPanel display="flex" padding=0 width=44 height=44 align-items="center" justify-content="center" pointer-events="auto" -exact-press-scale=0.96 -exact-press-haptic="impact-light"
-                  image "assets/ui/act_center.png" alt="" width=22 height=22 image-rendering="pixelated"
-
           if twoAcross
             row position="absolute" top=0 left="env(viewport-segment-left 1 0)" width="env(viewport-segment-width 1 0)" box-sizing="border-box" padding-top="calc(max(env(-exact-safe-area-corners-inset-top), var(--exact-safe-area-inset-top)) + 8px)" padding-left=10 padding-right="calc(max(env(-exact-safe-area-corners-inset-right), var(--exact-safe-area-inset-right)) + 8px)" gap=6 align-items="center" justify-content="flex-end" pointer-events="none"
               if showGoal
@@ -708,13 +699,13 @@ component ArcadeEmpire
                     if hud.active_name != ""
                       text hud.active_name class=Display font-size=22 color="#ffd23f"
                     text toolLabel(hud.tool) testId="tool-hint" font-size=(shortWide ? 11 : 13) color="#cfc4ea"
+                    if hud.preview_gains != ""
+                      text `Gain · ${hud.preview_gains}` testId="combo-gains" font-size=12 font-weight=800 color="#6bff95"
+                    if hud.preview_losses != ""
+                      text `Lose · ${hud.preview_losses}` testId="combo-losses" font-size=12 font-weight=800 color="#ff8aa0"
                   if hud.drag_label != ""
                     row padding-top=4 padding-bottom=4 padding-left=8 padding-right=8 border-radius=4 background-color="#0e081a" border=(hud.drag_ok ? "1px solid #6bff95" : "1px solid #ff8aa0")
                       text hud.drag_label testId="drag-quote" class=Tabular font-size=12 font-weight=700 color=(hud.drag_ok ? "#6bff95" : "#ff8aa0")
-                if hud.preview_gains != ""
-                  text `Gain · ${hud.preview_gains}` testId="combo-gains" font-size=12 font-weight=800 color="#6bff95"
-                if hud.preview_losses != ""
-                  text `Lose · ${hud.preview_losses}` testId="combo-losses" font-size=12 font-weight=800 color="#ff8aa0"
                 row gap=6 flex-wrap="wrap" align-items="center" justify-content="flex-end"
                   if hud.tool == "place"
                     button press=confirmPlace disabled=(not hud.ghost_ok) testId="tool-confirm" aria-label=`Place ${hud.active_name} for ${money(hud.active_price)}` class=PixelBtn flex=(shortWide ? "none" : 1) padding-top=8 padding-bottom=8 padding-left=8 padding-right=8 min-height=44 border=(hud.ghost_ok ? "2px solid #9cffb8" : "2px solid #4d3d7a") background-color=(hud.ghost_ok ? "#5ee886" : "#19112b")
@@ -731,6 +722,17 @@ component ArcadeEmpire
                   if hud.can_undo
                     IconToolButton(iconOnly=compactTools, label="Undo", icon="assets/ui/act_undo.png", id="tool-undo", on=false, pick=run("undo"))
                   IconToolButton(iconOnly=compactTools, label="Done", icon="assets/ui/act_close.png", id="tool-done", on=false, pick=run("tool inspect"))
+
+            if panel == "" and hud.heatmap and hud.selected.id == 0
+              row testId="profit-map" class=PixelPanel pointer-events="auto" align-items="center" padding=8 gap=8 margin-left=drawerLeft margin-right=drawerRight margin-bottom=8 animation=drawerAnim
+                column flex=1 min-width=0 gap=4
+                  text "PROFIT MAP · LAST 60s" font-size=12 font-weight=800 color="#f8f5ff"
+                  row gap=10 align-items="center"
+                    text "Profit" font-size=12 font-weight=800 color="#6bff95"
+                    text "Even" font-size=12 font-weight=800 color="#52e5ff"
+                    text "Loss" font-size=12 font-weight=800 color="#ff8aa0"
+                  text "Tap a machine for details" font-size=11 color="#cfc4ea"
+                IconToolButton(iconOnly=false, label="Done", icon="assets/ui/act_close.png", id="profit-map-close", on=false, pick=run("profit map"))
 
             if panel == "" and inspecting
               column testId="selected" max-height=sheetHeight overflow-y="scroll" class=PixelPanel border="2px solid #ffd23f" pointer-events="auto" margin-left=drawerLeft margin-right=drawerRight margin-bottom=8 padding=10 gap=8 position="relative" animation=drawerAnim -exact-exit-animation=drawerExit
@@ -799,16 +801,6 @@ component ArcadeEmpire
                 row gap=6 flex-wrap="wrap"
                   IconToolButton(iconOnly=false, label="Move", icon="assets/ui/act_move.png", id="selected-move", on=false, pick=run("move"))
                   IconToolButton(iconOnly=false, label="Rotate", icon="assets/ui/act_rotate.png", id="selected-rotate", on=false, pick=run("rotate"))
-                  if hud.selected.quick_fix
-                    button press=runSuccess("quickfix") testId="selected-repair" aria-label="Quick fix for free" class=PixelBtn padding-top=8 padding-bottom=8 padding-left=10 padding-right=10 min-height=44 border="2px solid #fff3a8" background-color="#ffd23f"
-                      row gap=6 align-items="center"
-                        image "assets/ui/wrench_broken.png" alt="" width=18 height=18 image-rendering="pixelated"
-                        text "Quick-Fix FREE!" font-size=13 font-weight=800 color="#140d24"
-                  else if hud.selected.repair_cost > 0
-                    button press=run("repair") testId="selected-repair" aria-label=`Repair for ${money(hud.selected.repair_cost)}` class=PixelBtn padding-top=8 padding-bottom=8 padding-left=10 padding-right=10 min-height=44 border=(hud.selected.broken ? "2px solid #ffd23f" : "2px solid #7c65b8") background-color=(hud.selected.broken ? "#ffd23f" : "#6d2ee6")
-                      row gap=6 align-items="center"
-                        image "assets/ui/act_repair.png" alt="" width=18 height=18 image-rendering="pixelated"
-                        text `Repair ${money(hud.selected.repair_cost)}` class=Tabular font-size=13 font-weight=800 color=(hud.selected.broken ? "#140d24" : "#ffffff")
                   button press=run("sell") testId="selected-sell" aria-label=`Sell for ${money(hud.selected.sell_price)}` class=PixelBtn padding-top=8 padding-bottom=8 padding-left=10 padding-right=10 min-height=44 border="2px solid #ff8aa0" background-color="#c92a49"
                     row gap=6 align-items="center"
                       image "assets/ui/act_sell.png" alt="" width=18 height=18 image-rendering="pixelated"
@@ -867,7 +859,7 @@ component ArcadeEmpire
                   text `Seasonal tournament · ${hud.league.season}` font-size=13 font-weight=800 color="#52e5ff"
 
             if panel == "cup"
-              column testId="cup" class=PixelPanel pointer-events="auto" margin-left=drawerLeft margin-right=drawerRight margin-bottom=8 padding=12 gap=8 max-height=(twoDown ? "210px" : "382px") overflow-y="scroll" animation=drawerAnim -exact-exit-animation=drawerExit
+              column testId="cup" class=PixelPanel pointer-events="auto" margin-left=drawerLeft margin-right=drawerRight margin-bottom=8 padding=12 gap=8 max-height=sheetHeight overflow-y="scroll" animation=drawerAnim -exact-exit-animation=drawerExit
                 row align-items="center" gap=8
                   image "assets/ui/trophy.png" alt="" width=28 height=28 image-rendering="pixelated"
                   column gap=2 flex=1 min-width=0
@@ -919,7 +911,7 @@ component ArcadeEmpire
                       image "assets/ui/arrow_up.png" alt="" rotate="180deg" width=14 height=14 image-rendering="pixelated"
 
             if panel == "plan"
-              column testId="blueprint" class=PixelPanel pointer-events="auto" margin-left=drawerLeft margin-right=drawerRight margin-bottom=8 padding=12 gap=9 max-height=(twoDown ? "210px" : "382px") overflow-y="scroll" animation=drawerAnim -exact-exit-animation=drawerExit
+              column testId="blueprint" class=PixelPanel pointer-events="auto" margin-left=drawerLeft margin-right=drawerRight margin-bottom=8 padding=12 gap=9 max-height=sheetHeight overflow-y="scroll" animation=drawerAnim -exact-exit-animation=drawerExit
                 row align-items="center" gap=8
                   image "assets/ui/nav_build.png" alt="" width=24 height=24 image-rendering="pixelated"
                   column flex=1 min-width=0 gap=3
@@ -955,13 +947,14 @@ component ArcadeEmpire
               column testId="build" class=PixelPanel pointer-events="auto" margin-left=drawerLeft margin-right=drawerRight margin-bottom=8 padding=10 gap=8 max-height=sheetHeight overflow-y="scroll" position="relative" animation=drawerAnim -exact-exit-animation=drawerExit
                 SheetHeader(title="Build", icon="assets/ui/nav_build.png", accent="#8edaff", id="build", close=closePanel, compact=false)
                 row gap=8 align-items="center"
-                  text "Drag a floor onto grass to buy land and expand." font-size=12 color="#e0d6ff" flex=1
+                  text (hud.floor_tiles < 2 ? "Lay two free Purple Checker tiles side by side on owned land." : "Drag a floor onto grass to buy land and expand.") font-size=12 color="#e0d6ff" flex=1
                   text `${hud.floor_tiles} floor · ${hud.owned_tiles} land` class=Tabular font-size=12 font-weight=700 color="#89edff"
                 row gap=6 flex-wrap="wrap"
                   IconToolButton(iconOnly=false, label=`Land ${money(hud.land_price)}`, icon="assets/ui/tool_land.png", id="build-land", on=(hud.tool == "land"), pick=choose("tool land"))
                   IconToolButton(iconOnly=false, label="Remove floor", icon="assets/ui/tool_erase.png", id="build-erase", on=(hud.tool == "erase"), pick=choose("tool erase"))
                   IconToolButton(iconOnly=false, label="Wall", icon="assets/ui/tool_wall.png", id="build-wall", on=(hud.tool == "wall"), pick=choose("tool wall"))
                   IconToolButton(iconOnly=false, label="Door", icon="assets/ui/tool_door.png", id="build-door", on=(hud.tool == "door"), pick=choose("tool door"))
+                  IconToolButton(iconOnly=false, label="Blueprint", icon="assets/ui/nav_build.png", id="build-blueprint", on=false, pick=previewPlan)
                   if hud.can_undo
                     IconToolButton(iconOnly=false, label="Undo", icon="assets/ui/act_undo.png", id="build-undo", on=false, pick=run("undo"))
                 text "FLOORS" class=Display font-size=21 letter-spacing=1 color="#8edaff"
@@ -1009,6 +1002,10 @@ component ArcadeEmpire
                     text "Branch" font-size=12 font-weight=800 color=(manageTab == "franchise" ? "#140d24" : "#f8f5ff")
 
                 if manageTab == "overview"
+                  button press=show("cup") testId="manage-cup" class=PixelBtn min-height=44 padding=8 background-color="#132741" border="2px solid #52e5ff"
+                    row gap=6 align-items="center"
+                      image "assets/ui/trophy.png" alt="" width=18 height=18 image-rendering="pixelated"
+                      text (hud.level < 5 ? "Seasonal tournaments · LV 5" : `${hud.league.cup} · ${hud.league.season}`) font-size=13 font-weight=800 color="#52e5ff"
                   column padding=7 gap=4 border-radius=4 background-color="#100c29" border="1px solid #514477"
                     row gap=4 align-items="center" justify-content="space-between" flex-wrap="wrap"
                       text `${hud.items} ${hud.items == 1 ? "item" : "items"} · ${hud.served} ${hud.served == 1 ? "guest" : "guests"} served` testId="manage-totals" class=Tabular font-size=13 font-weight=700 color="#f8f5ff"
@@ -1021,20 +1018,15 @@ component ArcadeEmpire
                     text "An angry face above a machine means the line is full." font-size=11 color="#cfc4ea"
                     button press=choose("profit map") testId="manage-profit" aria-pressed=hud.heatmap class=PixelBtn min-height=44 padding=8 border="2px solid #52e5ff" background-color="#1d2b4f"
                       text (hud.heatmap ? "Hide profit map" : "Show profit map") font-size=13 font-weight=800 color="#52e5ff"
-                    text "Machine net is sales less upkeep and repairs, before wages." font-size=11 color="#cfc4ea"
-                  row gap=8 flex-wrap="wrap"
-                    button press=run("repair all") testId="manage-repair-all" disabled=(not hud.has_worn) class=PixelBtn flex=1 min-height=44 padding=10 border=(not hud.has_worn ? "2px solid #4d3d7a" : "2px solid #ffd23f") background-color=(not hud.has_worn ? "#19112b" : "#6d2ee6")
-                      row gap=6 align-items="center" justify-content="center"
-                        image "assets/ui/act_repair.png" alt="" width=18 height=18 image-rendering="pixelated"
-                        text (not hud.has_worn ? "Nothing to repair" : (hud.repair_all == 0 ? "Repair all FREE" : `Repair all ${money(hud.repair_all)}`)) class=Tabular font-size=13 font-weight=700 color=(not hud.has_worn ? "#a89bc9" : "#ffffff")
-                    button press=run("undo") testId="manage-undo" disabled=(not hud.can_undo) class=PixelBtn flex=1 min-height=44 padding=10 border=(hud.can_undo ? "2px solid #7c65b8" : "2px solid #4d3d7a") background-color=(hud.can_undo ? "#23183d" : "#19112b")
-                      row gap=6 align-items="center" justify-content="center"
-                        image "assets/ui/act_undo.png" alt="" width=18 height=18 image-rendering="pixelated"
-                        text "Undo last build" font-size=13 font-weight=700 color=(hud.can_undo ? "#f8f5ff" : "#a89bc9")
+                    text "Machine net is sales less upkeep, before wages." font-size=11 color="#cfc4ea"
+                  button press=run("undo") testId="manage-undo" disabled=(not hud.can_undo) class=PixelBtn width="100%" min-height=44 padding=10 border=(hud.can_undo ? "2px solid #7c65b8" : "2px solid #4d3d7a") background-color=(hud.can_undo ? "#23183d" : "#19112b")
+                    row gap=6 align-items="center" justify-content="center"
+                      image "assets/ui/act_undo.png" alt="" width=18 height=18 image-rendering="pixelated"
+                      text "Undo last build" font-size=13 font-weight=700 color=(hud.can_undo ? "#f8f5ff" : "#a89bc9")
                   column testId="test-worlds" padding=7 gap=6 border-radius=4 background-color="#0e081a" border="1px solid #4d3d7a"
                     row justify-content="space-between" align-items="center"
                       text "TEST ARCADES" class=Display font-size=18 color="#52e5ff" letter-spacing=0.6
-                      text "Ready to play" font-size=11 color="#cfc4ea"
+                      text "Career stays saved" font-size=11 color="#cfc4ea"
                     row gap=6 flex-wrap="wrap"
                       button press=loadPreset("starter") testId="preset-starter" aria-label="Try empty test world" class=PixelBtn flex=1 min-height=44 padding=8 border="2px solid #7c65b8" background-color="#23183d"
                         text "Empty" font-size=12 font-weight=800 color="#cfc4ea"
@@ -1048,7 +1040,7 @@ component ArcadeEmpire
                 if manageTab == "combos"
                   column testId="combo-codex" gap=6
                     row justify-content="space-between" align-items="center"
-                      text "COMBO CODEX" class=Display font-size=22 color="#ff4fd8"
+                      text `CODEX · ${hud.combos_found}/${hud.combos_total}` class=Display font-size=22 color="#ff4fd8"
                       text `+${hud.combos_bonus_pct}% permanent pay` class=Tabular font-size=12 font-weight=800 color="#6bff95"
                     if hud.combos_found > 0
                       text "Measure from one of the first items, edge to edge. Diagonals count. Each slot needs its own item." font-size=12 color="#cfc4ea"
@@ -1110,21 +1102,36 @@ component ArcadeEmpire
                       text "Each arcade keeps its own cash, staff and layout. Visit to collect passive income. Stars, tokens, themes and the Codex travel with you." font-size=11 color="#cfc4ea"
                     for b in hud.branches key=b.slot
                       column class=PixelCard padding=9 gap=6 border=(b.current ? "2px solid #52e5ff" : "2px solid #4d3d7a") background-color=(b.current ? "#112943" : "#19112b")
-                        row gap=6 align-items="center"
-                          column flex=1 min-width=0 gap=3
-                            text b.name testId=`district-${b.slot}` font-size=14 font-weight=800 color=(b.current ? "#52e5ff" : "#f8f5ff")
-                            text b.specialty font-size=11 color="#cfc4ea"
-                            if b.owned
-                              text `LV ${b.level} · ${money(b.cash)}${b.banked > 0 ? " · +" + money(b.banked) + " waiting" : ""}` font-size=11 font-weight=700 color="#6bff95"
-                          if b.current
-                            text "HERE" font-size=11 font-weight=800 color="#52e5ff"
-                          else
-                            button press=branchAction(b.slot, b.owned) testId=(b.slot == 1 ? "btn-franchise" : `branch-${b.slot}`) disabled=(not b.available) class=PixelBtn min-height=44 min-width=86 padding=8 background-color=(b.available ? "#5ee886" : "#23183d") border=(b.available ? "2px solid #9cffb8" : "2px solid #4d3d7a")
-                              text (b.owned ? "Visit" : (confirmBranch == b.slot ? "Confirm" : (b.available ? "Open" : `LV ${b.unlock}`))) font-size=12 font-weight=800 color=(b.available ? "#140d24" : "#cfc4ea")
                         if confirmBranch == b.slot
-                          text `Start ${b.name} at LV 1 with $600? You can visit your current arcade anytime.` font-size=12 font-weight=700 color="#ffd23f"
-                          button press=setManageTab("franchise") testId="cancel-branch" class=PixelBtn min-height=44 background-color="#23183d" border="2px solid #7c65b8"
-                            text "Stay here" font-size=12 font-weight=800 color="#ffffff"
+                          row gap=6 align-items="center"
+                            text `Start ${b.name} at LV 1 with $600? Your arcade stays open.` flex=1 min-width=0 font-size=12 font-weight=700 color="#ffd23f"
+                            button press=setManageTab("franchise") testId="cancel-branch" class=PixelBtn min-height=44 padding=7 background-color="#23183d" border="2px solid #7c65b8"
+                              text "Stay" font-size=12 font-weight=800 color="#ffffff"
+                            button press=branchAction(b.slot, false) testId=(b.slot == 1 ? "btn-franchise" : `branch-${b.slot}`) class=PixelBtn min-height=44 padding=7 background-color="#5ee886" border="2px solid #9cffb8"
+                              text "Confirm" font-size=12 font-weight=800 color="#140d24"
+                        else
+                          row gap=6 align-items="center"
+                            column flex=1 min-width=0 gap=3
+                              text b.name testId=`district-${b.slot}` font-size=14 font-weight=800 color=(b.current ? "#52e5ff" : "#f8f5ff")
+                              text b.specialty font-size=11 color="#cfc4ea"
+                              if b.owned
+                                text `LV ${b.level} · ${money(b.cash)}${b.banked > 0 ? " · +" + money(b.banked) + " waiting" : ""}` font-size=11 font-weight=700 color="#6bff95"
+                            if b.current
+                              text "HERE" font-size=11 font-weight=800 color="#52e5ff"
+                            else
+                              button press=branchAction(b.slot, b.owned) testId=(b.slot == 1 ? "btn-franchise" : `branch-${b.slot}`) disabled=(not b.available) class=PixelBtn min-height=44 min-width=86 padding=8 background-color=(b.available ? "#5ee886" : "#23183d") border=(b.available ? "2px solid #9cffb8" : "2px solid #4d3d7a")
+                                text (b.owned ? "Visit" : (b.available ? "Open" : `LV ${b.unlock}`)) font-size=12 font-weight=800 color=(b.available ? "#140d24" : "#cfc4ea")
+
+            if not sheetOpen and hud.tool == "inspect" and not hud.heatmap and (hud.testing or hud.league.entered)
+              row margin-left=drawerLeft margin-right=drawerRight margin-bottom=8 gap=8 justify-content="center"
+                if hud.testing
+                  button press=choose("return career") testId="return-career" aria-label="Test arcade · Return to my arcade" pointer-events="auto" class=PixelBtn padding=8 min-height=44 background-color="#3a2914" border="2px solid #ffd23f"
+                    text (hud.league.entered ? "Exit test" : "Test arcade · Return to my arcade") class=Display font-size=18 color="#ffd23f"
+                if hud.league.entered
+                  button press=show("cup") testId="cup-live" aria-label=`${hud.league.season} · Open tournament` pointer-events="auto" class=PixelBtn padding=8 min-width=0 min-height=44 background-color="#21133c" border="2px solid #52e5ff"
+                    row gap=6 align-items="center"
+                      image "assets/ui/trophy.png" alt="" width=18 height=18 image-rendering="pixelated"
+                      text (hud.league.left > 0 ? `${hud.league.score} vs ${hud.league.opponent} · ${hud.league.left}s` : (hud.league.won ? "Claim prize" : "See results")) class=Display font-size=18 color="#52e5ff"
 
             row testId="nav" flex-shrink=0 pointer-events="none" padding-top=2 padding-left=drawerLeft padding-right=drawerRight padding-bottom="calc(var(--exact-safe-area-inset-bottom) + 10px)" gap=8 justify-content="center"
               NavButton(label="Build", compact=compactKeys, accent="#86c3ff", icon="assets/ui/nav_build.png", id="nav-build", on=(panel == "build"), still=still, pick=show("build"))
@@ -1168,7 +1175,7 @@ component ArcadeEmpire
                     column testId="start-presets" width=(shortWide ? "54%" : "100%") gap=6 align-items="center"
                       row gap=10 align-items="center"
                         row width=32 height=2 background-color="#846cbb"
-                        text "TEST ARCADES" class=Display font-size=19 letter-spacing=2 color="#e2d9ff" text-shadow="0 2px 0 #100a22"
+                        text "TEST ARCADES · CAREER SAVED" class=Display font-size=16 letter-spacing=0.5 color="#e2d9ff" text-shadow="0 2px 0 #100a22"
                         row width=32 height=2 background-color="#846cbb"
                       row gap=8 width="100%"
                         PresetKey(size="small", label="Small", accent="#79efff", pick=loadPreset("small"))
@@ -1254,7 +1261,7 @@ component ShopItem
     r: ShopRow
     pick: action
   view
-    button press=pick disabled=r.locked testId=`shop-${r.id}` aria-label=(r.locked ? `${r.name}, unlocks at level ${r.level}` : `${r.name}, ${money(r.price)}`) class=PixelBtn padding=0 min-height=142 border=(r.active ? "2px solid #ffda63" : (r.combo_hint ? "2px solid #ff76cc" : (r.locked ? "2px solid #514477" : "2px solid #8f74db"))) background-color=(r.locked ? "#21183c" : "#352456")
+    button press=pick disabled=r.locked testId=`shop-${r.id}` aria-label=(r.locked ? `${r.name}, unlocks at level ${r.level}` : (r.id == "cabinet_retro" and r.price == 0 ? "Free Retro Cabinet loaner, no resale value" : `${r.name}, ${money(r.price)}`)) class=PixelBtn padding=0 min-height=142 border=(r.active ? "2px solid #ffda63" : (r.combo_hint ? "2px solid #ff76cc" : (r.locked ? "2px solid #514477" : "2px solid #8f74db"))) background-color=(r.locked ? "#21183c" : "#352456")
       column gap=3 align-items="center" width="100%" height="100%" box-sizing="border-box" padding=5
         column width="100%" height=64 flex-shrink=0 border-radius=3 background-color="#130e2b" background-image=(r.locked ? "linear-gradient(180deg, #110d27, #251c42)" : "linear-gradient(180deg, #17113c, #563497)") align-items="center" justify-content="center" position="relative" overflow="hidden"
           row position="absolute" left=0 right=0 bottom=0 height=14 background-image="repeating-linear-gradient(90deg, #9066fe44 0 1px, transparent 1px 12px)" border-top="1px solid #9262e577"

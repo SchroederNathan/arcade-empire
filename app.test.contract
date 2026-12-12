@@ -283,7 +283,8 @@ test "Tapping off an open sheet closes it"
   tap "nav-manage"
   expect tree has "manage"
   expect tree has "dismiss-panel"
-  tap "dismiss-panel"
+  clock +400
+  tap "dismiss-panel" drag 0 0 from 100 255
   expect tree missing "manage"
   expect tree missing "dismiss-panel"
 
@@ -429,3 +430,140 @@ test "Landscape cover controls follow the Duo status area on either side" on web
   clock +500
   expect layout "cam-zoom-in" right <= 594
   expect tree has "btn-goals-board"
+
+test "A test world never replaces the live arcade across a return or reload"
+  clock +500
+  tap "btn-play"
+  tap "nav-shop"
+  tap "shop-cabinet_retro"
+  clock +100
+  tap "tool-confirm"
+  clock +100
+  tap "nav-manage"
+  tap "preset-small"
+  clock +1600
+  expect tree has "return-career"
+  tap "return-career"
+  clock +200
+  expect tree missing "return-career"
+  expect text "hud-level" == "LV 1"
+  expect state hud.items == 1
+  tap "nav-manage"
+  tap "preset-large"
+  clock +1800
+  reload
+  clock +1200
+  tap "btn-play"
+  expect tree missing "return-career"
+  expect text "hud-level" == "LV 1"
+  expect state hud.items == 1
+
+test "Opening a branch requires confirmation and the old arcade can be visited"
+  clock +500
+  tap "start-preset-large"
+  clock +400
+  tap "nav-manage"
+  tap "tab-manage-franchise"
+  tap "btn-franchise"
+  expect tree has "cancel-branch"
+  tap "cancel-branch"
+  expect tree missing "cancel-branch"
+  tap "btn-franchise"
+  tap "btn-franchise"
+  clock +300
+  expect text "hud-level" == "LV 1"
+  expect state hud.items == 0
+  tap "nav-manage"
+  tap "tab-manage-franchise"
+  tap "branch-0"
+  clock +300
+  expect text "hud-level" == "LV 10"
+  expect state hud.items >= 150
+  tap "return-career"
+  clock +300
+  expect state hud.items == 0
+
+test "A tournament is locked in the starter arcade and runs in a developed venue"
+  clock +500
+  tap "btn-play"
+  tap "nav-manage"
+  tap "manage-cup"
+  expect disabled "cup-enter"
+  tap "cup-close"
+  tap "nav-manage"
+  tap "preset-large"
+  clock +500
+  tap "nav-manage"
+  tap "manage-cup"
+  expect text "cup-season" == "Spring Classics"
+  tap "cup-enter"
+  clock +2500
+  expect state hud.league.entered == true
+  expect state hud.league.left <= 179
+  tap "cup-close"
+  expect tree has "cup-live"
+  tap "cup-live"
+  expect tree has "cup-clock"
+
+test "Themes cost tokens once, after confirmation, and switching looks is free"
+  clock +500
+  tap "start-preset-large"
+  clock +200
+  tap "nav-manage"
+  tap "tab-manage-themes"
+  expect text "current-theme" == "Original"
+  expect enabled "theme-retro"
+  expect disabled "theme-luxury"
+  tap "theme-retro"
+  expect tree has "theme-confirm"
+  tap "theme-cancel"
+  expect text "hud-tokens" == "120"
+  tap "theme-retro"
+  tap "theme-confirm"
+  clock +200
+  expect text "current-theme" == "Retro Paradise"
+  expect text "hud-tokens" == "116"
+  tap "theme-default"
+  clock +200
+  expect text "current-theme" == "Original"
+  tap "theme-retro"
+  clock +200
+  expect text "current-theme" == "Retro Paradise"
+  expect text "hud-tokens" == "116"
+
+test "A saved blueprint can rebuild a room after a reload and undo the purchase"
+  clock +500
+  tap "btn-play"
+  tap "nav-shop"
+  tap "shop-cabinet_retro"
+  clock +100
+  tap "tool-confirm"
+  clock +200
+  tap "nav-build"
+  tap "build-blueprint"
+  tap "plan-save"
+  clock +200
+  expect state hud.plan.items == 1
+  tap "plan-save"
+  tap "plan-cancel"
+  tap "plan-close"
+  tap "nav-build"
+  tap "build-undo"
+  clock +1500
+  expect state hud.items == 0
+  reload
+  clock +800
+  tap "btn-play"
+  tap "nav-build"
+  tap "build-blueprint"
+  clock +200
+  expect state hud.plan.price == 200
+  tap "plan-apply"
+  expect state hud.items == 0
+  tap "plan-apply"
+  clock +300
+  expect state hud.items == 1
+  tap "nav-build"
+  tap "build-undo"
+  clock +300
+  expect state hud.items == 0
