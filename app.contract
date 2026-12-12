@@ -329,6 +329,10 @@ component ArcadeEmpire
   derive still = vp.prefersReducedMotion
   derive twoAcross = vp.horizontalViewportSegments == 2
   derive twoDown = vp.verticalViewportSegments == 2
+  derive insetTitle = vp.width < 720 and not twoAcross
+  derive titleBackdrop = twoAcross ? "calc(200% - env(viewport-segment-width 0 0))" : (insetTitle ? "calc(100% + var(--exact-safe-area-inset-left) + var(--exact-safe-area-inset-right))" : "100%")
+  derive titleControlsLeft = twoAcross or not insetTitle ? "8px" : "calc(var(--exact-safe-area-inset-left) + 8px)"
+  derive titleControlsRight = twoAcross or insetTitle ? "calc(var(--exact-safe-area-inset-right) + 8px)" : "8px"
   derive shortWide = vp.height < 530 and vp.width >= 550
   derive wide = (vp.width >= 720 or shortWide) and not twoAcross
   derive drawerLeft = wide or twoAcross ? "8px" : "calc(var(--exact-safe-area-inset-left) + 8px)"
@@ -812,36 +816,36 @@ component ArcadeEmpire
 
         if not started
           column position="absolute" top=0 right=0 bottom=0 left=0 overflow="hidden" background-color="#0c0827" -exact-exit-animation=(still ? "fadeOut 120ms ease-out both" : "startExit 260ms ease-out both")
-            image "assets/brand/arcade-night.png" alt="" position="absolute" width="100%" height="100%" object-fit=(vp.width > vp.height * 2.5 ? "fill" : "cover") image-rendering="pixelated"
-            column position="absolute" top=0 width="100%" height="33%" align-items="center" justify-content="center" box-sizing="border-box" padding-top="max(env(-exact-safe-area-corners-inset-top), var(--exact-safe-area-inset-top))" pointer-events="none"
-              image "assets/brand/logo-wordmark.png" alt="Arcade Empire" width="min(86%, calc(100% - 68px))" height="91%" object-fit="contain" image-rendering="pixelated" animation=(still ? "none" : "logoFloat 3.6s ease-in-out infinite")
+            image "assets/brand/arcade-night.png" alt="" position="absolute" right=(insetTitle ? "calc(0px - var(--exact-safe-area-inset-left))" : "0px") bottom=0 width=titleBackdrop height=(twoDown ? "112%" : "100%") object-fit=(vp.width > vp.height * 2.5 ? "fill" : "cover") image-rendering="pixelated"
+            column position="absolute" top=0 left=0 width=(twoAcross ? "env(viewport-segment-width 0 0)" : "100%") padding-left=(insetTitle ? "var(--exact-safe-area-inset-left)" : "0px") padding-right=(insetTitle ? "var(--exact-safe-area-inset-right)" : "0px") height=(twoDown ? "24%" : "33%") align-items="center" justify-content="center" box-sizing="border-box" padding-top="max(env(-exact-safe-area-corners-inset-top), var(--exact-safe-area-inset-top))" pointer-events="none"
+              image "assets/brand/logo-wordmark.png" alt="Arcade Empire" testId="start-logo" width=(insetTitle ? "min(86%, calc(100% - 68px - min(56px, var(--exact-safe-area-inset-right))))" : "86%") height="91%" object-fit="contain" image-rendering="pixelated" animation=(still ? "none" : "logoFloat 3.6s ease-in-out infinite")
             if hud.presented
               column testId="start-menu" position="absolute" top=0 right=0 bottom=0 left=0 animation="fadeIn 180ms ease-out both"
-                button press=toggleMute testId="start-mute" aria-label=(muted ? "Unmute sound" : "Mute sound") aria-pressed=muted class=CabinetKey position="absolute" top="calc(max(env(-exact-safe-area-corners-inset-top), var(--exact-safe-area-inset-top)) + 10px)" right="calc(var(--exact-safe-area-inset-right) + 10px)"
+                button press=toggleMute testId="start-mute" aria-label=(muted ? "Unmute sound" : "Mute sound") aria-pressed=muted class=CabinetKey position="absolute" top=(twoDown ? "calc(env(viewport-segment-top 0 1) + 12px)" : "calc(max(env(-exact-safe-area-corners-inset-top), var(--exact-safe-area-inset-top)) + 10px)") right="calc(var(--exact-safe-area-inset-right) + 10px)"
                   image (muted ? "assets/ui/act_sound_off.png" : "assets/ui/act_sound_on.png") alt="" width=24 height=24 image-rendering="pixelated"
-                row position="absolute" top="61%" bottom=0 left=0 width="100%" box-sizing="border-box" padding-left=drawerLeft padding-right=drawerRight padding-bottom="calc(var(--exact-safe-area-inset-bottom) + 8px)" justify-content="center" align-items="center" overflow-y="auto"
+                row position="absolute" top=(twoAcross ? "40%" : "61%") bottom=0 left=(twoAcross ? "env(viewport-segment-left 1 0)" : "0px") width=(twoAcross ? "env(viewport-segment-width 1 0)" : "100%") box-sizing="border-box" padding-left=titleControlsLeft padding-right=titleControlsRight padding-bottom="calc(var(--exact-safe-area-inset-bottom) + 8px)" justify-content="center" align-items="center" overflow-y="auto"
                   column width=(shortWide ? "min(100%, 564px)" : "min(100%, 334px)") flex-direction=(shortWide ? "row" : "column") align-items="center" gap=(shortWide ? 18 : (vp.height >= 720 ? 28 : 14)) margin-top="auto" margin-bottom="auto"
                     column width=(shortWide ? "42%" : "92%") gap=10 align-items="center"
                       if saved != ""
                         row testId="start-summary" gap=6 align-items="center" justify-content="center" background-color="#0c0929ea" padding-left=12 padding-right=12 border-radius=6
                           image "assets/ui/star.png" alt="" width=16 height=16 image-rendering="pixelated"
                           text `LV ${hud.level}  ·  ${money(hud.cash)}  ·  Branch #${hud.franchise.location}` class=Display font-size=19 color="#fff3a8" white-space="nowrap"
-                      button press=startGame autofocus testId="btn-play" aria-label=(saved != "" ? "Continue arcade" : "Open arcade") class=PixelBtn width="100%" min-height=(vp.height >= 690 ? 64 : 50) padding=0 border="3px solid #1c0b2a" border-radius=10 background-color="#ffcf32" background-image="linear-gradient(180deg, #ffeb76 0%, #ffdc42 49%, #ffcb2e 50%, #ffac1f 100%)" box-shadow="0 5px 0 #ad391d, 0 8px 0 #17092b, 0 6px 22px #ff6d3444, inset 0 3px 0 #fffac2, inset 0 -3px 0 #f38919" -exact-press-haptic="impact-medium"
+                      button press=startGame autofocus testId="btn-play" aria-label=(saved != "" ? "Continue arcade" : "Press Start") class=PixelBtn width="100%" min-height=(vp.height >= 690 ? 64 : 50) padding=0 border="3px solid #1c0b2a" border-radius=10 background-color="#ffcf32" background-image="linear-gradient(180deg, #ffeb76 0%, #ffdc42 49%, #ffcb2e 50%, #ffac1f 100%)" box-shadow="0 5px 0 #ad391d, 0 8px 0 #17092b, 0 6px 22px #ff6d3444, inset 0 3px 0 #fffac2, inset 0 -3px 0 #f38919" -exact-press-haptic="impact-medium"
                         row gap=14 align-items="center" justify-content="center"
                           image "assets/ui/play_arrow.png" alt="" width=26 height=26 image-rendering="pixelated" animation=(still ? "none" : "blink8bit 1.6s infinite")
                           text (saved != "" ? "CONTINUE" : "PRESS START") class=Display font-size=(shortWide ? 32 : 38) letter-spacing=1 color="#301333" white-space="nowrap"
                     column testId="start-presets" width=(shortWide ? "54%" : "100%") gap=6 align-items="center"
                       row gap=10 align-items="center"
                         row width=32 height=2 background-color="#846cbb"
-                        text "TEST ARCADES" class=Display font-size=19 letter-spacing=2 color="#e2d9ff"
+                        text "TEST ARCADES" class=Display font-size=19 letter-spacing=2 color="#e2d9ff" text-shadow="0 2px 0 #100a22"
                         row width=32 height=2 background-color="#846cbb"
                       row gap=8 width="100%"
                         PresetKey(size="small", label="Small", accent="#79efff", pick=loadPreset("small"))
                         PresetKey(size="medium", label="Medium", accent="#ffdc65", pick=loadPreset("medium"))
                         PresetKey(size="large", label="Large", accent="#ff93e1", pick=loadPreset("large"))
             else
-              column testId="loading" position="absolute" top="64%" left=0 width="100%" align-items="center" gap=10
-                text "POWERING UP" class=Display font-size=26 letter-spacing=2 color="#fff6ad"
+              column testId="loading" position="absolute" top=(twoAcross ? "46%" : "64%") left=(twoAcross ? "env(viewport-segment-left 1 0)" : "0px") width=(twoAcross ? "env(viewport-segment-width 1 0)" : "100%") padding-left=titleControlsLeft padding-right=titleControlsRight box-sizing="border-box" align-items="center" gap=10
+                text "POWERING UP" class=Display font-size=26 letter-spacing=2 color="#fff6ad" background-color="#100a22" border-radius=6 padding="3px 10px"
                 column width="min(80%, 260px)" height=14 box-sizing="border-box" border-radius=4 background-color="#100a22" border="2px solid #9575ed" overflow="hidden" position="relative"
                   column width="38%" height="100%" background-image="linear-gradient(90deg, #ff4fd8, #52e5ff, #ffd23f)" animation=(still ? "none" : "loadSweep 1.35s linear infinite")
 

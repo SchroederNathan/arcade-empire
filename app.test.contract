@@ -342,3 +342,14 @@ test "The placement toolbar leaves the center tile reachable in landscape" on we
   tap "world"
   clock +200
   expect text "hud-cash" == "$400"
+
+test "The Duo cover keeps the title controls clear of the side status area" on web
+  size 466x678
+  prefer safe-area "0 84 34 0"
+  clock +800
+  expect layout "start-logo" right <= layout "start-mute" left
+  expect layout "start-mute" right <= 382
+  expect layout "start-preset-large" right <= 382
+  expect layout "start-preset-large" bottom <= 644
+  tap "btn-play"
+  expect tree has "nav-shop"
