@@ -2,6 +2,8 @@ import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { CHROME } from './bitmaps.mjs';
+import { headliners } from './headliners.mjs';
+import { encodePng } from './png.mjs';
 import { rgba } from './canvas.mjs';
 import { FRAMES, MACHINE_SPECS, Rig, generateMachines, renderMachine } from './machines.mjs';
 import { MAX_SIZE, pack, refusal } from './pack.mjs';
@@ -9,10 +11,10 @@ import { MAX_SIZE, pack, refusal } from './pack.mjs';
 const sprites = new Map();
 generateMachines((name, canvas) => sprites.set(name, canvas));
 
-test('all 16 machines draw 4 rotations of 2 idle and 4 active frames, and the packer accepts each one', () => {
-  expect(MACHINE_SPECS.length).toBe(16);
-  expect(sprites.size).toBe(16 * 4 * (FRAMES.idle + FRAMES.active));
-  expect(sprites.size).toBe(384);
+test('all 22 machines draw 4 rotations of 2 idle and 4 active frames, and the packer accepts each one', () => {
+  expect(MACHINE_SPECS.length).toBe(22);
+  expect(sprites.size).toBe(22 * 4 * (FRAMES.idle + FRAMES.active));
+  expect(sprites.size).toBe(528);
   for (const { id, footprint, tall } of MACHINE_SPECS) {
     for (let rotation = 0; rotation < 4; rotation++) {
       const turned = rotation & 1 ? [footprint[1], footprint[0]] : footprint;
@@ -84,10 +86,19 @@ test('a machine draws the same pixels each time', () => {
   }
 });
 
-test('all 384 machine sprites fit one 2048 by 2048 atlas page with rows to spare', () => {
+test('all 528 machine sprites fit one 2048 by 2048 atlas page with rows to spare', () => {
   const { image, atlas } = pack([...sprites].map(([name, canvas]) => ({ name, ...canvas.image() })));
   expect(image.width).toBeLessThanOrEqual(MAX_SIZE);
-  expect(atlas.sprites.length).toBe(384);
+  expect(atlas.sprites.length).toBe(528);
   const bottom = Math.max(...atlas.sprites.map((sprite) => sprite.y + sprite.h));
   expect(bottom).toBeLessThanOrEqual(image.height - 64);
+});
+
+test('the six late-game machines have their complete animation sets on disk', () => {
+  expect(headliners.map(({ id }) => id)).toEqual(['prism', 'pearl', 'vinyl', 'turbo', 'orbit', 'encore']);
+  for (const [name, canvas] of sprites) {
+    if (!headliners.some(({ id }) => name.startsWith(`machines/${id}/`))) continue;
+    const png = readFileSync(resolve(import.meta.dir, '../../art-src', `${name}.png`));
+    expect(png, name).toEqual(encodePng(canvas.image()));
+  }
 });

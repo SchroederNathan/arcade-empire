@@ -1,5 +1,5 @@
 //! The tycoon systems: combos, Hype and Fever, tickets and the prize counter, machine levels,
-//! copy prices, quick fixes, jackpots, VIPs, the staff on the floor, the franchise, the ledger
+//! copy prices, jackpots, VIPs, the staff on the floor, the franchise, the ledger
 //! and the entitlement hook.
 mod common;
 
@@ -7,7 +7,7 @@ use arcade_empire_logic::build::{Command, Refusal};
 use arcade_empire_logic::catalog::Behavior;
 use arcade_empire_logic::combos::{self, PAY_CAP};
 use arcade_empire_logic::crowd::{Activity, Archetype, Customer, Emote, MAX_WALKERS};
-use arcade_empire_logic::franchise::stars_for;
+use arcade_empire_logic::franchise::{star_bonus, stars_for};
 use arcade_empire_logic::goals::{self, Board, Metric};
 use arcade_empire_logic::grid::{Rotation, Tile};
 use arcade_empire_logic::hype::{HypeChange, HypeState, COOLDOWN_SECONDS, FEVER_SECONDS};
@@ -485,7 +485,7 @@ fn golden_tokens_buy_a_fever_at_once() {
 }
 
 #[test]
-fn the_income_boost_doubles_takings_for_five_minutes() {
+fn the_income_boost_doubles_takings_for_two_minutes() {
     let mut run = Run::quiet();
     let cabinet = run.place("cabinet_retro", 24, 35, 0);
     run.arcade.credit_tokens(LedgerReason::Goal, 10);
@@ -494,20 +494,20 @@ fn the_income_boost_doubles_takings_for_five_minutes() {
     })
     .unwrap();
     assert_eq!(run.arcade.golden_tokens, 5);
-    assert_eq!(run.arcade.ledger.boost_seconds(INCOME_2X), 300);
+    assert_eq!(run.arcade.ledger.boost_seconds(INCOME_2X), 120);
     assert_eq!(run.arcade.ledger.boost_mult(), 2.0);
     run.guest(|customer| customer.budget = 10);
     run.seconds(10);
     assert_eq!(run.arcade.objects.get(cabinet).unwrap().earned, 20);
     assert_eq!(run.arcade.ledger.minute_base_income, 10);
-    assert_eq!(run.arcade.ledger.boost_seconds(INCOME_2X), 290);
+    assert_eq!(run.arcade.ledger.boost_seconds(INCOME_2X), 110);
     run.order(Order::UseBoost {
         kind: INCOME_2X.into(),
     })
     .unwrap();
     assert_eq!(
         run.arcade.ledger.boost_seconds(INCOME_2X),
-        590,
+        230,
         "a second boost makes the first longer"
     );
     run.arcade.ledger.elapse(4000);
@@ -720,7 +720,7 @@ fn the_machine_levels_only_get_better() {
         let (low, high) = (pair[0], pair[1]);
         assert!(high.pay > low.pay && high.speed > low.speed);
         assert!(high.jackpot > low.jackpot && high.tickets > low.tickets);
-        assert!(high.wear < low.wear && high.appeal > low.appeal);
+        assert!(high.appeal > low.appeal);
     }
     assert_eq!(MACHINE_LEVELS[0].pay, 1.0);
     assert_eq!(MACHINE_LEVELS[4].upgrade_cost, 0.0);
@@ -792,59 +792,6 @@ fn the_plot_holds_a_fixed_number_of_items() {
         Err(Refusal::TooManyItems { most: 2 })
     );
     assert_eq!((run.arcade.cash, run.arcade.objects.len()), before);
-}
-
-// Quick fixes
-
-#[test]
-fn a_quick_fix_repairs_a_failing_machine_for_free_and_pays_a_tip() {
-    let mut run = Run::quiet();
-    let cabinet = run.place("cabinet_retro", 24, 35, 0);
-    run.arcade.objects.get_mut(cabinet).unwrap().condition = 0.5;
-    let before = (run.arcade.cash, run.arcade.hype.charge, run.arcade.xp);
-    assert_eq!(
-        run.order(Order::QuickFix { id: cabinet }),
-        Err(Refusal::NotFailing)
-    );
-    assert_eq!(
-        (run.arcade.cash, run.arcade.hype.charge, run.arcade.xp),
-        before
-    );
-    assert_eq!(run.arcade.objects.get(cabinet).unwrap().condition, 0.5);
-
-    run.arcade.objects.get_mut(cabinet).unwrap().condition = 0.2;
-    run.order(Order::QuickFix { id: cabinet }).unwrap();
-    assert_eq!(run.arcade.objects.get(cabinet).unwrap().condition, 1.0);
-    assert_eq!(run.arcade.cash, before.0 + 10, "one play at $10");
-    assert_eq!(run.arcade.hype.charge, 4.0);
-    assert_eq!(run.arcade.xp, run.rules.tuning.xp_quick_fix);
-    assert_eq!((run.arcade.quick_fixes, run.arcade.repairs), (1, 1));
-    run.tick();
-    assert_eq!(
-        run.events,
-        [Event::Fixed {
-            object: cabinet,
-            tile: Tile::new(24, 35)
-        }]
-    );
-    assert_eq!(
-        run.order(Order::QuickFix { id: 99 }),
-        Err(Refusal::NoSuchObject)
-    );
-}
-
-#[test]
-fn a_broken_machine_can_be_quick_fixed_and_works_again() {
-    let mut run = Run::quiet();
-    let cabinet = run.place("cabinet_retro", 24, 35, 0);
-    run.arcade.objects.get_mut(cabinet).unwrap().condition = 0.0;
-    run.guest(|_| {});
-    run.seconds(3);
-    assert_eq!(run.arcade.objects.get(cabinet).unwrap().uses, 0);
-    run.order(Order::QuickFix { id: cabinet }).unwrap();
-    run.guest(|_| {});
-    run.seconds(3);
-    assert_eq!(run.arcade.objects.get(cabinet).unwrap().uses, 1);
 }
 
 // Jackpots
@@ -1026,14 +973,14 @@ fn no_vip_visits_before_the_level_that_the_tuning_names() {
 #[test]
 fn each_hired_level_is_one_person_on_the_floor() {
     let mut run = Run::quiet();
-    run.hire("technician", 2);
+    run.hire("host", 2);
     run.hire("cleaner", 1);
     run.hire("manager", 1);
     run.hire("posters", 3);
     run.tick();
     let staff = &run.arcade.staff;
     assert_eq!(staff.members.len(), 4, "an upgrade is not a person");
-    assert_eq!(staff.count(StaffRole::Technician), 2);
+    assert_eq!(staff.count(StaffRole::Host), 2);
     assert_eq!(staff.count(StaffRole::Cleaner), 1);
     assert_eq!(staff.count(StaffRole::Manager), 1);
     assert_eq!(
@@ -1042,99 +989,12 @@ fn each_hired_level_is_one_person_on_the_floor() {
         "new staff start inside the entrance"
     );
     run.order(Order::Dismiss {
-        perk: "technician".into(),
+        perk: "host".into(),
     })
     .unwrap();
     run.tick();
-    assert_eq!(run.arcade.staff.count(StaffRole::Technician), 1);
+    assert_eq!(run.arcade.staff.count(StaffRole::Host), 1);
     assert_eq!(run.arcade.staff.members.len(), 3);
-}
-
-#[test]
-fn a_technician_walks_to_the_most_worn_machine_and_repairs_it_in_one_visit() {
-    let mut run = Run::quiet();
-    run.arcade.cash = 5_000;
-    run.hire("technician", 1);
-    let worn = run.place("cabinet_retro", 21, 33, 0);
-    let worse = run.place("cabinet_retro", 26, 33, 0);
-    let fine = run.place("cabinet_retro", 23, 33, 0);
-    run.arcade.objects.get_mut(worn).unwrap().condition = 0.5;
-    run.arcade.objects.get_mut(worse).unwrap().condition = 0.3;
-    run.arcade.objects.get_mut(fine).unwrap().condition = 0.7;
-    let cash = run.arcade.cash;
-    let mut walked = false;
-    let mut worked = 0;
-    let mut steps: Vec<f32> = Vec::new();
-    run.watch(12, |run| {
-        let member = &run.arcade.staff.members[0];
-        walked |= !member.path.is_empty();
-        if member.job == (StaffJob::Repair { object: worse }) && member.is_working() {
-            worked += 1;
-        }
-        steps.push(run.arcade.objects.get(worse).unwrap().condition);
-    });
-    assert!(walked, "the technician never walked");
-    assert!(
-        (worked as i32 - (3.5 * HZ as f32) as i32).abs() <= 2,
-        "{worked} ticks of work"
-    );
-    steps.dedup();
-    assert_eq!(
-        steps,
-        [0.3, 1.0],
-        "the condition goes to new in one step, with no slow creep"
-    );
-    assert!(run.saw(|event| *event
-        == Event::Fixed {
-            object: worse,
-            tile: Tile::new(26, 33)
-        }));
-    run.seconds(12);
-    assert_eq!(run.arcade.objects.get(worn).unwrap().condition, 1.0);
-    assert_eq!(
-        (run.arcade.cash, run.arcade.repairs),
-        (cash - 14 - 10, 2),
-        "the parts cost half of the $28 and the $20 that the player would pay"
-    );
-    assert_eq!(
-        run.arcade.objects.get(fine).unwrap().condition,
-        0.7,
-        "a machine above 65 percent is left alone"
-    );
-}
-
-#[test]
-fn a_technician_repairs_for_an_arcade_without_money_and_takes_what_cash_there_is() {
-    let mut run = Run::quiet();
-    run.arcade.cash = 5_000;
-    run.hire("technician", 1);
-    let cabinet = run.place("cabinet_retro", 21, 33, 0);
-    run.arcade.objects.get_mut(cabinet).unwrap().condition = 0.0;
-    run.arcade.cash = 3;
-    run.seconds(12);
-    assert_eq!(run.arcade.objects.get(cabinet).unwrap().condition, 1.0);
-    assert_eq!(run.arcade.cash, 0, "the parts cost $20, and the arcade had $3");
-    assert_eq!(run.arcade.repairs, 1);
-}
-
-#[test]
-fn two_technicians_take_two_different_machines() {
-    let mut run = Run::quiet();
-    run.hire("technician", 2);
-    let a = run.place("cabinet_retro", 21, 33, 0);
-    let b = run.place("cabinet_retro", 26, 33, 0);
-    run.arcade.objects.get_mut(a).unwrap().condition = 0.4;
-    run.arcade.objects.get_mut(b).unwrap().condition = 0.3;
-    run.seconds(2);
-    let mut jobs: Vec<StaffJob> = run.arcade.staff.members.iter().map(|m| m.job).collect();
-    jobs.sort_by_key(|job| format!("{job:?}"));
-    assert_eq!(
-        jobs,
-        [
-            StaffJob::Repair { object: a },
-            StaffJob::Repair { object: b }
-        ]
-    );
 }
 
 #[test]
@@ -1237,6 +1097,18 @@ fn a_cashier_goes_to_the_busiest_counter() {
 }
 
 #[test]
+fn two_cashiers_take_different_counters() {
+    let mut run = Run::quiet();
+    run.arcade.cash = 5_000;
+    run.hire("cashier", 2);
+    let a = run.place("vending_soda", 21, 33, 0);
+    let b = run.place("vending_soda", 26, 33, 0);
+    run.seconds(6);
+    assert!(run.arcade.staff.serving(a));
+    assert!(run.arcade.staff.serving(b));
+}
+
+#[test]
 fn a_manager_patrols_the_floor() {
     let mut run = Run::quiet();
     run.hire("manager", 1);
@@ -1255,15 +1127,14 @@ fn a_manager_patrols_the_floor() {
 #[test]
 fn staff_find_new_work_after_the_layout_changes() {
     let mut run = Run::quiet();
-    run.hire("technician", 1);
-    let cabinet = run.place("cabinet_retro", 21, 33, 0);
-    run.arcade.objects.get_mut(cabinet).unwrap().condition = 0.4;
+    run.hire("cashier", 1);
+    let counter = run.place("vending_soda", 21, 33, 0);
     run.seconds(1);
     assert_eq!(
         run.arcade.staff.members[0].job,
-        StaffJob::Repair { object: cabinet }
+        StaffJob::Serve { object: counter }
     );
-    run.apply(Command::Sell { id: cabinet }).unwrap();
+    run.apply(Command::Sell { id: counter }).unwrap();
     run.seconds(2);
     assert_eq!(run.arcade.staff.members[0].job, StaffJob::Idle);
 }
@@ -1558,6 +1429,16 @@ fn the_stars_grow_with_the_square_root_of_the_lifetime_earnings() {
 }
 
 #[test]
+fn franchise_star_income_tapers_after_the_first_four_stars() {
+    assert_eq!([0, 1, 2, 3, 4].map(star_bonus), [0, 15, 30, 45, 60]);
+    assert_eq!(star_bonus(16), 90);
+    for stars in 1..=1_000 {
+        assert!(star_bonus(stars) >= star_bonus(stars - 1));
+    }
+    assert!(star_bonus(u32::MAX) <= 120);
+}
+
+#[test]
 fn a_franchise_is_locked_until_level_10_and_150_000_dollars_earned() {
     let mut run = Run::quiet();
     run.place("cabinet_retro", 21, 33, 0);
@@ -1600,7 +1481,7 @@ fn a_franchise_starts_a_new_location_and_keeps_what_lasts() {
     }
     run.refresh();
     run.hire("tokens", 2);
-    run.hire("technician", 1);
+    run.hire("host", 1);
     run.order(Order::Grant {
         id: "welcome_tokens".into(),
     })
@@ -1646,7 +1527,7 @@ fn a_franchise_starts_a_new_location_and_keeps_what_lasts() {
     assert!(arcade.discovered_combos.contains("retro_row"));
     assert_eq!(arcade.ledger.lifetime_earned, 150_000);
     assert!(arcade.ledger.has_entitlement("welcome_tokens"));
-    assert_eq!(arcade.ledger.boost_seconds(INCOME_2X), 300);
+    assert_eq!(arcade.ledger.boost_seconds(INCOME_2X), 120);
     assert_eq!(arcade.cosmetics, ["gold_floor"]);
     assert_eq!(arcade.equipped, "gold_floor");
     assert!((arcade.star_mult() - 1.45).abs() < 1e-6);
@@ -1678,7 +1559,7 @@ fn a_franchise_starts_a_new_location_and_keeps_what_lasts() {
 // The ledger and the entitlement hook
 
 #[test]
-fn only_daily_takings_and_returning_costs_make_the_income_rate() {
+fn the_income_rate_deducts_wages_and_upkeep_and_excludes_boosts_tips_and_construction() {
     let mut ledger = Ledger::default();
     ledger.income(LedgerReason::Play, 40, 20);
     ledger.income(LedgerReason::Food, 9, 9);
@@ -1688,7 +1569,6 @@ fn only_daily_takings_and_returning_costs_make_the_income_rate() {
     ledger.income(LedgerReason::Refund, 75, 75);
     ledger.income(LedgerReason::Grant, 500, 500);
     ledger.expense(LedgerReason::Upgrade, 400);
-    ledger.expense(LedgerReason::Repair, 30);
     ledger.expense(LedgerReason::Purchase, 150);
     ledger.expense(LedgerReason::Upkeep, 5);
     ledger.expense(LedgerReason::Wage, 8);
@@ -1703,7 +1583,7 @@ fn only_daily_takings_and_returning_costs_make_the_income_rate() {
         "a refund and a gift are not earnings"
     );
     ledger.close_minute(13);
-    assert_eq!(ledger.base_income_per_minute, 41 - 13);
+    assert_eq!(ledger.base_income_per_minute, (41 - 13) / 3);
     assert_eq!(
         (ledger.last_operating_income, ledger.last_operating_expense),
         (61, 13)
@@ -1715,24 +1595,16 @@ fn only_daily_takings_and_returning_costs_make_the_income_rate() {
 }
 
 #[test]
-fn a_reload_keeps_the_income_rate_while_the_floor_fills_again() {
-    let mut ledger = Ledger {
-        base_income_per_minute: 300,
-        settling_minutes: 2,
-        ..Ledger::default()
-    };
-    ledger.income(LedgerReason::Play, 40, 40);
+fn a_slow_minute_lowers_the_measured_rate_and_a_loss_stops_the_payout() {
+    let mut ledger = Ledger::default();
+    ledger.income(LedgerReason::Play, 310, 310);
     ledger.close_minute(10);
-    assert_eq!(ledger.base_income_per_minute, 300);
-    ledger.income(LedgerReason::Play, 500, 500);
+    assert_eq!(ledger.base_income_per_minute, 100, "an opening surge counts for one third");
+    ledger.income(LedgerReason::Play, 50, 50);
     ledger.close_minute(10);
-    assert_eq!(ledger.base_income_per_minute, 490);
-    ledger.income(LedgerReason::Play, 200, 200);
+    assert_eq!(ledger.base_income_per_minute, 80);
     ledger.close_minute(10);
-    assert_eq!(
-        ledger.base_income_per_minute, 190,
-        "after two minutes the rate follows the takings again"
-    );
+    assert_eq!(ledger.base_income_per_minute, -10);
 }
 
 #[test]
@@ -1767,7 +1639,7 @@ fn cash_and_tokens_move_through_the_ledger_and_a_debit_never_overdraws() {
 }
 
 #[test]
-fn a_hire_and_a_repair_do_not_lower_the_income_rate() {
+fn operating_costs_include_upkeep_and_exclude_upgrade_purchases() {
     let mut run = Run::new();
     run.place("cabinet_retro", 24, 35, 0);
     run.place("cabinet_retro", 21, 33, 0);
@@ -1781,8 +1653,6 @@ fn a_hire_and_a_repair_do_not_lower_the_income_rate() {
     })
     .unwrap();
     let cabinet = run.arcade.objects.iter().next().unwrap().id;
-    run.arcade.objects.get_mut(cabinet).unwrap().condition = 0.5;
-    run.order(Order::Repair { id: cabinet }).unwrap();
     run.order(Order::UpgradeMachine { id: cabinet }).unwrap();
     run.seconds(60);
     assert!(
@@ -1792,8 +1662,8 @@ fn a_hire_and_a_repair_do_not_lower_the_income_rate() {
     );
     assert_eq!(
         run.arcade.ledger.last_operating_expense,
-        8 + 10,
-        "upkeep only: $8, and $10 for the cabinet at level 2"
+        run.arcade.upkeep_per_minute(&run.rules.catalog),
+        "only upkeep is due when the owner runs the arcade alone"
     );
 }
 
@@ -1911,7 +1781,7 @@ fn the_contract_metrics_read_the_arcade() {
     run.arcade.jackpots = 2;
     run.arcade.early_pops = 1;
     run.arcade.vips_served = 1;
-    run.arcade.repairs = 6;
+    run.arcade.combo_plays = 6;
     run.arcade.crowd.served = 17;
     run.arcade.ledger.lifetime_earned = 12_345;
     run.arcade.ledger.lifetime_takings = 9_000;
@@ -1928,7 +1798,7 @@ fn the_contract_metrics_read_the_arcade() {
     assert_eq!(read(Metric::Jackpots), 2);
     assert_eq!(read(Metric::EarlyPops), 1);
     assert_eq!(read(Metric::Vips), 1);
-    assert_eq!(read(Metric::Repairs), 6);
+    assert_eq!(read(Metric::ComboPlays), 6);
     assert_eq!(read(Metric::Served), 17);
     assert_eq!(read(Metric::Takings), 9_000, "what guests paid, not everything earned");
     assert_eq!(read(Metric::ActiveCombos), 0);
@@ -1993,14 +1863,14 @@ fn the_new_machines_the_new_floor_and_the_prize_counter_are_in_the_catalogue() {
             .map(|item| item.id.as_str())
             .collect()
     };
-    assert_eq!(tagged("claw"), ["claw_plush", "gachapon", "claw_dino", "claw_cat"]);
-    assert_eq!(tagged("neon"), ["vr_pod", "neon_sign", "lava_lamp", "arcade_sign"]);
+    assert_eq!(tagged("claw"), ["claw_plush", "gachapon", "claw_dino", "claw_cat", "pearl"]);
+    assert_eq!(tagged("neon"), ["vr_pod", "vinyl", "encore", "neon_sign", "lava_lamp", "arcade_sign"]);
     assert_eq!(tagged("plush"), ["plush_shelf", "plush_statue"]);
     assert_eq!(tagged("green"), ["plant_palm", "plant_fern"]);
     assert_eq!(tagged("seat"), ["dining_table", "bench"]);
-    assert_eq!(tagged("space"), ["cabinet_space", "vr_pod"]);
+    assert_eq!(tagged("space"), ["cabinet_space", "vr_pod", "orbit"]);
     assert_eq!(tagged("robot"), ["robot_statue"]);
-    assert_eq!(tagged("retro"), ["cabinet_retro", "cabinet_puzzle", "cabinet_space", "pinball"]);
+    assert_eq!(tagged("retro"), ["cabinet_retro", "cabinet_puzzle", "cabinet_space", "pinball", "prism"]);
 }
 
 #[test]
@@ -2059,14 +1929,14 @@ fn a_version_3_save_loads_with_level_1_machines_the_same_cash_and_an_income_rate
             .flat_map(|object| object[..9].to_vec())
             .collect(),
         last_object_id: now.last_object_id,
-        perks: vec!["technician".into()],
+        perks: vec!["host".into()],
         perk_levels: vec![1],
     };
     let text = exact_game::json::to_string(&old).unwrap();
     assert!(text.contains("\"version\":3"));
     let upgraded = save::decode(&text).unwrap();
     assert_eq!(upgraded.version, save::VERSION);
-    assert_eq!(save::VERSION, 5);
+    assert_eq!(save::VERSION, 9);
     assert_eq!(upgraded.objects.split(',').count(), 2);
     assert_eq!(upgraded.cash, arcade.cash, "the cash is not changed");
     assert_eq!((upgraded.golden_tokens, upgraded.franchise_stars), (0, 0));
@@ -2077,13 +1947,13 @@ fn a_version_3_save_loads_with_level_1_machines_the_same_cash_and_an_income_rate
     assert_eq!(back.board.claimed(), 0, "goal step 4 was in the first chapter");
     assert_eq!(
         back.ledger.base_income_per_minute,
-        2 * (50 - 8) - 32,
-        "two cabinets half in use, less their upkeep and the technician's wage"
+        0,
+        "a legacy save with no measured trade cannot earn on assumed demand"
     );
 }
 
 #[test]
-fn a_version_4_save_keeps_the_levels_and_everything_a_franchise_keeps() {
+fn a_current_save_keeps_combo_plays_levels_and_everything_a_franchise_keeps() {
     let rules = common::rules();
     let mut run = Run::quiet();
     run.arcade.cash = 50_000;
@@ -2108,7 +1978,7 @@ fn a_version_4_save_keeps_the_levels_and_everything_a_franchise_keeps() {
     arcade.jackpots = 7;
     arcade.tickets_redeemed = 1_234;
     arcade.vips_served = 3;
-    arcade.quick_fixes = 9;
+    arcade.combo_plays = 9;
     arcade.hype.fevers_triggered = 5;
     arcade.hype.charge = 37.0;
     arcade.cosmetics = vec!["gold_floor".into(), "pink_walls".into()];
@@ -2130,7 +2000,7 @@ fn a_version_4_save_keeps_the_levels_and_everything_a_franchise_keeps() {
         (2, 2, 1)
     );
     assert_eq!(
-        (back.jackpots, back.tickets_redeemed, back.vips_served, back.quick_fixes),
+        (back.jackpots, back.tickets_redeemed, back.vips_served, back.combo_plays),
         (7, 1_234, 3, 9)
     );
     assert_eq!((back.hype.fevers_triggered, back.hype.charge), (5, 37.0));
@@ -2139,7 +2009,7 @@ fn a_version_4_save_keeps_the_levels_and_everything_a_franchise_keeps() {
     assert_eq!(back.ledger.lifetime_earned, 98_765);
     assert_eq!(back.ledger.base_income_per_minute, 432);
     assert_eq!(back.ledger.entitlements, ["welcome_tokens"]);
-    assert_eq!(back.ledger.boost_seconds(INCOME_2X), 300);
+    assert_eq!(back.ledger.boost_seconds(INCOME_2X), 120);
     assert_eq!(
         save::encode(&back, 1_000.0),
         text,
@@ -2151,6 +2021,11 @@ fn a_version_4_save_keeps_the_levels_and_everything_a_franchise_keeps() {
 fn an_absence_is_paid_at_the_base_rate_and_runs_down_the_boosts() {
     let rules = common::rules();
     let mut arcade = Arcade::starter(&rules.tuning);
+    arcade.apply(&rules.catalog, &rules.tuning, Command::Place {
+        item: "cabinet_retro".into(),
+        at: Tile::new(21, 33),
+        rotation: Rotation::new(0),
+    }).unwrap();
     arcade.ledger.base_income_per_minute = 120;
     arcade.ledger.add_boost(INCOME_2X, 1800);
     arcade.ledger.add_boost("long", 9_000);
@@ -2178,22 +2053,52 @@ fn an_absence_is_paid_at_the_base_rate_and_runs_down_the_boosts() {
 }
 
 #[test]
-fn a_save_from_before_the_first_whole_minute_pays_an_absence_at_an_estimated_rate() {
+fn an_unplayed_cabinet_cannot_earn_overnight_at_any_price() {
     let rules = common::rules();
     let mut run = Run::new();
-    run.place("cabinet_retro", 24, 35, 0);
-    run.seconds(20);
-    assert_eq!(run.arcade.ledger.base_income_per_minute, 0);
-    let saved = save::decode(&save::encode(&run.arcade, 0.0)).unwrap();
-    assert_eq!(saved.income_per_minute, 0);
-    let mut back = save::restore(&saved, &rules.catalog, &rules.perks).unwrap();
-    assert_eq!(back.ledger.base_income_per_minute, 50 - 8);
-    let gone = save::welcome_back(&mut back, &saved, 3_600_000.0, &rules.tuning, &rules.perks);
-    assert_eq!(gone.earned, 42 * 60 / 2);
+    let id = run.place("cabinet_retro", 24, 35, 0);
+    for step in 0..=2 {
+        if step > 0 {
+            run.order(Order::StepPrice { id, up: true }).unwrap();
+        }
+        let saved = save::decode(&save::encode(&run.arcade, 0.0)).unwrap();
+        let mut back = save::restore(&saved, &rules.catalog, &rules.perks).unwrap();
+        let gone = save::welcome_back(&mut back, &saved, 28_800_000.0, &rules.tuning, &rules.perks);
+        assert_eq!(gone.earned, 0);
+    }
+}
 
-    let empty = Arcade::starter(&rules.tuning);
-    let saved = save::decode(&save::encode(&empty, 0.0)).unwrap();
-    let mut back = save::restore(&saved, &rules.catalog, &rules.perks).unwrap();
-    let gone = save::welcome_back(&mut back, &saved, 3_600_000.0, &rules.tuning, &rules.perks);
-    assert_eq!(gone.earned, 0, "an empty arcade earns nothing while away");
+#[test]
+fn selling_undoing_or_repricing_an_earner_restarts_the_offline_sample() {
+    for action in 0..3 {
+        let mut run = Run::new();
+        let id = run.place("cabinet_retro", 24, 35, 0);
+        run.seconds(90);
+        assert!(run.arcade.ledger.base_income_per_minute > 0);
+        let takings = run.arcade.ledger.minute_operating_income;
+        match action {
+            0 => run.apply(Command::Sell { id }).unwrap(),
+            1 => run.apply(Command::Undo).unwrap(),
+            _ => run.order(Order::StepPrice { id, up: true }).unwrap(),
+        }
+        assert_eq!(run.arcade.ledger.base_income_per_minute, 0);
+        assert_eq!(run.arcade.ledger.minute_base_income, 0);
+        assert_eq!(run.arcade.ledger.minute_operating_income, takings);
+    }
+}
+
+#[test]
+fn a_saved_rate_requires_a_working_source_of_revenue() {
+    let rules = common::rules();
+    let mut run = Run::new();
+    run.arcade.ledger.base_income_per_minute = 80;
+    for with_decor in [false, true] {
+        if with_decor {
+            run.place("plant_palm", 24, 35, 0);
+        }
+        let saved = save::decode(&save::encode(&run.arcade, 0.0)).unwrap();
+        let mut back = save::restore(&saved, &rules.catalog, &rules.perks).unwrap();
+        let gone = save::welcome_back(&mut back, &saved, 3_600_000.0, &rules.tuning, &rules.perks);
+        assert_eq!(gone.earned, 0);
+    }
 }

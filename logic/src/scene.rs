@@ -4,7 +4,6 @@ use crate::catalog::{self, Catalog, ItemDef};
 use crate::crowd::{Activity, Emote};
 use crate::grid::{Rotation, Side, Tile};
 use crate::iso;
-use crate::manage::QUICK_FIX_BELOW;
 use crate::objects::MAX_LEVEL;
 use crate::pick;
 use crate::play;
@@ -66,8 +65,6 @@ const MAX_MARKS: usize = 400;
 
 const WHITE: [f32; 4] = [1.0, 1.0, 1.0, 1.0];
 const SHADOW: [f32; 4] = [0.04, 0.02, 0.08, 0.34];
-const BROKEN_TINT: [f32; 4] = [0.55, 0.55, 0.65, 1.0];
-const FLICKER_TINT: [f32; 4] = [0.72, 0.72, 0.82, 1.0];
 const CROWN_GOLD: [f32; 4] = [1.3, 1.15, 0.5, 1.0];
 const JACKPOT_GOLD: [f32; 4] = [1.45, 1.2, 0.4, 1.0];
 const LAMP_POOL: [f32; 4] = [1.0, 0.74, 0.32, 0.3];
@@ -104,11 +101,11 @@ pub enum LayoutKind {
     /// The floor, the lot or the grass of a tile.
     #[default]
     Ground,
-    /// The mat outside an entrance.
+    /// The mat outside an entrance (slot 0), or a banner (slots 1 and 2).
     Decal,
     /// A wall on one side of a tile. The slot is the side: `WALL_NORTH` to `WALL_EAST`.
     Wall,
-    /// A lamp, a bench, a planter or a tree. The slots 1 and 2 are the lights of a lamp.
+    /// A tree, street furniture or a tour trophy. Slots 1 and 2 are the lights of a lamp.
     Prop,
 }
 
@@ -210,6 +207,12 @@ pub struct ComboMark {
     pub key: u64,
 }
 
+/// One tile on the profit map.
+#[derive(Default, Component)]
+pub struct ProfitMark {
+    pub key: u64,
+}
+
 #[derive(Default, Component)]
 pub struct LitterSprite {
     pub id: u32,
@@ -219,13 +222,6 @@ pub struct LitterSprite {
 #[derive(Default, Component)]
 pub struct JackpotSprite {
     pub pop: u32,
-}
-
-/// The smoke of a broken machine, or the sparks of one that is close to failing.
-#[derive(Default, Component)]
-pub struct Trouble {
-    pub object: u32,
-    pub broken: bool,
 }
 
 /// One of the emitters that celebrations burst from.
@@ -277,7 +273,7 @@ keyed_by_id!(
     LitterSprite.id,
     JackpotSprite.pop,
 );
-keyed_by_key!(ContactShadow, LevelPip, ComboMark);
+keyed_by_key!(ContactShadow, LevelPip, ComboMark, ProfitMark);
 
 fn layout_key(kind: LayoutKind, tile: Tile, slot: u8) -> u64 {
     ((kind as u64) << 48) | (tile_key(tile) << 8) | u64::from(slot)
@@ -528,6 +524,15 @@ fn glow_rgb(hex: &str) -> Option<[f32; 3]> {
     Some(Color::<3>::srgb(channel(16), channel(8), channel(0)).0)
 }
 
+/// Keep the underlying floor pattern, wall style and cabinets visible.
+fn theme_tint(accent: Option<[f32; 3]>, strength: f32) -> [f32; 4] {
+    let Some(rgb) = accent else {
+        return WHITE;
+    };
+    let [r, g, b] = rgb.map(|channel| 1.0 + (channel * 1.4 - 1.0) * strength);
+    [r, g, b, 1.0]
+}
+
 fn atlas_sprite(atlas: &Atlas, frame: &AtlasSprite, alpha: AlphaMode) -> Sprite {
     Sprite {
         anchor: Vec2::new(0.5, 0.0),
@@ -559,7 +564,6 @@ struct Stand {
     /// How far the top of the item's sprite is above the middle of the footprint.
     height: f32,
     glow: Option<[f32; 3]>,
-    condition: f32,
     level: u8,
     levels: bool,
     in_use: bool,
@@ -584,6 +588,7 @@ fn stands(w: &World) -> Vec<Stand> {
         })
         .collect();
     busy.sort_unstable();
+    let accent = arcade.theme().and_then(|theme| glow_rgb(theme.accent));
     arcade
         .objects
         .iter()
@@ -602,8 +607,13 @@ fn stands(w: &World) -> Vec<Stand> {
                 span: (turned.width + turned.depth) as f32,
                 front: standing.front,
                 height: standing.top().y - centre.y,
-                glow: glow_rgb(&def.glow),
-                condition: placed.condition,
+                glow: if accent.is_some() && (arcade.theme_perk(placed.id).is_some()
+                    || (def.category == "decor" && !def.glow.is_empty()))
+                {
+                    accent
+                } else {
+                    glow_rgb(&def.glow)
+                },
                 level: placed.level.clamp(1, MAX_LEVEL),
                 levels: def.earns(),
                 in_use: busy.binary_search(&placed.id).is_ok(),
@@ -698,8 +708,8 @@ pub fn sync(w: &mut World) {
     sync_staff(w);
     sync_shadows(w, &stands);
     sync_machine_overlays(w, &stands);
+    sync_profit_map(w, &stands);
     sync_alerts(w, &stands);
-    sync_trouble(w, &stands);
     sync_popups(w);
     sync_sparkles(w);
     aim_camera(w);
@@ -778,33 +788,83 @@ fn sync_alerts(w: &mut World, stands: &[Stand]) {
         let Ok(atlas) = w.table::<Atlas>(atlas::TABLE) else {
             return;
         };
-        let Some(frame) = atlas.find("fx/wrench") else {
+        let Ok(tuning) = w.table::<Tuning>(crate::tuning::TABLE) else {
             return;
         };
+        let lines = w.resource::<Arcade>().crowd.queue_lengths();
         stands
             .iter()
-            .filter(|stand| stand.condition <= 0.0)
-            .map(|stand| Want {
-                key: u64::from(stand.id),
-                name: None,
-                position: Vec3::new(stand.centre.x, stand.centre.y + 44.0, stand.front + FX_BIAS),
-                sprite: atlas_sprite(atlas, frame, AlphaMode::Mask),
+            .filter_map(|stand| {
+                if *lines.get(&stand.id)? < tuning.max_queue {
+                    return None;
+                }
+                Some(Want {
+                    key: u64::from(stand.id),
+                    name: None,
+                    position: Vec3::new(
+                        stand.centre.x,
+                        stand.centre.y + stand.height + 3.0,
+                        stand.front + FX_BIAS,
+                    ),
+                    sprite: atlas_sprite(atlas, atlas.find("fx/angry")?, AlphaMode::Mask),
+                })
             })
             .collect()
     };
     reconcile::<AlertBadge>(w, wanted);
 }
 
+/// A solid green, striped red or dashed blue footprint stays readable beside
+/// the cabinet. Use the same live window as its inspector.
+fn sync_profit_map(w: &mut World, stands: &[Stand]) {
+    let mut marks = Vec::new();
+    if w.resource::<Player>().ui.showing_heatmap() {
+        let arcade = w.resource::<Arcade>();
+        let Ok(atlas) = w.table::<Atlas>(atlas::TABLE) else {
+            return;
+        };
+        for stand in stands.iter().filter(|stand| stand.levels) {
+            let name = match arcade.insights.performance(stand.id).profit.signum() {
+                1 => "ui/tile_ok",
+                -1 => "ui/tile_bad",
+                _ => "ui/tile_buy",
+            };
+            for tile in &stand.tiles {
+                let Some((transform, mut sprite)) = tile_sprite(atlas, name, *tile, COMBO_Z + 0.1) else {
+                    continue;
+                };
+                sprite.alpha = AlphaMode::Blend;
+                marks.push(Want {
+                    key: tile_key(*tile),
+                    name: None,
+                    position: transform.position,
+                    sprite,
+                });
+            }
+        }
+    }
+    reconcile::<ProfitMark>(w, marks);
+}
+
 /// The light pools under the items that glow. A pool is brighter while a customer plays and
 /// during a Fever.
 fn sync_floor_lights(w: &mut World, stands: &[Stand]) {
     let fever = w.resource::<Arcade>().hype.in_fever();
+    let map = w.resource::<Player>().ui.showing_heatmap();
     let wanted: Vec<Want> = stands
         .iter()
-        .filter(|stand| stand.condition > 0.0)
         .filter_map(|stand| {
-            let [r, g, b] = stand.glow?;
-            let color = if stand.in_use || fever {
+            let color = if map {
+                if !stand.levels {
+                    return None;
+                }
+                match w.resource::<Arcade>().insights.performance(stand.id).profit.signum() {
+                    1 => [0.15, 1.0, 0.32, 0.9],
+                    -1 => [1.0, 0.08, 0.2, 0.9],
+                    _ => [0.08, 0.82, 1.0, 0.8],
+                }
+            } else if stand.in_use || fever {
+                let [r, g, b] = stand.glow?;
                 [
                     r * GLOW_BOOST_LIT,
                     g * GLOW_BOOST_LIT,
@@ -812,6 +872,7 @@ fn sync_floor_lights(w: &mut World, stands: &[Stand]) {
                     GLOW_ALPHA_LIT,
                 ]
             } else {
+                let [r, g, b] = stand.glow?;
                 [r, g, b, GLOW_ALPHA]
             };
             Some(Want {
@@ -995,79 +1056,6 @@ fn sync_machine_overlays(w: &mut World, stands: &[Stand]) {
     reconcile::<JackpotSprite>(w, pops);
 }
 
-/// Smoke above a broken machine, and sparks above one that is close to failing.
-fn sync_trouble(w: &mut World, stands: &[Stand]) {
-    let mut shown: Vec<(u32, bool, Entity)> = w
-        .query::<&Trouble>()
-        .iter()
-        .map(|(entity, trouble)| (trouble.object, trouble.broken, entity))
-        .collect();
-    for stand in stands {
-        if !stand.levels || stand.condition >= QUICK_FIX_BELOW {
-            continue;
-        }
-        let broken = stand.condition <= 0.0;
-        let position = Vec3::new(
-            stand.centre.x,
-            stand.centre.y + stand.height - 6.0,
-            stand.front + FX_BIAS,
-        );
-        let found = shown
-            .iter()
-            .position(|(object, was_broken, _)| *object == stand.id && *was_broken == broken);
-        if let Some(at) = found {
-            let (_, _, entity) = shown.swap_remove(at);
-            if w.require::<Transform>(entity).position != position {
-                w.require_mut::<Transform>(entity).position = position;
-            }
-            continue;
-        }
-        let emitter = if broken {
-            Emitter {
-                shape: Shape::Sphere(4.0),
-                rate: 4.0,
-                lifetime: 1.5,
-                speed: 12.0,
-                spread: 0.5,
-                gravity: Vec3::new(0.0, 9.0, 0.0),
-                drag: 0.7,
-                size: [5.0, 13.0],
-                color: [[0.34, 0.32, 0.4, 0.5], [0.28, 0.27, 0.33, 0.0]],
-                additive: false,
-                seed: u64::from(stand.id),
-                bound: [-30.0, -10.0, -30.0, 30.0, 70.0, 30.0],
-                ..Emitter::default()
-            }
-        } else {
-            Emitter {
-                rate: 2.5,
-                lifetime: 0.4,
-                speed: 56.0,
-                spread: 1.5,
-                gravity: Vec3::new(0.0, -210.0, 0.0),
-                size: [3.5, 0.5],
-                color: [[1.7, 1.4, 0.5, 1.0], [1.5, 0.5, 0.1, 0.0]],
-                additive: true,
-                seed: u64::from(stand.id),
-                bound: [-40.0, -40.0, -40.0, 40.0, 40.0, 40.0],
-                ..Emitter::default()
-            }
-        };
-        w.spawn((
-            flat(position),
-            Ambient,
-            emitter,
-            Trouble {
-                object: stand.id,
-                broken,
-            },
-        ));
-    }
-    for (_, _, entity) in shown {
-        w.despawn(entity);
-    }
-}
-
 /// Starts the bursts that the tick asked for, and the sparkles over the room during a Fever.
 fn sync_sparkles(w: &mut World) {
     let tick = w.tick();
@@ -1157,13 +1145,16 @@ fn sync_popups(w: &mut World) {
 }
 
 /// Shows the active frames on the items that a customer is using, and the idle frames on the
-/// others. A broken item is dark, and an item that is close to failing flickers.
+/// others.
 fn animate_objects(w: &mut World) {
     let tick = w.tick();
     let frames: Vec<(u32, [u16; 4], [f32; 4])> = {
         let arcade = w.resource::<Arcade>();
         let player = w.resource::<Player>();
         let ui = &player.ui;
+        let accent = arcade.theme().and_then(|theme| glow_rgb(theme.accent));
+        let base_tint = theme_tint(accent, 0.17);
+        let linked_tint = theme_tint(accent, 0.42);
         let carried = match ui.tool {
             Tool::Move { id, .. } if ui.ghost_dragging => id,
             _ => 0,
@@ -1181,28 +1172,22 @@ fn animate_objects(w: &mut World) {
                 let def = catalog.item(&placed.item)?;
                 let rotation = def.drawn_rotation(placed.rotation);
                 let id = u64::from(placed.id);
-                let broken = placed.condition <= 0.0;
-                let failing = def.earns() && placed.condition < QUICK_FIX_BELOW;
-                let active = if !broken && arcade.crowd.in_use(placed.id) {
+                let active = if arcade.crowd.in_use(placed.id) {
                     atlas.frames(&def.sprite, "active", rotation)
                 } else {
                     Vec::new()
                 };
                 let frame = if !active.is_empty() {
                     active[(tick / ACTIVE_FRAME_TICKS) as usize % active.len()]
-                } else if broken {
-                    atlas.find(&format!("{}/idle.{rotation}.0", def.sprite))?
                 } else {
                     let idle = atlas.frames(&def.sprite, "idle", rotation);
                     let cycle = (tick + id * 11) / ATTRACT_FRAME_TICKS;
                     *idle.get(cycle as usize % idle.len().max(1))?
                 };
-                let mut tint = if broken {
-                    BROKEN_TINT
-                } else if failing && (tick / 4 + id * 7) % 16 < 2 {
-                    FLICKER_TINT
+                let mut tint = if arcade.theme_perk(placed.id).is_some() {
+                    linked_tint
                 } else {
-                    WHITE
+                    base_tint
                 };
                 if placed.id == carried {
                     tint[3] = CARRIED_ALPHA;
@@ -1803,6 +1788,16 @@ struct Walkway {
     crossing: i32,
 }
 
+impl Walkway {
+    fn kerb(&self) -> Tile {
+        if self.to_front {
+            Tile::new(self.crossing, EDGE)
+        } else {
+            Tile::new(EDGE, self.crossing)
+        }
+    }
+}
+
 /// The paths from the entrances to the streets, their tiles in order, and the tile outside each
 /// entrance. A path runs south or east from a door that faces a street.
 fn walkways(arcade: &Arcade) -> (Vec<Walkway>, Vec<Tile>, Vec<Tile>) {
@@ -1871,6 +1866,66 @@ fn walkway_props(plot: &Plot, ways: &[Walkway]) -> Vec<(Tile, &'static str)> {
     props
 }
 
+/// Display the district trophies on the first open strip flanking an approach.
+/// Two tiles between centres keep the crests legible in the isometric view.
+/// On a fully developed plot the row can move out to the kerb.
+fn trophy_row(
+    arcade: &Arcade,
+    ways: &[Walkway],
+    path: &[Tile],
+    mats: &[Tile],
+) -> Vec<(Tile, String)> {
+    let earned = arcade.tour.honors;
+    if earned == 0 {
+        return Vec::new();
+    }
+    let crowned = earned == crate::tour::ALL;
+    let count = earned.count_ones() as usize + usize::from(crowned);
+    let available = |tile: &Tile| {
+        if arcade.plot.contains(*tile) {
+            !arcade.plot.is_owned(*tile)
+                && path.binary_search(tile).is_err()
+                && mats.binary_search(tile).is_err()
+        } else {
+            on_kerb_strip(tile.x, tile.y) && !ways.iter().any(|way| way.kerb() == *tile)
+        }
+    };
+    let mut best = Vec::new();
+    'approaches: for way in ways {
+        for centre in way.tiles.iter().copied().chain([way.kerb()]) {
+            if arcade.plot.is_owned(centre) {
+                continue;
+            }
+            let row: Vec<_> = (1..2 * (crate::empire::DISTRICTS.len() as i32 + 1))
+                .step_by(2)
+                .flat_map(|by| [by, -by])
+                .map(|by| {
+                    if way.to_front {
+                        centre.offset(by, 0)
+                    } else {
+                        centre.offset(0, by)
+                    }
+                })
+                .filter(available)
+                .take(count)
+                .collect();
+            if row.len() > best.len() {
+                best = row;
+                if best.len() == count {
+                    break 'approaches;
+                }
+            }
+        }
+    }
+    // The crown gets the frontmost spot even when there is only room for it.
+    best.sort_unstable_by_key(|tile| std::cmp::Reverse(tile.x + tile.y));
+    let trophies = (0..crate::empire::DISTRICTS.len())
+        .filter(|i| arcade.tour.has(*i))
+        .map(|i| format!("trophies/{i}"));
+    let crown = crowned.then(|| "trophies/crown".to_owned());
+    best.into_iter().zip(crown.into_iter().chain(trophies)).collect()
+}
+
 fn ground_name(atlas: &Atlas, plot: &Plot, path: &[Tile], tile: Tile) -> String {
     match plot.floor(tile) {
         Some(style) => {
@@ -1924,6 +1979,12 @@ fn layout_wants(w: &World) -> Vec<Want> {
         return Vec::new();
     };
     let (ways, path, mats) = walkways(&arcade);
+    let trophies = trophy_row(&arcade, &ways, &path, &mats);
+    let theme = arcade.theme();
+    let accent = theme.and_then(|theme| glow_rgb(theme.accent));
+    let floor_tint = theme_tint(accent, 0.32);
+    let wall_tint = theme_tint(accent, 0.53);
+    let rug = theme.map(|theme| format!("themes/{}/rug", theme.id));
     let covered = arcade.objects.covered(catalog, None);
     let mut wants = Vec::new();
     let mut want = |kind: LayoutKind, tile: Tile, slot: u8, position: Vec3, sprite: Sprite| {
@@ -1936,12 +1997,16 @@ fn layout_wants(w: &World) -> Vec<Want> {
     };
     for tile in plot.tiles() {
         let name = ground_name(atlas, plot, &path, tile);
-        if let Some((at, sprite)) = tile_sprite(atlas, &name, tile, GROUND_Z) {
+        if let Some((at, mut sprite)) = tile_sprite(atlas, &name, tile, GROUND_Z) {
+            if plot.has_floor(tile) {
+                sprite.color = Color(floor_tint);
+            }
             want(LayoutKind::Ground, tile, 0, at.position, sprite);
         }
     }
     for tile in mats {
-        if let Some((at, sprite)) = tile_sprite(atlas, "world/mat", tile, DECAL_Z) {
+        let name = rug.as_deref().unwrap_or("world/mat");
+        if let Some((at, sprite)) = tile_sprite(atlas, name, tile, DECAL_Z) {
             want(LayoutKind::Decal, tile, 0, at.position, sprite);
         }
     }
@@ -1971,16 +2036,40 @@ fn layout_wants(w: &World) -> Vec<Want> {
         let hides_an_item = wall == Wall::Interior
             && !door
             && covered.binary_search(&edge.far()).is_ok();
+        sprite.color = Color(wall_tint);
         if hides_an_item {
             sprite.alpha = AlphaMode::Blend;
-            sprite.color = Color(WALL_CUTAWAY);
+            sprite.color.0[3] = WALL_CUTAWAY[3];
         }
         want(LayoutKind::Wall, tile, slot, at.position, sprite);
+        if let Some(theme) = theme.filter(|_| wall == Wall::Exterior && !door) {
+            let face = match part {
+                "back_n" if tile.x % 3 == 1 => "banner_n",
+                "back_w" if tile.y % 3 == 1 => "banner_w",
+                _ => continue,
+            };
+            let name = format!("themes/{}/{face}", theme.id);
+            if let Some((at, banner)) = tile_sprite(atlas, &name, tile, z + 0.01) {
+                want(LayoutKind::Decal, tile, slot + 1, at.position, banner);
+            }
+        }
+    }
+    for (tile, name) in &trophies {
+        if let Some((at, sprite)) = prop_sprite(atlas, name, *tile, 1, 1) {
+            want(LayoutKind::Prop, *tile, 0, at.position, sprite);
+        }
     }
     let mut prop = |tile: Tile, name: &str| {
         let Some((at, sprite)) = prop_sprite(atlas, name, tile, 1, 1) else {
             return;
         };
+        // Leave the trophy's tile clear, and skip tall props directly in front of it.
+        if trophies.iter().any(|(site, _)| {
+            let dx = tile.x - site.x;
+            dx == tile.y - site.y && dx >= 0 && dx as f32 * iso::TILE_HEIGHT < sprite.size.y
+        }) {
+            return;
+        }
         if name == "world/lamp" {
             let lights = lamp_lights(tile, at.position, &sprite);
             for (slot, (light_at, light)) in lights.into_iter().enumerate() {
@@ -2120,6 +2209,21 @@ fn cursor_sprites(w: &World) -> (String, Vec<(Transform, Sprite, Cursor)>) {
             } else {
                 "ui/tile_bad"
             };
+            if let Some(preview) = &ui.ghost.preview {
+                for (ids, highlight) in [
+                    (&preview.lost, "ui/tile_bad"),
+                    (&preview.gained, "ui/tile_ok"),
+                ] {
+                    for placed in ids.iter().filter_map(|id| arcade.objects.get(*id)) {
+                        if matches!(ui.tool, Tool::Move { id, .. } if id == placed.id) {
+                            continue;
+                        }
+                        if let Some(item) = catalog.item(&placed.item) {
+                            marks.extend(item.tiles(placed.at, placed.rotation).map(|tile| (highlight, tile)));
+                        }
+                    }
+                }
+            }
             marks.extend(def.tiles(ghost.at, ghost.rotation).map(|tile| (mark, tile)));
             let spots = def.interaction_tiles(ghost.at, ghost.rotation);
             marks.extend(spots.into_iter().map(|tile| ("ui/tile_use", tile)));

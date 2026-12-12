@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { dirname, resolve } from 'node:path';
 import { Canvas } from './canvas.mjs';
 import { decodePng, encodePng } from './png.mjs';
+import { emblem, themeIds } from './themes.mjs';
 
 const ROOT = resolve(import.meta.dir, '../..');
 const UI_SIZE = 48;
@@ -398,24 +399,6 @@ const ICONS = {
     '.......oo.......',
     '................',
   ],
-  act_repair: [
-    '................',
-    '........ooo.....',
-    '.......oWWWo.oo.',
-    '......oWWSSooWWo',
-    '......oWWoooWWWo',
-    '......oWWooSWWWo',
-    '......oWWWWSSWo.',
-    '.....oWWWWSSoo..',
-    '....oWWSSSoo....',
-    '...oWWSSSo......',
-    '..oWWSSSo.......',
-    '.oWWSSSo........',
-    '.oWSSSo.........',
-    '.oWSSo..........',
-    '..ooo...........',
-    '................',
-  ],
   act_sell: [
     '................',
     '.......oo.......',
@@ -668,24 +651,6 @@ const ICONS = {
     '.....oooooo.....',
     '................',
   ],
-  wrench_broken: [
-    '................',
-    '........ooo.....',
-    '.......oWWWo.oo.',
-    '......oWWSSooWWo',
-    '......oWWoooWWWo',
-    '......oWWooSWWWo',
-    '......oWWWWSSWo.',
-    '.....oWWWWSSoo..',
-    '....oWWSSSoo....',
-    '...oWWSSSooooo..',
-    '..oWWSSSooRRRRo.',
-    '.oWWSSSooRRWWRRo',
-    '.oWSSSo.oRRWWRRo',
-    '.oWSSo..oRRRRRRo',
-    '..ooo...oRRWWRRo',
-    '.........oooooo.',
-  ],
   combo_link: [
     '................',
     '................',
@@ -856,6 +821,10 @@ export function buildAll(root = ROOT) {
 
   for (const [name, rows] of Object.entries(ICONS)) {
     files.set(`assets/ui/${name}.png`, encodePng(renderIcon(rows)));
+  }
+
+  for (const id of themeIds) {
+    files.set(`assets/thumbs/theme_${id}.png`, encodePng(fitThumbnail(emblem(id).image())));
   }
 
   for (const item of catalog.items) {

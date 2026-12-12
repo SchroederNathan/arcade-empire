@@ -52,6 +52,7 @@ impl Tool {
 #[derive(Clone, Debug, PartialEq)]
 pub enum HudMessage {
     Inspect,
+    ProfitMap,
     Place {
         item: String,
     },
@@ -71,8 +72,6 @@ pub enum HudMessage {
     SellSelected,
     Deselect,
     Undo,
-    Repair,
-    RepairAll,
     PriceUp,
     PriceDown,
     Hire {
@@ -87,13 +86,17 @@ pub enum HudMessage {
     },
     /// Buys the next level of the selected machine.
     UpgradeSelected,
-    /// Repairs the selected machine for free when it is close to failing.
-    QuickFixSelected,
     /// Spends Golden Tokens on a boost: `income_2x` or `fever_now`.
     UseBoost {
         kind: String,
     },
+    BookTour { route: u32 },
+    ClaimTour,
+    EnterTournament,
+    FinishTournament,
+    SetTheme { id: String },
     Franchise,
+    Travel { slot: usize, opening: bool },
     /// Records an entitlement and gives what it holds.
     Grant {
         id: String,
@@ -106,6 +109,7 @@ pub enum HudMessage {
     Preset {
         name: String,
     },
+    ReturnToCareer,
     /// The host has no save. `now_ms` is its clock in milliseconds since 1970.
     Start {
         now_ms: f64,
@@ -120,6 +124,9 @@ pub enum HudMessage {
 impl HudMessage {
     /// Parses `tool place cabinet_retro`, `rotate`, `undo` and the other HUD messages.
     pub fn parse(text: &str) -> Option<Self> {
+        if text.starts_with("venue ") || text.starts_with("plan ") {
+            return None;
+        }
         if let Some(rest) = text.strip_prefix("load ") {
             let (now, save) = rest.split_once(' ')?;
             return Some(Self::Load {
@@ -130,6 +137,7 @@ impl HudMessage {
         let words: Vec<&str> = text.split_whitespace().collect();
         Some(match words.as_slice() {
             ["tool", "inspect"] => Self::Inspect,
+            ["profit", "map"] => Self::ProfitMap,
             ["tool", "place", item] => Self::Place {
                 item: (*item).to_owned(),
             },
@@ -149,8 +157,6 @@ impl HudMessage {
             ["sell"] => Self::SellSelected,
             ["deselect"] => Self::Deselect,
             ["undo"] => Self::Undo,
-            ["repair"] => Self::Repair,
-            ["repair", "all"] => Self::RepairAll,
             ["price", "up"] => Self::PriceUp,
             ["price", "down"] => Self::PriceDown,
             ["hire", perk] => Self::Hire {
@@ -165,11 +171,20 @@ impl HudMessage {
                 lane: Some(lane.parse().ok().filter(|lane| (*lane as usize) < LANES)?),
             },
             ["upgrade"] => Self::UpgradeSelected,
-            ["quickfix"] => Self::QuickFixSelected,
             ["boost", kind] => Self::UseBoost {
                 kind: (*kind).to_owned(),
             },
+            ["tour", "spotlight"] => Self::BookTour { route: crate::tour::SPOTLIGHT },
+            ["tour", "house"] => Self::BookTour { route: crate::tour::HOUSE },
+            ["tour", "claim"] => Self::ClaimTour,
+            ["tournament", "enter"] => Self::EnterTournament,
+            ["tournament", "finish"] => Self::FinishTournament,
+            ["theme", id] => Self::SetTheme { id: (*id).to_owned() },
             ["franchise"] => Self::Franchise,
+            ["branch", mode @ ("visit" | "open"), slot] => Self::Travel {
+                slot: slot.parse().ok()?,
+                opening: *mode == "open",
+            },
             ["grant", id] => Self::Grant {
                 id: (*id).to_owned(),
             },
@@ -179,6 +194,7 @@ impl HudMessage {
             ["preset", name] => Self::Preset {
                 name: (*name).to_owned(),
             },
+            ["return", "career"] => Self::ReturnToCareer,
             ["start", now] => Self::Start {
                 now_ms: now.parse().ok()?,
             },
@@ -268,6 +284,7 @@ pub struct GhostMemo {
     pub hover: Tile,
     pub affordable: bool,
     pub allowed: bool,
+    pub preview: Option<crate::combos::Preview>,
 }
 
 /// What the wall tool would do to the edges under the pointer, kept until the layout or the
@@ -291,6 +308,7 @@ pub struct WallMemo {
 /// The player's tool, selection and pointer, and the last thing the game told them.
 #[derive(Clone, Debug, Default, PartialEq, Data)]
 pub struct Ui {
+    pub heatmap: bool,
     pub tool: Tool,
     /// The id of the selected item, or 0.
     pub selected: u32,
@@ -321,6 +339,10 @@ pub struct Ui {
 pub const TOAST_SECONDS: u64 = 3;
 
 impl Ui {
+    pub fn showing_heatmap(&self) -> bool {
+        self.heatmap && self.tool == Tool::Inspect
+    }
+
     pub fn say(&mut self, text: impl Into<String>, tick: u64) {
         self.toast = text.into();
         self.toast_tick = tick;

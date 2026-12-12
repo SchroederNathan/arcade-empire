@@ -31,14 +31,12 @@ fn hud_messages_parse_to_typed_messages() {
     assert_eq!(HudMessage::parse("sell"), Some(HudMessage::SellSelected));
     assert_eq!(HudMessage::parse("deselect"), Some(HudMessage::Deselect));
     assert_eq!(HudMessage::parse("undo"), Some(HudMessage::Undo));
-    assert_eq!(HudMessage::parse("repair"), Some(HudMessage::Repair));
-    assert_eq!(HudMessage::parse("repair all"), Some(HudMessage::RepairAll));
     assert_eq!(HudMessage::parse("price up"), Some(HudMessage::PriceUp));
     assert_eq!(HudMessage::parse("price down"), Some(HudMessage::PriceDown));
     assert_eq!(
-        HudMessage::parse("hire technician"),
+        HudMessage::parse("hire host"),
         Some(HudMessage::Hire {
-            perk: "technician".into()
+            perk: "host".into()
         })
     );
     assert_eq!(
@@ -62,7 +60,9 @@ fn a_message_the_world_does_not_know_is_ignored() {
         "boost",
         "grant",
         "upgrade now",
-        "quickfix 3",
+        "quickfix",
+        "repair",
+        "repair all",
         "franchise please",
     ] {
         assert_eq!(HudMessage::parse(text), None, "{text:?}");
@@ -89,10 +89,6 @@ fn the_messages_of_the_machine_the_boosts_and_the_franchise_parse() {
     assert_eq!(
         HudMessage::parse("upgrade"),
         Some(HudMessage::UpgradeSelected)
-    );
-    assert_eq!(
-        HudMessage::parse("quickfix"),
-        Some(HudMessage::QuickFixSelected)
     );
     assert_eq!(
         HudMessage::parse("boost income_2x"),

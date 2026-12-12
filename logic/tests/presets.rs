@@ -1,8 +1,10 @@
 mod common;
 
 use arcade_empire_logic::catalog::Behavior;
+use arcade_empire_logic::manage::Order;
 use arcade_empire_logic::presets::{build_checked, Preset};
 use arcade_empire_logic::save::{decode, encode, persisted_bytes, restore};
+use arcade_empire_logic::tour::{house_combo, Tour, HOUSE, SPOTLIGHT, STAGES};
 use arcade_empire_logic::{Arcade, Lens};
 use common::{post, rules, start};
 
@@ -13,7 +15,9 @@ fn every_preset_builds_without_refusals_activates_combos_and_fits_save_cap() {
         (Preset::Small, 25, 4, 100),
         (Preset::Medium, 60, 7, 280),
         (Preset::Large, 150, 10, 900),
+        (Preset::Festival, 150, 10, 900),
     ] {
+        assert_eq!(Preset::parse(preset.name()), Some(preset));
         let built = build_checked(
             preset,
             &rules.catalog,
@@ -27,6 +31,26 @@ fn every_preset_builds_without_refusals_activates_combos_and_fits_save_cap() {
             built.refused
         );
         let arcade = built.arcade;
+        if matches!(preset, Preset::Large | Preset::Festival) {
+            let festival = preset == Preset::Festival;
+            assert_eq!(arcade.level, if festival { 25 } else { 10 });
+            for item in &rules.catalog.items {
+                assert_eq!(
+                    arcade.objects.copies(&item.id) > 0,
+                    festival || item.unlock_level <= arcade.level,
+                    "{preset:?} must showcase every unlocked item: {}",
+                    item.id
+                );
+            }
+        }
+        if preset != Preset::Festival {
+            assert_eq!(arcade.tour, Tour::default());
+        }
+        assert_eq!(
+            arcade.ledger.last_operating_income - arcade.ledger.last_operating_expense,
+            arcade.ledger.base_income_per_minute,
+            "{preset:?} should only deduct running costs once"
+        );
         assert!(
             arcade.objects.len() >= min_items,
             "{preset:?}: expected at least {min_items} items, got {}",
@@ -75,7 +99,7 @@ fn every_preset_builds_without_refusals_activates_combos_and_fits_save_cap() {
                 placed.at
             );
         }
-        // Compact SaveV5 must fit well under Exact's 16,384-byte persist limit and round-trip.
+        // The compact save must fit well under Exact's 16,384-byte persist limit and round-trip.
         let encoded = encode(&arcade, 1_000_000.0);
         let quoted = persisted_bytes(&encoded);
         assert!(
@@ -85,35 +109,45 @@ fn every_preset_builds_without_refusals_activates_combos_and_fits_save_cap() {
         let decoded = decode(&encoded).unwrap();
         let back = restore(&decoded, &rules.catalog, &rules.perks).unwrap();
         assert_eq!(back.plot, arcade.plot, "{preset:?}: plot round-trip");
+        assert_eq!(back.tour, arcade.tour, "{preset:?}: tour round-trip");
         assert_eq!(back.objects.len(), arcade.objects.len(), "{preset:?}: object count round-trip");
     }
 }
 
 #[test]
-fn large_preset_showcases_every_item_in_the_catalog() {
-    let rules = rules();
-    let built = build_checked(
-        Preset::Large,
-        &rules.catalog,
-        &rules.tuning,
-        &rules.perks,
-        &rules.combos,
-    );
-    assert!(built.refused.is_empty(), "{:?}", built.refused);
-    let placed_ids: std::collections::BTreeSet<&str> = built
-        .arcade
-        .objects
-        .iter()
-        .map(|o| o.item.as_str())
-        .collect();
-    let missing: Vec<&str> = rules
-        .catalog
-        .items
-        .iter()
-        .map(|item| item.id.as_str())
-        .filter(|id| !placed_ids.contains(id))
-        .collect();
-    assert_eq!(missing, Vec::<&str>::new(), "Large preset covers every catalog item");
+fn festival_offers_both_finale_routes_and_keeps_its_rewards_out_of_the_career() {
+    let r = rules();
+    let mut career = Arcade::starter(&r.tuning);
+    career.level = 2;
+    career.tour = Tour { route: SPOTLIGHT, score: 1, honors: 1 << 1, ..Tour::default() };
+    let mut game = start();
+    post(&mut game, &format!("load 1000 {}", encode(&career, 1000.)));
+    post(&mut game, "preset festival");
+    game.take_messages(); // The host can receive a career checkpoint on entry.
+    assert!(game.world().resource::<Lens>().view.zoom <= 0.5);
+    {
+        let mut arcade = game.world_mut().resource_mut::<Arcade>();
+        assert_eq!((arcade.location, arcade.level), (0, 25));
+        assert_eq!(arcade.tour, Tour { stage: STAGES - 1, ..Tour::default() });
+        let hud = arcade.tour.hud(arcade.location, arcade.level);
+        assert!(hud.open && !hud.ready);
+        assert!(arcade.combos.is_active(house_combo(arcade.location, hud.stage).unwrap()));
+        for route in [SPOTLIGHT, HOUSE] {
+            arcade.manage(&r.catalog, &r.tuning, &r.perks, Order::BookTour { route }).unwrap();
+        }
+        arcade.tour.bonus = hud.house_target;
+        arcade.manage(&r.catalog, &r.tuning, &r.perks, Order::ClaimTour).unwrap();
+        assert_eq!(arcade.tour.honors, 1);
+    }
+    game.run(1_100.); // Pass the one-second save interval for a revised layout.
+    assert!(!game.take_messages().iter().any(|msg| msg.starts_with("save ")));
+    post(&mut game, "return career");
+    let back = game.world().resource::<Arcade>();
+    assert_eq!(back.tour, career.tour);
+    assert_eq!(back.golden_tokens, career.golden_tokens);
+    assert_eq!(back.cash, career.cash);
+    assert_eq!(back.level, career.level);
+    assert!(back.objects.is_empty());
 }
 
 #[test]

@@ -1,7 +1,7 @@
 mod common;
 
 use arcade_empire_logic::build::Command;
-use arcade_empire_logic::crowd::Pop;
+use arcade_empire_logic::crowd::{Activity, Customer, Pop};
 use arcade_empire_logic::grid::{Rotation, Tile};
 use arcade_empire_logic::hud::{
     bonus_text, snapshot, unlocks_at, welcome_tip, FeverHud, FranchiseHud, Hud, WelcomeHud,
@@ -102,7 +102,7 @@ fn the_row_of_the_active_tool_is_marked() {
 }
 
 #[test]
-fn the_selected_item_shows_its_condition_takings_and_sale_price() {
+fn the_selected_item_shows_its_plays_takings_and_sale_price() {
     let (catalog, tuning) = (common::catalog(), common::tuning());
     let mut arcade = Arcade::starter(&tuning);
     arcade
@@ -119,7 +119,6 @@ fn the_selected_item_shows_its_condition_takings_and_sale_price() {
     let id = arcade.objects.iter().next().unwrap().id;
     {
         let placed = arcade.objects.get_mut(id).unwrap();
-        placed.condition = 0.636;
         placed.uses = 9;
         placed.earned = 18;
     }
@@ -132,10 +131,7 @@ fn the_selected_item_shows_its_condition_takings_and_sale_price() {
     };
     let selected = hud(&arcade, &ui, 0).selected;
     assert_eq!(selected.name, "Retro Cabinet");
-    assert_eq!(
-        (selected.condition, selected.uses, selected.earned),
-        (64, 9, 18)
-    );
+    assert_eq!((selected.uses, selected.earned), (9, 18));
     assert_eq!(selected.sell_price, 100);
 }
 
@@ -151,7 +147,7 @@ fn a_toast_shows_for_three_seconds() {
 }
 
 #[test]
-fn the_selected_item_shows_its_price_and_what_a_repair_costs() {
+fn the_selected_item_shows_its_price_and_the_venue_reports_upkeep() {
     let (catalog, tuning, perks) = (common::catalog(), common::tuning(), common::perks());
     let mut arcade = Arcade::starter(&tuning);
     let id = arcade
@@ -162,16 +158,7 @@ fn the_selected_item_shows_its_price_and_what_a_repair_costs() {
         ..Ui::default()
     };
     let fresh = hud(&arcade, &ui, 0).selected;
-    assert_eq!(
-        (
-            fresh.price,
-            fresh.price_step,
-            fresh.repair_cost,
-            fresh.broken
-        ),
-        (10, 0, 0, false)
-    );
-    arcade.objects.get_mut(id).unwrap().condition = 0.5;
+    assert_eq!((fresh.price, fresh.price_step), (10, 0));
     arcade
         .manage(
             &catalog,
@@ -180,24 +167,14 @@ fn the_selected_item_shows_its_price_and_what_a_repair_costs() {
             arcade_empire_logic::manage::Order::StepPrice { id, up: true },
         )
         .unwrap();
-    let worn = hud(&arcade, &ui, 0);
-    assert_eq!((worn.selected.price, worn.selected.price_step), (15, 1));
-    assert_eq!(
-        (worn.selected.repair_cost, worn.selected.broken),
-        (20, false)
-    );
-    assert_eq!(worn.repair_all, 20);
-    assert!(worn.has_worn);
-    assert_eq!((worn.items, worn.upkeep, worn.wages), (1, 8, 0));
+    let raised = hud(&arcade, &ui, 0);
+    assert_eq!((raised.selected.price, raised.selected.price_step), (15, 1));
+    assert_eq!((raised.items, raised.upkeep, raised.wages), (1, 8, 0));
 
-    arcade.objects.get_mut(id).unwrap().condition = 0.2;
-    let failing = hud(&arcade, &ui, 0);
-    assert_eq!(failing.repair_all, 32, "a paid repair of a failing machine is not free");
-    assert!(failing.has_worn && failing.selected.quick_fix);
-
-    // The upkeep follows the machine's level as its pay does: 8 x 2.86 at level 5.
+    assert_eq!((raised.selected.upkeep_per_min, raised.selected.next_upkeep_per_min), (8, 12));
+    // A level 5 Retro runs 1.57 times as fast and takes 2.86 times as much per play.
     arcade.objects.get_mut(id).unwrap().level = 5;
-    assert_eq!(hud(&arcade, &ui, 0).upkeep, 23);
+    assert_eq!(hud(&arcade, &ui, 0).upkeep, 36);
 }
 
 #[test]
@@ -206,13 +183,13 @@ fn staff_and_upgrades_are_listed_with_their_level_price_and_lock() {
     let mut arcade = Arcade::starter(&tuning);
     let rows = hud(&arcade, &Ui::default(), 0).perks;
     assert_eq!(rows.len(), perks.perks.len());
-    let technician = rows.iter().find(|row| row.id == "technician").unwrap();
+    let host = rows.iter().find(|row| row.id == "host").unwrap();
     assert_eq!(
-        (technician.kind.as_str(), technician.level, technician.price),
-        ("staff", 0, 800)
+        (host.kind.as_str(), host.level, host.price),
+        ("staff", 0, 700)
     );
-    assert!(technician.locked && !technician.affordable);
-    assert_eq!(technician.wage, 32);
+    assert!(host.locked && !host.affordable);
+    assert_eq!(host.wage, 28);
     arcade.level = 2;
     arcade.cash = 1_000;
     arcade
@@ -221,19 +198,19 @@ fn staff_and_upgrades_are_listed_with_their_level_price_and_lock() {
             &tuning,
             &perks,
             arcade_empire_logic::manage::Order::Hire {
-                perk: "technician".into(),
+                perk: "host".into(),
             },
         )
         .unwrap();
     let hud = hud(&arcade, &Ui::default(), 0);
-    let technician = hud.perks.iter().find(|row| row.id == "technician").unwrap();
+    let host = hud.perks.iter().find(|row| row.id == "host").unwrap();
     assert_eq!(
-        (technician.level, technician.price, technician.locked),
-        (1, 1280, false)
+        (host.level, host.price, host.locked),
+        (1, 1120, false)
     );
-    assert!(!technician.affordable);
-    assert_eq!(technician.wage, 48, "the next technician draws half more");
-    assert_eq!((hud.cash, hud.wages), (200, 32));
+    assert!(!host.affordable);
+    assert_eq!(host.wage, 42, "the next host draws half more");
+    assert_eq!((hud.cash, hud.wages), (300, 28));
 }
 
 #[test]
@@ -383,7 +360,7 @@ fn the_selected_machine_shows_its_level_its_upgrade_and_its_state() {
     let fresh = hud(&arcade, &selecting(id), 0).selected;
     assert_eq!((fresh.level, fresh.max_level), (1, 5));
     assert_eq!((fresh.upgrade_cost, fresh.affordable_upgrade), (200, true));
-    assert_eq!((fresh.status.as_str(), fresh.quick_fix), ("idle", false));
+    assert_eq!(fresh.status, "idle");
     assert!(fresh.income_per_min > 0);
     assert!(fresh.next_income_per_min > fresh.income_per_min);
 
@@ -395,19 +372,17 @@ fn the_selected_machine_shows_its_level_its_upgrade_and_its_state() {
     assert_eq!(top.next_income_per_min, top.income_per_min);
     assert!(top.income_per_min > fresh.next_income_per_min);
 
-    arcade.objects.get_mut(id).unwrap().condition = 0.2;
-    let worn = hud(&arcade, &selecting(id), 0).selected;
-    assert_eq!((worn.status.as_str(), worn.quick_fix), ("worn", true));
-    arcade.objects.get_mut(id).unwrap().condition = 0.0;
-    let broken = hud(&arcade, &selecting(id), 0).selected;
-    assert_eq!((broken.status.as_str(), broken.quick_fix), ("broken", true));
-    assert_eq!(broken.income_per_min, 0);
+    arcade.crowd.customers.push(Customer {
+        activity: Activity::Using { object: id, slot: 0, until: 60 },
+        ..Customer::default()
+    });
+    assert_eq!(hud(&arcade, &selecting(id), 0).selected.status, "running");
 
     arcade.cash = 1000;
     let palm = place(&mut arcade, "plant_palm", 24, 36);
     let decor = hud(&arcade, &selecting(palm), 0).selected;
     assert_eq!((decor.level, decor.max_level, decor.upgrade_cost), (0, 0, 0));
-    assert_eq!((decor.status.as_str(), decor.quick_fix), ("idle", false));
+    assert_eq!(decor.status, "idle");
     assert_eq!(decor.income_per_min, 0);
 }
 
@@ -422,7 +397,7 @@ fn a_banner_shows_for_three_and_a_half_seconds_and_then_hides() {
 
     let unlocks = unlocks_at(&catalog, &perks, 2);
     assert!(unlocks.contains(&catalog.item("cabinet_puzzle").unwrap().name));
-    assert!(unlocks.contains(&perks.get("technician").unwrap().name));
+    assert!(unlocks.contains(&perks.get("host").unwrap().name));
     assert!(!unlocks.contains(&catalog.item("racing_sim").unwrap().name));
     ui.cheer.level_up(2, unlocks.clone(), 100);
     ui.cheer.combo("Retro Row".into(), "+20% pay".into(), 130);
@@ -486,7 +461,7 @@ fn the_welcome_panel_shows_the_time_away_the_money_and_a_tip() {
         welcome_tip(&arcade, &catalog, &perks),
         "Place a machine to bring in guests."
     );
-    let id = place(&mut arcade, "cabinet_retro", 22, 34);
+    place(&mut arcade, "cabinet_retro", 22, 34);
     assert_eq!(
         welcome_tip(&arcade, &catalog, &perks),
         "Upgrade your busiest machine to earn more every minute."
@@ -494,16 +469,11 @@ fn the_welcome_panel_shows_the_time_away_the_money_and_a_tip() {
     arcade.level = 2;
     assert_eq!(
         welcome_tip(&arcade, &catalog, &perks),
-        "Hire a technician to keep the machines running while you are away."
+        "Hire a host to keep guests happy while they wait in line."
     );
-    arcade.objects.get_mut(id).unwrap().condition = 0.3;
-    assert_eq!(
-        welcome_tip(&arcade, &catalog, &perks),
-        "A machine is worn. Tap it for a free quick fix and a tip."
-    );
-    arcade.objects.get_mut(id).unwrap().condition = 0.0;
+    arcade.level = 6;
     let tip = welcome_tip(&arcade, &catalog, &perks);
-    assert_eq!(tip, "A machine broke down. Tap it to repair it for free.");
+    assert_eq!(tip, "Hire a manager to earn more while you are away.");
     let mut ui = Ui::default();
     ui.cheer.welcome = Welcome {
         show: true,
@@ -598,4 +568,87 @@ fn a_wall_drag_shows_how_many_walls_it_builds_or_removes() {
     // Without a drag the label is empty.
     ui.dragging = false;
     assert_eq!(label(&arcade, &ui), (String::new(), true));
+}
+
+#[test]
+fn shop_and_preview_show_the_same_recovery_prices_as_building() {
+    let mut arcade = Arcade::starter(&common::tuning());
+    arcade.cash = 0;
+    let ui = Ui {
+        tool: Tool::Place {
+            item: "cabinet_retro".into(),
+            rotation: Rotation::default(),
+        },
+        hover: Tile::new(22, 34),
+        hovering: true,
+        ..Ui::default()
+    };
+    let offer = hud(&arcade, &ui, 0);
+    let row = offer.shop.iter().find(|r| r.id == "cabinet_retro").unwrap();
+    assert!(row.affordable && row.detail.contains("Loaner"));
+    assert!(offer.ghost_ok && offer.active_name.contains("loaner"));
+    assert_eq!((row.price, offer.active_price), (0, 0));
+    let id = place(&mut arcade, "cabinet_retro", 22, 34);
+    let selected = hud(&arcade, &selecting(id), 0).selected;
+    assert!(selected.name.contains("Loaner"));
+    assert_eq!(selected.sell_price, 0);
+    let next = hud(&arcade, &ui, 0);
+    assert_eq!(next.active_price, 236);
+    assert!(!next.ghost_ok);
+
+    let mut bare = Arcade::starter(&common::tuning());
+    bare.cash = 0;
+    bare.apply(
+        &common::catalog(),
+        &common::tuning(),
+        Command::RemoveFloor {
+            from: Arcade::START_ROOM.0,
+            to: Arcade::START_ROOM.1,
+        },
+    )
+    .unwrap();
+    let floor = hud(
+        &bare,
+        &Ui {
+            tool: Tool::Floor {
+                style: Arcade::START_FLOOR.into(),
+            },
+            dragging: true,
+            drag_from: Tile::new(24, 37),
+            drag_to: Tile::new(24, 38),
+            ..Ui::default()
+        },
+        0,
+    );
+    let row = floor
+        .shop
+        .iter()
+        .find(|r| r.id == Arcade::START_FLOOR)
+        .unwrap();
+    assert_eq!((row.price, floor.active_price), (0, 0));
+    assert!(row.affordable && floor.drag_ok);
+    assert_eq!(floor.drag_label, "+2 floor tiles · $0");
+}
+
+#[test]
+fn tour_lists_only_featured_games_and_live_combo_ingredients() {
+    let r = common::rules();
+    let mut arcade = Arcade::starter(&r.tuning);
+    arcade.level = 25;
+    arcade.cash = 200_000;
+    arcade.tour.stage = arcade_empire_logic::tour::STAGES - 1;
+    place(&mut arcade, "prism", 21, 33);
+    place(&mut arcade, "orbit", 22, 33);
+    place(&mut arcade, "neon_sign", 23, 33);
+    refresh(&mut arcade);
+    let view = hud(&arcade, &Ui::default(), 1);
+    let row = |id: &str| view.shop.iter().find(|r| r.id == id).unwrap();
+    assert!(row("prism").featured && row("prism").house_item);
+    assert!(row("orbit").house_item && !row("orbit").featured);
+    assert!(!row("prize_counter").house_item);
+    assert_eq!(view.tour.machines, 1);
+    assert_eq!(view.tour.house_combo, "Pinball Wizard");
+    assert!(view.tour.recipe.contains("Orbit Pinball"));
+    assert!(view.tour.combo_live);
+    assert!(view.tour.next.is_empty());
 }

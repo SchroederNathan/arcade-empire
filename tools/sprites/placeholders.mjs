@@ -7,6 +7,7 @@ import { generateFx } from './fx.mjs';
 import { generateMachines } from './machines.mjs';
 import { generatePeople } from './people.mjs';
 import { encodePng } from './png.mjs';
+import { generateThemes } from './themes.mjs';
 import { generateWalls } from './walls.mjs';
 import { generateWorld } from './world.mjs';
 
@@ -19,6 +20,7 @@ export function placeholders() {
   generateFurnishings(write);
   generateFloors(write);
   generateWalls(write);
+  generateThemes(write);
   generatePeople(write);
   generateFx(write);
   generateWorld(write);

@@ -4,7 +4,33 @@
 
 Arcade Empire is an isometric pixel-art tycoon game built on [Exact](https://github.com/expo/exact). You start with an empty 6 by 6 room on a 48 by 48 expandable plot, buy arcade machines, divide rooms with rotatable interior walls, and guests walk in from the street to play them. Their money pays for more machines, more land, staff, and upgrades.
 
-The world is Rust in `logic/`. The HUD and pixel-art title screen are Contract in `app.contract`. The same source builds for the web, iOS, Android, and macOS. Web HUD tests pass on the current branch; native iOS, Android, and macOS runs were last verified before the Wave 1 idle tycoon overhaul and have not been re-run since. Windows and Linux are not tested.
+The world is Rust in `logic/`. The HUD and pixel-art title screen are Contract in `app.contract`. The same source builds for the web, iOS, Android, and macOS. The current automated gameplay and HUD checks cover Rust and web. See Known limits for native coverage.
+
+## Growing your arcade
+
+- **Start earning.** A Retro Cabinet costs $200. Put three together for Retro Row. If you cannot afford a cabinet and have no attractions, the Shop offers a free Retro loaner. Its base resale value is zero. If you have lost the floor, lay two free Purple Checker tiles side by side on owned land and leave one tile open for the player.
+- **Compare machines.** Select a machine for sales, profit, occupied capacity and waiting guests over the last minute. Machines stay open without intervention. Machine net deducts accrued upkeep. The hourly HUD also includes staff costs. Upgrades raise upkeep with the machine’s speed and payout. The upgrade button shows the new per-minute cost and estimated net earnings at 50% utilization. Changing a price or activating a boost never changes upkeep. Manage → Overview shows guest feedback, queue pressure and the profit map.
+- **Design a room.** Placement and move previews show changes to combos. Manage → Combos lists the recipe and radius for each discovery. Two Mastery contracts reward 15 and 120 paid plays on machines in active combos. A play counts once even if the machine belongs to several combos. Spend Golden Tokens on permanent looks under Manage → Themes. Each needs a level and a discovered combo. Put matching decor directly beside the right game for its bonus. You can change owned themes for free.
+- **Book a show.** Open Manage → District Tour at level 2. Spotlight attracts fans of the featured collection and scores two points per matching paid play. House scores one per paid game anywhere in this venue. Each route has a different bonus. Switch at any time and keep both scores. Claim either route once to move on.
+- **Build for the festival.** Each district has 19 shows. The last seven open at level 25. Three festival shows ask for a live combo on House. Tap the recipe to shop for the missing pieces, or play Spotlight with a smaller layout. A sold or moved combo stops scoring until it is back together. Your points stay banked.
+- **Earn the Empire Crown.** Each district finale adds a trophy outside your arcades and a permanent benefit across the chain. Tap the trophy count for your progress across all 114 shows. Complete all six districts to win the crown. You can keep building and entering cups afterward.
+- **Enter a cup.** Starting at level 5, open the seasonal tournament in Manage or on the Contracts Board. Beat the simulated rival in three minutes of active play at that branch. Each paid play on a featured game scores one point, or two in a combo. Collect the prize or advance after a loss to change seasons. The City, Regional, National and World Cups open at levels 11, 15, 20 and 25.
+- **Open another venue.** At level 10 with $150,000 lifetime earnings and at least one unclaimed star, choose Boardwalk or Downtown under Manage → Branch. Arena, Skyline and Grand Central open at levels 14, 18 and 21. Each location keeps its floor, cash, staff, contracts, trophies and chosen look. Stars, Golden Tokens, owned themes, discoveries and boosts travel with you. Visit an existing location for free to collect its passive earnings. The first four stars each add 15% to pay. The combined bonus approaches 120% as your chain grows.
+- **Reuse a layout.** Build → Blueprint saves one layout for the whole career. Open it at the destination to see the cost of new land, finishes and items. Matching items keep their levels, prices and sales history. Extra land stays yours. A plan that would remove items is refused. Confirm to build, then use Undo to reverse the purchase in one step.
+- **Try a test world.** The Start Menu and Manage offer sample arcades. Changes in a sample, including its branches, themes and blueprint, disappear when you leave. Manage → Overview → Festival starts at the final Old Town show with all six late-game cabinets. Choose Exit test or Return to my arcade to resume the career.
+
+### New cabinets
+
+Each fits on a single tile. These combinations work with the corresponding theme equipped.
+
+| Level | Cabinet | Price | Theme and adjacent decor |
+| --- | --- | --- | --- |
+| 12 | Prism Drop | $58,000 | Retro Paradise with a palm or fern |
+| 14 | Pearl Diver | $66,000 | Plush Kingdom with a plush shelf or statue |
+| 16 | Vinyl Rush | $76,000 | Rhythm Club with a lava lamp |
+| 19 | Turbo Rally | $88,000 | Sports Zone with an arcade sign |
+| 22 | Orbit Pinball | $100,000 | Luxury Arcade with a robot statue |
+| 25 | Citylight Encore | $115,000 | Rhythm Club with a lava lamp |
 
 ## Run the game
 
@@ -45,6 +71,17 @@ bun run check
 7. `bun exact.mjs test web` builds the web game and runs `app.test.contract` in a browser.
 
 To run the HUD tests on another host, use `bun exact.mjs test ios --sim <udid>`, `bun exact.mjs test macos`, or `bun exact.mjs test android`.
+
+### Measure the career
+
+The District Tour targets about 20 hours of active play from an empty arcade to the Empire Crown. An inactive venue earns cash but cannot score shows. Cups are optional. The timing estimate uses simulations at 60 Hz. Real players can spend more time designing, use blueprints to build faster, or visit branches in a different order.
+
+After `bun exact.mjs test-rust`, run one full career with the command below. This long test is opt-in. It uses the regular construction, management and travel commands, checks every finale and prints the time per show. The `average` bot makes decisions every 15 seconds. The `optimal` bot acts every second. Both use recent sales to choose a route.
+
+```sh
+cd .shells
+TOUR_STYLE=average TOUR_SEED=11 cargo test -p arcade-empire-logic --locked --test economy full_career_pacing -- --ignored --nocapture
+```
 
 ## Send a build to TestFlight
 
@@ -120,7 +157,7 @@ The shop, placement, the customers, the economy, and the renderer all read the s
 | Light | From the top left |
 | Filtering | Nearest neighbour |
 
-`bun run sprites` regenerates all 914 pixel sprites, the radial glow texture, both 2048 by 2048 atlas pages with per-row silhouette hit spans, and the UI icons and thumbnails. Custom hand-drawn art replaces files in `art-src/` one for one.
+`bun run sprites` regenerates all 1,068 pixel sprites, the radial glow texture, both 2048 by 2048 atlas pages with per-row silhouette hit spans, and the UI icons and thumbnails. Custom hand-drawn art replaces files in `art-src/` one for one.
 
 ## Change the balance
 
@@ -152,7 +189,10 @@ bun run exact:pin
 | `logic/src/build.rs`, `manage.rs` | Construction commands with undo, and management orders |
 | `logic/src/ledger.rs`, `hype.rs`, `combos.rs`, `franchise.rs` | Cash and Golden Token ledger, Hype and Fever Rush, adjacency combos, Franchise prestige |
 | `logic/src/crowd.rs`, `staff.rs`, `sim.rs`, `path.rs`, `goals.rs` | Customers, visible walking staff, street walks, simulation tick, A* paths, 3-lane Contract Board |
-| `logic/src/save.rs` | Compact versioned saves (v1 through v5) and offline earnings |
+| `logic/src/empire.rs`, `blueprint.rs` | District specialties, branch visits, layout pricing and construction |
+| `logic/src/themes.rs`, `league.rs`, `insights.rs` | Permanent themes, seasonal competition, recent machine and guest activity |
+| `logic/src/tour.rs` | Shows, collections, festival requirements, scoring and district rewards |
+| `logic/src/save.rs` | Compact versioned saves (v1 through v9) and offline earnings |
 | `logic/src/iso.rs`, `pick.rs`, `view.rs`, `gesture.rs` | Projection, sprite-silhouette picking, camera, taps, long-press carries, drags, and pinches |
 | `logic/src/scene.rs`, `hud.rs`, `lib.rs` | Diffed sprites, interior wall cutaways, moving street traffic, bloom light pools, particles, chiptune audio, the HUD record, and the game tick |
 | `logic/tests/` | Hostless tests for each module, 60-minute bot economy pacing, and the whole world |
@@ -165,13 +205,15 @@ The rules modules do not use the engine's world. `lib.rs` and `scene.rs` connect
 
 ## Saves
 
-The world sends a save to the HUD after each construction change and every 10 seconds while money changes. The HUD keeps the save text in one persisted string. A save holds the layout, the items (including per-machine levels), the money, Golden Tokens, 3-lane Contract Board progress and baselines, combos, franchise stars, staff, upgrades, and entitlements. It does not hold the customers, active staff walkers, or undo history.
+The HUD persists the active game, a separate record for each inactive district and the shared blueprint in separate strings. Branch travel saves the outgoing location and activates the destination immediately. During play, construction changes save after about a second and money or management changes save every ten seconds. The VIP countdown, tournament progress and loaner status persist. Customer paths, recent performance samples and undo history reset on load.
 
-The save format has a version number. `logic/src/save.rs` reads versions 1 through 5 and upgrades older saves forward on load, shifting legacy 24 by 24 plots onto the 48 by 48 street-front plot. To change the format, add a new record type and a conversion from the previous one.
+Offline and inactive branches earn 50% of their measured base net for up to eight hours before perk bonuses. The first completed minute starts the rate. A profitable minute weighs one third in the moving average. A loss stops passive earnings. Sales of earning machines and price changes clear the old rate. Fever and the two-minute double cash boost only increase active takings.
+
+`logic/src/save.rs` reads versions 1 through 9, including legacy 24 by 24 plots. Version 9 records both show scores and the booking per venue, plus the shared district trophies. Earlier saves start each tour with the opening act and retain the existing business. Version 8 reopens all machines, refunds technician hires and Reinforced Parts upgrades once per venue, and converts partial repair contract progress into credit toward combo plays. Refunds do not increase lifetime earnings. The local payroll clock, partial receipts, costs and Fever state carry over from version 7. Pending jackpots pay their base amount once when a venue reopens. Saves from before multi-venue ownership restore the existing venue. Prior locations erased by older releases cannot be recovered. To change the format, add a new record type, a conversion and a test loading the previous format.
 
 ## Known limits
 
-- The plot is 48 by 48 tiles with up to 400 placed items, 180 interior walls, and 32 doors. Compact SaveV5 (run-length encoded tiles and Base-36 bit-packed items, walls, and doors) keeps the fullest legal 48 by 48 save (alternating checkerboard floors, 400 max-stat items, 180 scattered interior walls, and 32 doors) at 15,410 JSON-quoted bytes, under Exact's 16,384-byte persisted string cap (a 60-minute optimal save is ~2.1 KB). Growing further or raising those caps needs file-backed save storage.
+- Each location holds 48 by 48 tiles, up to 400 items, 180 interior walls and 32 doors. The full-plot test checks a 16,000-byte budget per JSON-quoted save against the host's 16,384-byte string limit.
 - `pins.json` has no baseline. `bun proof.mjs web` passes its checks, and `bun exact.mjs prove` fails in the proof tooling before the game runs.
-- Web HUD tests and proof checks pass after the Wave 2 overhaul; native iOS, Android, and macOS runs have not been re-run since before the Wave 1 idle tycoon overhaul, and Windows and Linux are not tested.
+- Native iOS, Android and macOS builds were last checked before the idle tycoon changes. Windows and Linux are untested.
 - No physical phone has run the game.

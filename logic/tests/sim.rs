@@ -177,7 +177,6 @@ fn a_machine_attracts_customers_who_pay_each_time_they_play() {
         })
         .sum();
     assert_eq!(run.arcade.cash, 600 - 200 + placed.earned + jackpots);
-    assert!(placed.condition < 1.0);
 }
 
 #[test]
@@ -380,22 +379,21 @@ fn a_customer_who_likes_a_machine_picks_it_over_an_equal_one() {
 }
 
 #[test]
-fn a_machine_wears_out_breaks_and_then_earns_nothing() {
+fn a_single_unstaffed_cabinet_keeps_earning_without_intervention() {
     let mut run = Run::new();
-    let cabinet = run.place("cabinet_retro", 22, 34, 0);
-    run.arcade.objects.get_mut(cabinet).unwrap().condition = 0.03;
-    run.seconds(240);
-    assert_eq!(run.uses(cabinet), 2);
-    assert_eq!(run.arcade.objects.get(cabinet).unwrap().condition, 0.0);
-    assert!(run.events.contains(&Event::Broke {
-        name: "Retro Cabinet".into()
-    }));
-    assert!(run.arcade.crowd.customers.is_empty());
-    assert_eq!(
-        run.arcade
-            .arrivals_per_minute(&run.catalog, &run.tuning, &run.perks),
-        0.0
-    );
+    let id = run.place("cabinet_retro", 22, 34, 0);
+    let cash = run.arcade.cash;
+    for _ in 0..20 {
+        run.seconds(60);
+        assert_eq!(run.arcade.ledger.last_operating_expense, 8);
+    }
+    let plays = run.uses(id);
+    assert!(plays > 60, "got {plays} plays");
+    run.seconds(120);
+    assert!(run.uses(id) > plays);
+    assert_eq!(run.arcade.combo_plays, 0, "a single cabinet is not a combo");
+    assert_eq!(run.arcade.cash, cash + run.arcade.ledger.lifetime_earned - 22 * 8);
+    assert!(run.arcade.ledger.base_income_per_minute > 0);
 }
 
 #[test]
@@ -604,26 +602,6 @@ fn an_overpriced_machine_loses_the_customer_to_a_fair_one() {
 }
 
 #[test]
-fn a_technician_walks_to_a_worn_machine_and_repairs_it() {
-    let wear_after = |technicians: u32| {
-        let mut run = Run::new();
-        run.tuning.arrivals_per_appeal = 0.0;
-        run.hire("technician", technicians);
-        let cabinet = run.place("cabinet_retro", 22, 34, 0);
-        run.arcade.objects.get_mut(cabinet).unwrap().condition = 0.5;
-        run.seconds(20);
-        (
-            run.arcade.objects.get(cabinet).unwrap().condition,
-            run.events.clone(),
-        )
-    };
-    assert_eq!(wear_after(0).0, 0.5);
-    let (condition, events) = wear_after(1);
-    assert_eq!(condition, 1.0);
-    assert!(events.iter().any(|event| matches!(event, Event::Fixed { .. })));
-}
-
-#[test]
 fn posters_bring_more_guests_and_wages_are_paid_each_minute() {
     let mut plain = Run::new();
     plain.place("cabinet_retro", 22, 34, 0);
@@ -638,19 +616,18 @@ fn posters_bring_more_guests_and_wages_are_paid_each_minute() {
 
     let mut staffed = Run::new();
     staffed.tuning.arrivals_per_appeal = 0.0;
-    staffed.hire("technician", 2);
+    staffed.hire("cleaner", 2);
     staffed.hire("host", 1);
     let cash = staffed.arcade.cash;
     staffed.seconds(60);
-    assert_eq!(staffed.arcade.cash, cash - (32 + 48 + 28));
+    assert_eq!(staffed.arcade.cash, cash - (24 + 36 + 28));
 }
 
 #[test]
-fn upgrades_change_takings_wear_budgets_and_service_time() {
+fn upgrades_change_takings_budgets_and_service_time() {
     let mut run = Run::new();
     run.tuning.arrivals_per_appeal = 0.0;
     run.hire("tokens", 2);
-    run.hire("parts", 5);
     run.arcade.level = 3;
     run.arcade.cash = 5_000;
     let cabinet = run.place("cabinet_fighter", 22, 34, 0);
@@ -662,7 +639,6 @@ fn upgrades_change_takings_wear_budgets_and_service_time() {
         (1, 27),
         "23 x 1.08 x 1.08 rounds to 27"
     );
-    assert!((placed.condition - (1.0 - 0.02 * 0.4)).abs() < 1e-5);
 
     let mut rich = Run::new();
     rich.hire("loyalty", 4);
@@ -1175,4 +1151,82 @@ fn bankrupt_minute_with_zero_cash_does_not_count_as_profit_minute() {
         run.arcade.board.lanes[2].banked, 0,
         "a minute with $700 income and $870 upkeep due is not profitable even at $0 cash"
     );
+}
+
+#[test]
+fn a_profit_contract_counts_a_cost_paid_before_a_save_exactly_once() {
+    let mut run = Run::new();
+    run.tuning.arrivals_per_appeal = 0.0;
+    run.place("cabinet_retro", 22, 34, 0);
+    run.arcade.board.lanes[2].rank = 7;
+    let start = run.arcade.cash;
+    run.arcade.ledger.minute_operating_income = 620;
+    run.arcade.ledger.minute_operating_expense = 20;
+    run.seconds(60);
+    assert_eq!(run.arcade.board.lanes[2].banked, 0);
+    assert_eq!(run.arcade.ledger.last_operating_expense, 28);
+    assert_eq!(run.arcade.cash, start - 8);
+    run.arcade.ledger.minute_operating_income = 620;
+    run.seconds(60);
+    assert_eq!(run.arcade.board.lanes[2].banked, 1);
+    assert_eq!(run.arcade.ledger.last_operating_expense, 8);
+}
+
+#[test]
+fn late_machines_stay_profitable_without_staff_or_manual_actions() {
+    for item in ["claw_cat", "dance_stage"] {
+        let mut run = Run::seeded(1);
+        run.arcade.level = 10;
+        run.arcade.cash = 500_000;
+        let id = run.place(item, 23, 34, 0);
+        let start_cash = run.arcade.cash;
+        let upkeep = run.arcade.upkeep_per_minute(&run.catalog);
+        for _ in 0..10 {
+            run.seconds(60);
+            assert_eq!(run.arcade.ledger.last_operating_expense, upkeep);
+        }
+        let fees = run.arcade.objects.get(id).unwrap().earned;
+        assert!(fees > 10 * upkeep, "{item} should be profitable before tips and jackpots");
+        assert_eq!(run.arcade.cash - start_cash, run.arcade.ledger.lifetime_earned - 10 * upkeep);
+    }
+}
+
+#[test]
+fn a_broke_player_on_bare_ground_can_reopen_and_earn_with_a_loaner() {
+    let mut run = Run::new();
+    run.apply(Command::RemoveFloor {
+        from: Arcade::START_ROOM.0,
+        to: Arcade::START_ROOM.1,
+    });
+    run.arcade.cash = 0;
+    run.apply(Command::ExpandFloor {
+        from: Tile::new(24, 37),
+        to: Tile::new(24, 38),
+        style: Arcade::START_FLOOR.into(),
+    });
+    assert_eq!(run.arcade.plot.entrances().count(), 1);
+    let id = run.place("cabinet_retro", 24, 37, 0);
+    assert_eq!(run.arcade.cash, 0);
+    assert!(run.arcade.is_loaner(id));
+    run.seconds(120);
+    assert!(run.uses(id) > 0);
+    assert!(run.arcade.cash > 0);
+}
+
+#[test]
+fn even_a_guest_with_a_large_wallet_finishes_their_round_and_makes_room() {
+    let mut run = Run::new();
+    run.place("cabinet_retro", 22, 34, 0);
+    run.seconds(20);
+    let now = run.tick;
+    let guest = run.arcade.crowd.customers.iter_mut()
+        .find(|c| matches!(c.activity, Activity::Using { .. })).unwrap();
+    let id = guest.id;
+    assert!(guest.leave_by > now && guest.leave_by <= now + 360 * u64::from(HZ));
+    guest.budget = 1_000_000;
+    guest.leave_by = now + 1;
+    run.tick();
+    assert!(matches!(run.arcade.crowd.get(id).unwrap().activity, Activity::Using { .. } | Activity::Leaving));
+    run.seconds(8);
+    assert!(run.arcade.crowd.get(id).is_none_or(|c| c.activity == Activity::Leaving));
 }

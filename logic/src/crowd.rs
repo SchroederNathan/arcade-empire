@@ -181,8 +181,8 @@ pub struct Crowd {
     pub satisfaction: f32,
     /// Customers who have left since the game began.
     pub served: u32,
-    /// The tick when the next VIP arrives. Zero while none is planned.
-    pub next_vip_tick: u64,
+    /// Ticks of active play toward the next VIP visit, carried across reloads.
+    pub vip_ticks: u64,
 }
 
 impl Crowd {
@@ -241,6 +241,17 @@ impl Crowd {
             .collect();
         waiting.sort_unstable();
         waiting.into_iter().map(|(_, id)| id).collect()
+    }
+
+    /// Queue sizes for floor alerts and the busiest line in Manage.
+    pub fn queue_lengths(&self) -> std::collections::BTreeMap<u32, u32> {
+        let mut lines = std::collections::BTreeMap::new();
+        for customer in &self.customers {
+            if let Activity::Waiting { object, .. } = customer.activity {
+                *lines.entry(object).or_default() += 1;
+            }
+        }
+        lines
     }
 
     pub fn has_vip(&self) -> bool {

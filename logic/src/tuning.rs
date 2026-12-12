@@ -58,7 +58,6 @@ pub struct Tuning {
     /// Experience for each thing that happens in the arcade.
     pub xp_play: f32,
     pub xp_redeem: f32,
-    pub xp_quick_fix: f32,
     pub xp_jackpot: f32,
     pub xp_fever: f32,
     pub xp_vip: f32,

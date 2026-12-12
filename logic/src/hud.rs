@@ -1,15 +1,16 @@
 use crate::arcade::Arcade;
+use crate::build::LOANER_ITEM;
 use crate::catalog::{Behavior, Catalog, ItemDef};
 use crate::combos::{self, ComboDef, Combos, PAY_PER_DISCOVERY};
-use crate::franchise::PAY_PER_STAR;
+use crate::franchise::star_bonus;
 use crate::goals::{self, BoardHud, GoalHud};
 use crate::grid::Tile;
 use crate::hype::FEVER_PAY;
 use crate::ledger::INCOME_2X;
-use crate::manage::QUICK_FIX_BELOW;
 use crate::objects::{Placed, MACHINE_LEVELS, MAX_LEVEL};
 use crate::perks::{level_of, wages, Perks};
 use crate::play;
+use crate::themes::THEMES;
 use crate::tuning::Tuning;
 use crate::ui::{Tool, Ui, TOAST_SECONDS};
 use exact_game::Data;
@@ -31,6 +32,8 @@ pub struct ShopRow {
     pub active: bool,
     /// One more of this item, in the right place, completes a combo that is not active now.
     pub combo_hint: bool,
+    pub featured: bool,
+    pub house_item: bool,
 }
 
 /// The selected item. `id` is 0 when nothing is selected.
@@ -39,17 +42,15 @@ pub struct Selected {
     pub id: u32,
     pub item_id: String,
     pub name: String,
-    /// Percent, 0 to 100.
-    pub condition: u32,
     pub uses: u32,
     pub earned: i64,
     pub sell_price: i64,
     /// What one use costs a customer now.
     pub price: i64,
     pub price_step: i32,
-    /// What a full repair costs now. It is 0 when the item is as new.
-    pub repair_cost: i64,
-    pub broken: bool,
+    pub price_effect: String,
+    pub performance: crate::insights::Performance,
+    pub waiting: u32,
     /// The machine's level from 1 to `max_level`. Both are 0 for an item without levels.
     pub level: u32,
     pub max_level: u32,
@@ -57,13 +58,13 @@ pub struct Selected {
     /// level.
     pub income_per_min: i64,
     pub next_income_per_min: i64,
+    pub upkeep_per_min: i64,
+    pub next_upkeep_per_min: i64,
     /// The price of the next level, or 0 when there is none.
     pub upgrade_cost: i64,
     pub affordable_upgrade: bool,
-    /// `broken`, `worn`, `running` or `idle`.
+    /// `running` or `idle`.
     pub status: String,
-    /// A free quick fix is on offer.
-    pub quick_fix: bool,
     /// The active combos that the machine is part of, such as `Retro Row +20%`.
     pub synergies: Vec<String>,
 }
@@ -74,9 +75,23 @@ pub struct ComboRow {
     pub id: String,
     pub name: String,
     pub riddle: String,
+    pub recipe: String,
     pub bonus: String,
     pub discovered: bool,
     pub active: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Data)]
+pub struct ThemeRow {
+    pub id: String,
+    pub name: String,
+    pub accent: String,
+    pub description: String,
+    pub cost: u32,
+    pub requirement: String,
+    pub owned: bool,
+    pub active: bool,
+    pub available: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Data)]
@@ -132,8 +147,13 @@ pub struct PerkRow {
 
 #[derive(Clone, Debug, Default, PartialEq, Data)]
 pub struct Hud {
+    pub branches: Vec<crate::empire::Branch>,
+    pub plan: crate::blueprint::PlanHud,
+    pub league: crate::league::LeagueHud,
+    pub tour: crate::tour::TourHud,
+    pub testing: bool,
     pub cash: i64,
-    /// Takings less upkeep, per hour, at the last whole minute's rate.
+    /// Takings less upkeep and wages, per hour, at the last whole minute's rate.
     pub income: i64,
     pub customers: u32,
     /// Percent, 0 to 100.
@@ -145,6 +165,11 @@ pub struct Hud {
     pub active_name: String,
     pub active_price: i64,
     pub ghost_ok: bool,
+    pub preview_gains: String,
+    pub preview_losses: String,
+    pub heatmap: bool,
+    pub queue_status: String,
+    pub guest_feedback: String,
     pub drag_label: String,
     pub drag_ok: bool,
     pub can_undo: bool,
@@ -164,8 +189,6 @@ pub struct Hud {
     pub served: u32,
     pub upkeep: i64,
     pub wages: i64,
-    pub repair_all: i64,
-    pub has_worn: bool,
     pub golden_tokens: u32,
     pub fever: FeverHud,
     pub boost_2x_left: u32,
@@ -184,6 +207,9 @@ pub struct Hud {
     pub combos_total: u32,
     pub combos_active: u32,
     pub combos: Vec<ComboRow>,
+    pub themes: Vec<ThemeRow>,
+    pub theme_name: String,
+    pub theme_games: u32,
     pub franchise: FranchiseHud,
     pub welcome: WelcomeHud,
     pub active_pops: u32,
@@ -217,7 +243,7 @@ pub fn bonus_text(combo: &ComboDef) -> String {
     parts.join(" · ")
 }
 
-/// The names of everything that a level opens in the shop and on the staff list.
+/// The names of the items, staff, districts and themes unlocked by a level.
 pub fn unlocks_at(catalog: &Catalog, perks: &Perks, level: u32) -> String {
     let items = catalog.items.iter().map(|item| (item.unlock_level, &item.name));
     let floors = catalog.floors.iter().map(|floor| (floor.unlock_level, &floor.name));
@@ -229,57 +255,53 @@ pub fn unlocks_at(catalog: &Catalog, perks: &Perks, level: u32) -> String {
         .chain(staff)
         .filter(|(unlock, _)| *unlock == level)
         .map(|(_, name)| name.as_str())
+        .chain((level == 2).then_some("District Tour"))
+        .chain(crate::league::TIERS.iter().filter(|t| t.0 == level).map(|t| t.1))
+        .chain(crate::empire::DISTRICTS.iter()
+            .filter(|(_, unlock, _)| *unlock == level && level > 1)
+            .map(|(name, _, _)| *name))
+        .chain(THEMES.iter().filter(|theme| theme.level == level).map(|theme| theme.name))
         .collect();
     names.join(", ")
 }
 
-fn repairable(def: &ItemDef, placed: &Placed) -> bool {
-    placed.condition < 1.0 && (def.repair_cost > 0 || def.wear_per_use > 0.0)
-}
-
 /// One thing the player can do next, for the welcome-back panel.
 pub fn welcome_tip(arcade: &Arcade, catalog: &Catalog, perks: &Perks) -> String {
-    let machines = || {
-        arcade
-            .objects
-            .iter()
-            .filter_map(|placed| Some((placed, catalog.item(&placed.item)?)))
-            .filter(|(placed, def)| def.earns() && repairable(def, placed))
-    };
     let hired = |id: &str| level_of(&arcade.perks, id) > 0;
     let open = |id: &str| {
         perks
             .get(id)
             .is_some_and(|perk| perk.unlock_level <= arcade.level)
     };
-    if machines().any(|(placed, _)| placed.condition <= 0.0) {
-        "A machine broke down. Tap it to repair it for free.".into()
-    } else if machines().any(|(placed, _)| placed.condition < QUICK_FIX_BELOW) {
-        "A machine is worn. Tap it for a free quick fix and a tip.".into()
-    } else if open("technician") && !hired("technician") {
-        "Hire a technician to keep the machines running while you are away.".into()
+    let has_game = arcade.objects.iter().any(|placed| {
+        catalog.item(&placed.item).is_some_and(|def| def.revenue_per_use > 0)
+    });
+    if !has_game {
+        "Place a machine to bring in guests.".into()
     } else if open("manager") && !hired("manager") {
         "Hire a manager to earn more while you are away.".into()
-    } else if arcade.objects.is_empty() {
-        "Place a machine to bring in guests.".into()
+    } else if open("host") && !hired("host") {
+        "Hire a host to keep guests happy while they wait in line.".into()
     } else {
         "Upgrade your busiest machine to earn more every minute.".into()
     }
 }
 
-fn income_per_minute(def: &ItemDef, placed: &Placed, price_now: i64, level: u8) -> i64 {
-    if placed.condition <= 0.0 || def.duration_seconds <= 0.0 {
+fn income_per_minute(arcade: &Arcade, def: &ItemDef, placed: &Placed, price_now: i64, level: u8) -> i64 {
+    if def.duration_seconds <= 0.0 {
         return 0;
     }
     let now = placed.stats();
     let then = MACHINE_LEVELS[usize::from(level.clamp(1, MAX_LEVEL)) - 1];
-    let plays = 60.0 / def.duration_seconds * then.speed * def.capacity as f32;
+    let duration = def.duration_seconds * arcade.duration_mult(def, placed.id);
+    let plays = 60.0 / duration * then.speed * def.capacity as f32;
     (0.5 * plays * price_now as f32 * then.pay / now.pay).round() as i64
 }
 
-fn item_detail(def: &ItemDef) -> String {
+fn item_detail(def: &ItemDef, tuning: &Tuning) -> String {
     match def.behavior() {
-        Some(Behavior::TimedAttraction | Behavior::PrizeRedemption) => {
+        Some(Behavior::PrizeRedemption) => format!("${:.2}/ticket", tuning.ticket_value),
+        Some(Behavior::TimedAttraction) => {
             if def.capacity > 1 {
                 format!("${}/play · {}P", def.revenue_per_use, def.capacity)
             } else {
@@ -295,6 +317,69 @@ fn item_detail(def: &ItemDef) -> String {
         Some(Behavior::Decoration) => format!("+{} decor", def.decoration),
         None => String::new(),
     }
+}
+
+fn price_effect(def: &ItemDef, placed: &Placed) -> String {
+    if def.revenue_per_use == 0 {
+        return String::new();
+    }
+    let attraction = def.behavior() == Some(Behavior::TimedAttraction);
+    match (attraction, placed.price_step) {
+        (true, 0) => "Higher prices lower interest and mood".into(),
+        (false, 0) => "Higher prices lower mood".into(),
+        (true, _) => format!(
+            "{:+}% interest · {:+} mood",
+            percent(placed.price_desire() - 1.0),
+            placed.price_mood() as i32
+        ),
+        (false, _) => format!("{:+} mood", placed.price_mood() as i32),
+    }
+}
+
+fn recipe(combo: &ComboDef, catalog: &Catalog) -> String {
+    let parts: Vec<String> = combo.needs.iter().map(|need| {
+        let names = if need.any == ["arcade"] {
+            "any arcade machine".to_owned()
+        } else {
+            catalog.items.iter()
+                .filter(|item| need.met_by(item))
+                .map(|item| item.name.as_str())
+                .collect::<Vec<_>>()
+                .join(" / ")
+        };
+        format!("{}× {names}", need.count)
+    }).collect();
+    format!("{} · Radius {} tiles", parts.join(" + "), combo.radius)
+}
+
+fn guest_feedback(feedback: crate::insights::Reactions) -> String {
+    let labels: Vec<_> = [
+        (feedback.happy, "left happy"),
+        (feedback.hungry, "left hungry"),
+        (feedback.tired, "left tired"),
+        (feedback.no_prizes, "wanted prizes"),
+        (feedback.no_plays, "left without playing"),
+        (feedback.lost_patience, "gave up waiting"),
+    ]
+    .into_iter()
+    .filter(|(count, _)| *count > 0)
+    .map(|(count, label)| format!("{count} {label}"))
+    .collect();
+    if labels.is_empty() {
+        "No feedback yet".to_owned()
+    } else {
+        labels.join(" · ")
+    }
+}
+
+fn preview_text(ids: &[String], combos: &Combos, show_bonus: bool) -> String {
+    ids.iter().filter_map(|id| combos.get(id)).map(|combo| {
+        if show_bonus {
+            format!("{} · {}", combo.name, bonus_text(combo))
+        } else {
+            combo.name.clone()
+        }
+    }).collect::<Vec<_>>().join(", ")
 }
 
 fn drag_summary(arcade: &Arcade, ui: &Ui, catalog: &Catalog, tuning: &Tuning) -> (String, bool) {
@@ -375,6 +460,14 @@ pub fn snapshot(
             &arcade.combos.active,
         ))
     };
+    let mut tour = arcade.tour.hud(arcade.location, arcade.level);
+    let installation = crate::tour::house_combo(arcade.location, tour.stage)
+        .and_then(|id| combos.get(id));
+    if let Some(combo) = installation {
+        tour.house_combo = combo.name.clone();
+        tour.recipe = recipe(combo, catalog);
+        tour.combo_live = arcade.combos.is_active(&combo.id);
+    }
     let row = |id: &str,
                name: &str,
                category: &str,
@@ -392,6 +485,8 @@ pub fn snapshot(
         affordable: i64::from(price) <= arcade.cash,
         active,
         combo_hint: level <= arcade.level && hints.iter().any(|hinted| hinted == id),
+        featured: false,
+        house_item: false,
     };
     let placing = |id: &str| matches!(&ui.tool, Tool::Place { item, .. } if item == id);
     let flooring = |id: &str| matches!(&ui.tool, Tool::Floor { style } if style == id);
@@ -399,15 +494,28 @@ pub fn snapshot(
         .items
         .iter()
         .map(|item| {
-            row(
+            let price = arcade.offer_price(catalog, item);
+            let mut entry = row(
                 &item.id,
                 &item.name,
                 &item.category,
-                item_detail(item),
-                arcade.item_price(item).clamp(0, i64::from(u32::MAX)) as u32,
+                if item.id == LOANER_ITEM && price == 0 {
+                    "Loaner · No resale".to_owned()
+                } else {
+                    item_detail(item, tuning)
+                },
+                price.clamp(0, i64::from(u32::MAX)) as u32,
                 item.unlock_level,
                 placing(&item.id),
-            )
+            );
+            entry.featured = !tour.done && item.category == "arcade" && item.answers(&tour.focus);
+            if entry.featured {
+                tour.machines += arcade.objects.iter().filter(|o| o.item == item.id).count() as u32;
+            }
+            entry.house_item = installation.is_some_and(|combo| {
+                combo.needs.iter().any(|need| need.met_by(item))
+            });
+            entry
         })
         .collect();
     shop.extend(catalog.floors.iter().map(|floor| {
@@ -420,7 +528,7 @@ pub fn snapshot(
             } else {
                 "Base floor".to_owned()
             },
-            floor.price,
+            arcade.next_floor_price(floor),
             floor.unlock_level,
             flooring(&floor.id),
         )
@@ -440,6 +548,15 @@ pub fn snapshot(
             arcade.plot.wall_style == wall.id,
         )
     }));
+    let lines = arcade.crowd.queue_lengths();
+    let queue_status = lines.iter()
+        .max_by_key(|(_, count)| **count)
+        .and_then(|(id, count)| {
+            let def = catalog.item(&arcade.objects.get(*id)?.item)?;
+            let status = if *count >= tuning.max_queue { "Full line" } else { "Longest line" };
+            Some(format!("{status} · {} · {count} waiting", def.name))
+        })
+        .unwrap_or_else(|| "No lines right now".to_owned());
     let selected = arcade
         .objects
         .get(ui.selected)
@@ -447,17 +564,14 @@ pub fn snapshot(
         .map(|(placed, def)| {
             let price = arcade.price_of(catalog, perks, placed.id);
             let level = placed.level.clamp(1, MAX_LEVEL);
+            let next_level = (level + 1).min(MAX_LEVEL);
             let upgrade_cost = arcade.upgrade_price(catalog, placed.id).unwrap_or(0);
-            let status = if placed.condition <= 0.0 {
-                "broken"
-            } else if placed.condition < QUICK_FIX_BELOW {
-                "worn"
-            } else if arcade.crowd.in_use(placed.id) {
+            let status = if arcade.crowd.in_use(placed.id) {
                 "running"
             } else {
                 "idle"
             };
-            let synergies = arcade
+            let mut synergies: Vec<String> = arcade
                 .combos
                 .active
                 .iter()
@@ -470,30 +584,38 @@ pub fn snapshot(
                     None => combo.name.clone(),
                 })
                 .collect();
+            if let Some(theme) = arcade.theme().filter(|_| arcade.theme_perk(placed.id).is_some()) {
+                synergies.push(theme.name.to_owned());
+            }
             Selected {
                 id: placed.id,
                 item_id: def.id.clone(),
-                name: def.name.clone(),
-                condition: (placed.condition * 100.0).round() as u32,
+                name: if arcade.is_loaner(placed.id) {
+                    format!("{} · Loaner", def.name)
+                } else {
+                    def.name.clone()
+                },
                 uses: placed.uses,
                 earned: placed.earned,
                 sell_price: arcade.sell_value(catalog, tuning, placed.id),
                 price,
                 price_step: placed.price_step,
-                repair_cost: arcade.repair_cost(catalog, placed.id),
-                broken: placed.condition <= 0.0,
+                price_effect: price_effect(def, placed),
+                performance: arcade.insights.performance(placed.id),
+                waiting: lines.get(&placed.id).copied().unwrap_or(0),
                 level: if def.earns() { u32::from(level) } else { 0 },
                 max_level: if def.earns() { u32::from(MAX_LEVEL) } else { 0 },
-                income_per_min: income_per_minute(def, placed, price, level),
+                income_per_min: income_per_minute(arcade, def, placed, price, level),
                 next_income_per_min: if def.earns() {
-                    income_per_minute(def, placed, price, (level + 1).min(MAX_LEVEL))
+                    income_per_minute(arcade, def, placed, price, next_level)
                 } else {
                     0
                 },
+                upkeep_per_min: placed.upkeep_per_minute(def),
+                next_upkeep_per_min: MACHINE_LEVELS[usize::from(next_level - 1)].upkeep_per_minute(def),
                 upgrade_cost,
                 affordable_upgrade: upgrade_cost > 0 && upgrade_cost <= arcade.cash,
                 status: status.to_owned(),
-                quick_fix: placed.condition < QUICK_FIX_BELOW && repairable(def, placed),
                 synergies,
             }
         })
@@ -501,7 +623,15 @@ pub fn snapshot(
     let (active_name, active_price) = match &ui.tool {
         Tool::Place { item, .. } => catalog
             .item(item)
-            .map(|def| (def.name.clone(), arcade.item_price(def)))
+            .map(|def| {
+                let price = arcade.offer_price(catalog, def);
+                let name = if def.id == LOANER_ITEM && price == 0 {
+                    "Retro loaner".to_owned()
+                } else {
+                    def.name.clone()
+                };
+                (name, price)
+            })
             .unwrap_or_default(),
         Tool::Move { id, .. } => arcade
             .objects
@@ -511,7 +641,7 @@ pub fn snapshot(
             .unwrap_or_default(),
         Tool::Floor { style } => catalog
             .floor(style)
-            .map(|floor| (floor.name.clone(), i64::from(floor.price)))
+            .map(|floor| (floor.name.clone(), i64::from(arcade.next_floor_price(floor))))
             .unwrap_or_default(),
         Tool::Land => ("Expand Land".to_owned(), arcade.land_price(tuning)),
         Tool::Erase => ("Remove Floor".to_owned(), 0),
@@ -520,12 +650,17 @@ pub fn snapshot(
         Tool::Inspect => (String::new(), 0),
     };
     let ghost_ok = play::ghost(arcade, ui, catalog).is_some_and(|g| g.allowed);
+    let preview = ui.ghost.preview.as_ref().filter(|_| ghost_ok);
     let (drag_label, drag_ok) = drag_summary(arcade, ui, catalog, tuning);
     let toast_shown = !ui.toast.is_empty() && tick < ui.toast_tick + TOAST_SECONDS * u64::from(hz);
     let cheer = &ui.cheer;
-    let star_bonus = |stars: u32| percent(PAY_PER_STAR * stars as f32).max(0) as u32;
     let pending_stars = arcade.stars_available();
     Hud {
+        branches: Vec::new(),
+        plan: crate::blueprint::PlanHud::default(),
+        league: arcade.league.hud(arcade.level),
+        tour,
+        testing: false,
         cash: arcade.cash,
         income: (arcade.ledger.last_operating_income - arcade.ledger.last_operating_expense) * 60,
         customers: arcade.guests_here() as u32,
@@ -537,6 +672,11 @@ pub fn snapshot(
         active_name,
         active_price,
         ghost_ok,
+        preview_gains: preview.map(|p| preview_text(&p.gains, combos, true)).unwrap_or_default(),
+        preview_losses: preview.map(|p| preview_text(&p.losses, combos, false)).unwrap_or_default(),
+        heatmap: ui.showing_heatmap(),
+        queue_status,
+        guest_feedback: guest_feedback(arcade.insights.feedback),
         drag_label,
         drag_ok,
         can_undo: !arcade.undo.is_empty(),
@@ -576,15 +716,6 @@ pub fn snapshot(
         served: arcade.crowd.served,
         upkeep: arcade.upkeep_per_minute(catalog),
         wages: wages(perks, &arcade.perks),
-        repair_all: arcade
-            .objects
-            .iter()
-            .map(|placed| arcade.repair_cost(catalog, placed.id))
-            .sum(),
-        has_worn: arcade
-            .objects
-            .iter()
-            .any(|placed| arcade.worn(catalog, placed.id)),
         golden_tokens: arcade.golden_tokens,
         fever: FeverHud {
             charge: arcade.hype.charge.round().clamp(0.0, 100.0) as u32,
@@ -615,14 +746,47 @@ pub fn snapshot(
                 id: combo.id.clone(),
                 name: combo.name.clone(),
                 riddle: combo.riddle.clone(),
+                recipe: if arcade.discovered_combos.contains(&combo.id) {
+                    recipe(combo, catalog)
+                } else {
+                    String::new()
+                },
                 bonus: bonus_text(combo),
                 discovered: arcade.discovered_combos.contains(&combo.id),
                 active: arcade.combos.is_active(&combo.id),
             })
             .collect(),
+        theme_name: arcade.theme().map_or("Original", |theme| theme.name).to_owned(),
+        theme_games: arcade.working_theme_games() as u32,
+        themes: THEMES
+            .iter()
+            .map(|theme| {
+                let owned = arcade.owns_theme(theme);
+                let mut needs = Vec::new();
+                if !owned && arcade.level < theme.level {
+                    needs.push(format!("LV {}", theme.level));
+                }
+                if !owned && !arcade.discovered_combos.contains(theme.discovery) {
+                    if let Some(combo) = combos.get(theme.discovery) {
+                        needs.push(format!("Discover {}", combo.name));
+                    }
+                }
+                ThemeRow {
+                    id: theme.id.to_owned(),
+                    name: theme.name.to_owned(),
+                    accent: theme.accent.to_owned(),
+                    description: theme.description.to_owned(),
+                    cost: theme.cost,
+                    owned,
+                    active: owned && arcade.equipped == theme.id,
+                    available: owned || (needs.is_empty() && arcade.golden_tokens >= theme.cost),
+                    requirement: needs.join(" · "),
+                }
+            })
+            .collect(),
         franchise: FranchiseHud {
             unlocked: arcade.franchise_unlocked(),
-            location: arcade.location + 1,
+            location: crate::empire::district(arcade.location) as u32 + 1,
             stars: arcade.franchise_stars,
             pending_stars,
             bonus_pct: star_bonus(arcade.franchise_stars),

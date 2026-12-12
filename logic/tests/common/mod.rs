@@ -260,7 +260,7 @@ pub fn save_v4(arcade: &arcade_empire_logic::Arcade, saved_at_ms: f64) -> arcade
             i64::from(placed.at.x - MOVED.0),
             i64::from(placed.at.y - MOVED.1),
             i64::from(placed.rotation.quarter_turns()),
-            (placed.condition * 1000.0).round() as i64,
+            1000, // Legacy condition in thousandths.
             i64::from(placed.uses),
             placed.earned,
             i64::from(placed.price_step),
@@ -294,7 +294,7 @@ pub fn save_v4(arcade: &arcade_empire_logic::Arcade, saved_at_ms: f64) -> arcade
         fevers: arcade.hype.fevers_triggered,
         tickets_redeemed: arcade.tickets_redeemed,
         vips: arcade.vips_served,
-        fixes: arcade.quick_fixes,
+        fixes: 0,
         hype: arcade.hype.charge.round() as u32,
         combos: arcade.discovered_combos.iter().cloned().collect(),
         golden_tokens: arcade.golden_tokens,

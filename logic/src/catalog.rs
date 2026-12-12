@@ -57,9 +57,6 @@ pub struct ItemDef {
     pub appeal: u32,
     /// Where customers stand, in tiles from the north corner before rotation.
     pub interaction_offsets: Vec<[i32; 2]>,
-    /// Condition lost per use. Condition runs from 1 to 0.
-    pub wear_per_use: f32,
-    pub repair_cost: u32,
     pub upkeep_per_minute: u32,
     pub decoration: u32,
     pub gives_fun: f32,
@@ -202,9 +199,6 @@ impl Catalog {
             let inside = |o: &[i32; 2]| (0..width).contains(&o[0]) && (0..depth).contains(&o[1]);
             if item.interaction_offsets.iter().any(inside) {
                 wrong("an interaction tile lies inside the footprint".into());
-            }
-            if !(0.0..=1.0).contains(&item.wear_per_use) {
-                wrong("wear per use is between 0 and 1".into());
             }
             let hex = item.glow.strip_prefix('#').unwrap_or("x");
             if !item.glow.is_empty()

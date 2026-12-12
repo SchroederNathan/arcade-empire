@@ -7,8 +7,6 @@ pub const TABLE: &str = "perks.json";
 /// What a perk changes. `amount` in the table is the change for each level.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Effect {
-    /// A technician: walks to the most worn machine and repairs it.
-    Repair,
     /// A host: mood points added to each play that ends near the host.
     Mood,
     /// A cashier: the share of time saved at the counter that the cashier staffs.
@@ -23,8 +21,6 @@ pub enum Effect {
     Arrivals,
     /// The share of extra takings for each play.
     Revenue,
-    /// The share of wear removed.
-    Wear,
     /// The share of extra money that guests bring.
     Budget,
     /// Seconds added to each Fever.
@@ -38,14 +34,12 @@ pub enum Effect {
 impl Effect {
     pub fn parse(name: &str) -> Option<Self> {
         Some(match name {
-            "repair" => Self::Repair,
             "mood" => Self::Mood,
             "service_speed" => Self::ServiceSpeed,
             "offline_rate" => Self::OfflineRate,
             "offline_hours" => Self::OfflineHours,
             "arrivals" => Self::Arrivals,
             "revenue" => Self::Revenue,
-            "wear" => Self::Wear,
             "budget" => Self::Budget,
             "clean" => Self::Clean,
             "fever_seconds" => Self::FeverSeconds,

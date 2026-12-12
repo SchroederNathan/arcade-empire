@@ -15,6 +15,7 @@ use crate::objects::Placed;
 use crate::path::Ground;
 use crate::perks::{amount, total, wages, Effect, Perks};
 use crate::plot::{Plot, Wall};
+use crate::themes::Perk;
 use crate::tuning::Tuning;
 use exact_game::math;
 
@@ -48,9 +49,6 @@ pub enum Event {
     LevelUp {
         level: u32,
     },
-    Broke {
-        name: String,
-    },
     Paid {
         object: u32,
         tile: Tile,
@@ -65,11 +63,6 @@ pub enum Event {
     ComboFound {
         id: String,
         name: String,
-    },
-    /// A technician or the player repaired a machine.
-    Fixed {
-        object: u32,
-        tile: Tile,
     },
     TicketsRedeemed {
         object: u32,
@@ -275,7 +268,7 @@ struct StepCtx<'a> {
 }
 
 fn desire(def: &ItemDef, behavior: Behavior, placed: &Placed, customer: &Customer) -> f32 {
-    let liked = def.tags.iter().any(|tag| customer.interests.contains(tag));
+    let liked = customer.interests.iter().any(|tag| def.answers(tag));
     match behavior {
         Behavior::TimedAttraction => {
             let want = (100.0 - customer.fun) / 100.0;
@@ -286,7 +279,6 @@ fn desire(def: &ItemDef, behavior: Behavior, placed: &Placed, customer: &Custome
             (def.appeal + placed.stats().appeal) as f32
                 * taste
                 * (0.3 + want)
-                * (0.5 + 0.5 * placed.condition)
                 * placed.price_desire()
         }
         Behavior::FoodService if customer.hunger >= 45.0 => {
@@ -348,8 +340,8 @@ impl Arcade {
         (self.decor_score(catalog) / floor).min(1.0) * VIBE_MOOD
     }
 
-    /// What draws guests: the appeal of every working item with its level, and the decoration.
-    /// Zero when no item works.
+    /// What draws guests: the appeal of each attraction with its level, plus decor.
+    /// Decorations alone cannot attract guests.
     pub fn arcade_appeal(&self, catalog: &Catalog) -> f32 {
         let mut appeal = 0.0;
         let mut attractions = 0;
@@ -357,7 +349,7 @@ impl Arcade {
             let Some(def) = catalog.item(&placed.item) else {
                 continue;
             };
-            if def.behavior() != Some(Behavior::Decoration) && placed.condition > 0.0 {
+            if def.behavior() != Some(Behavior::Decoration) {
                 appeal += (def.appeal + placed.stats().appeal) as f32;
                 attractions += 1;
             }
@@ -390,6 +382,8 @@ impl Arcade {
         };
         (tuning.arrivals_per_appeal * appeal * mood * drawn * fever)
             .min(self.arrivals_cap(tuning, perks) * fever)
+            * if crate::empire::district(self.location) == 5 { 1.25 } else { 1.0 }
+            * if self.tour.has(5) { 1.1 } else { 1.0 }
     }
 
     /// The customers that the arcade's places hold at once.
@@ -397,7 +391,6 @@ impl Arcade {
         let slots: u32 = self
             .objects
             .iter()
-            .filter(|placed| placed.condition > 0.0)
             .filter_map(|placed| catalog.item(&placed.item))
             .map(|def| def.capacity)
             .sum();
@@ -409,7 +402,7 @@ impl Arcade {
     /// a cheap one.
     pub fn play_prices(&self, catalog: &Catalog, perks: &Perks) -> (f32, i64) {
         let (mut sum, mut places, mut top) = (0.0, 0.0, 0);
-        for placed in self.objects.iter().filter(|placed| placed.condition > 0.0) {
+        for placed in self.objects.iter() {
             let Some(def) = catalog.item(&placed.item) else {
                 continue;
             };
@@ -443,28 +436,28 @@ impl Arcade {
         let plays = tuning.plays_wanted * (0.8 + 0.4 * eager);
         let richer = 1.0 + total(perks, &self.perks, Effect::Budget);
         let wallet = (average * plays).max(top as f32) * archetype.budget_mult() * richer;
+        let wallet = if crate::empire::district(self.location) == 4 { wallet * 1.3 } else { wallet };
         (wallet.round() as i64).max(tuning.base_budget)
     }
 
-    /// The upkeep of every item for one minute. A machine's upkeep grows with its level as its
-    /// pay does.
+    /// The combined running cost of all items, before wages.
     pub fn upkeep_per_minute(&self, catalog: &Catalog) -> i64 {
         self.objects
             .iter()
             .filter_map(|placed| Some((placed, catalog.item(&placed.item)?)))
-            .map(|(placed, def)| (def.upkeep_per_minute as f32 * placed.stats().pay).round() as i64)
+            .map(|(placed, def)| placed.upkeep_per_minute(def))
             .sum()
     }
 
     /// What the arcade would earn in a minute with every paying place half in use, less the
-    /// upkeep and the wages. A save from before the first whole minute uses it.
+    /// upkeep and the wages. Used only to seed the decorated test worlds.
     pub fn estimated_income_per_minute(&self, catalog: &Catalog, perks: &Perks) -> i64 {
         let mut takings = 0.0;
         for placed in self.objects.iter() {
             let Some(def) = catalog.item(&placed.item) else {
                 continue;
             };
-            if placed.condition <= 0.0 || def.duration_seconds <= 0.0 {
+            if def.duration_seconds <= 0.0 {
                 continue;
             }
             let plays = 60.0 / def.duration_seconds * placed.stats().speed * def.capacity as f32;
@@ -498,6 +491,7 @@ impl Arcade {
             active,
             bonuses,
             hints,
+            themed: self.themed_games(catalog),
         };
         let found: Vec<(String, String)> = self
             .combos
@@ -562,7 +556,9 @@ impl Arcade {
             self.replan(catalog, &covered, clock);
             self.staff.stand_down();
         }
-        match self.hype.step(clock.hz, total(perks, &self.perks, Effect::FeverSeconds)) {
+        let extra = total(perks, &self.perks, Effect::FeverSeconds)
+            + if self.tour.has(2) { 4.0 } else { 0.0 };
+        match self.hype.step(clock.hz, extra) {
             Some(HypeChange::FeverStart) => {
                 self.xp += tuning.xp_fever;
                 self.dirty += 1;
@@ -571,9 +567,13 @@ impl Arcade {
             Some(HypeChange::FeverEnd { earned }) => events.push(Event::FeverEnd { earned }),
             None => {}
         }
+        // Boosts use the shared clock. Payroll, usage and tournament time
+        // advance only while this venue is being managed.
         if clock.tick > 0 && clock.tick % u64::from(clock.hz) == 0 {
             self.ledger.elapse(1);
         }
+        self.ledger.minute_ticks = self.ledger.minute_ticks.saturating_add(1);
+        let second = self.ledger.minute_ticks % clock.hz == 0;
         let ctx = StepCtx {
             catalog,
             tuning,
@@ -585,19 +585,34 @@ impl Arcade {
         for index in 0..self.crowd.customers.len() {
             self.advance(index, &ctx, dice, &mut events);
         }
-        self.step_staff(catalog, perks, &covered, clock, dice, &mut events);
+        self.step_staff(catalog, perks, &covered, clock, dice);
         self.pay_pops(clock, &mut events);
+        if second {
+            self.insights.sample(&self.objects, catalog, &self.crowd);
+            if self.league.left > 0 {
+                self.league.left -= 1;
+                self.dirty += 1;
+            }
+        }
         self.crowd
             .customers
             .retain(|customer| customer.activity != Activity::Leaving || customer.is_walking());
-        let minute = u64::from(clock.hz) * 60;
-        if clock.tick > 0 && clock.tick % minute == 0 {
+        if self.ledger.minute_ticks >= clock.hz * 60 {
+            self.ledger.minute_ticks = 0;
             let upkeep = self.upkeep_per_minute(catalog);
             let pay = wages(perks, &self.perks);
+            // Imported mid-minute saves may already include paid expenses. Count them
+            // once in net earnings without collecting them again.
+            let costs = self.ledger.minute_operating_expense + upkeep + pay;
             self.charge(LedgerReason::Upkeep, upkeep);
             self.charge(LedgerReason::Wage, pay);
-            let net = self.ledger.minute_operating_income - (upkeep + pay);
-            self.ledger.close_minute(upkeep + pay);
+            let net = self.ledger.minute_operating_income - costs;
+            let previous = self.ledger.base_income_per_minute;
+            self.ledger.close_minute(costs);
+            if previous != self.ledger.base_income_per_minute {
+                self.dirty += 1;
+            }
+            goals::respect_capacity(self, tuning.max_items, perks, combos.combos.len());
             goals::on_minute(self, net);
             self.hype.close_minute();
         }
@@ -665,21 +680,21 @@ impl Arcade {
         }
         self.crowd.arrival_progress -= 1.0;
         let roll = dice.roll();
-        let archetype = if roll < 0.55 {
-            Archetype::Casual
-        } else if roll < 0.8 {
-            Archetype::Kid
-        } else {
-            Archetype::Pro
-        };
-        self.admit(
+        let archetype = crate::empire::visitors(self.location, roll);
+        if self.admit(
             archetype,
             ctx.catalog,
             ctx.tuning,
             ctx.perks,
             ctx.covered,
             dice,
-        );
+        ).is_some() {
+            // A high-priced headliner can fund dozens of rounds on cheaper games.
+            // After six minutes, finish the current activity and make room for the line.
+            if let Some(guest) = self.crowd.customers.last_mut() {
+                guest.leave_by = ctx.clock.after(6.0 * 60.0);
+            }
+        }
     }
 
     fn visit_of_a_vip(&mut self, ctx: &StepCtx<'_>, dice: &mut dyn Dice, events: &mut Vec<Event>) {
@@ -687,15 +702,11 @@ impl Arcade {
             return;
         }
         let wait = u64::from(ctx.tuning.vip_interval_seconds) * u64::from(ctx.clock.hz);
-        if self.crowd.next_vip_tick == 0 {
-            self.crowd.next_vip_tick = ctx.clock.tick + wait;
+        self.crowd.vip_ticks = self.crowd.vip_ticks.saturating_add(1);
+        if self.crowd.vip_ticks < wait || self.crowd.has_vip() || self.guests_here() >= MAX_WALKERS {
             return;
         }
-        let room = self.guests_here() < MAX_WALKERS;
-        if ctx.clock.tick < self.crowd.next_vip_tick || self.crowd.has_vip() || !room {
-            return;
-        }
-        self.crowd.next_vip_tick = ctx.clock.tick + wait;
+        self.crowd.vip_ticks = 0;
         if let Some(id) = self.admit(
             Archetype::Vip,
             ctx.catalog,
@@ -752,10 +763,20 @@ impl Arcade {
         }
         path.extend(in_plot);
         let mut pick = |count: usize| ((dice.roll() * count as f32) as usize).min(count - 1);
-        let interests = vec![
+        let mut interests = vec![
             INTERESTS[pick(INTERESTS.len())].to_owned(),
             INTERESTS[pick(INTERESTS.len())].to_owned(),
         ];
+        // Draw the same dice regardless of the theme. Every second guest has
+        // a favorite game in this collection, and still keeps a random interest.
+        if let Some(theme) = self.theme().filter(|_| id % 2 == 0 || archetype == Archetype::Vip) {
+            interests[1] = theme.interest.to_owned();
+        }
+        if id % 2 == 1 {
+            if let Some(tag) = self.tour.interest(self.location) {
+                interests[0] = tag.to_owned();
+            }
+        }
         let plain = (LOOKS - VIP_LOOKS) as usize;
         let look = if archetype == Archetype::Vip {
             plain + pick(VIP_LOOKS as usize)
@@ -998,6 +1019,7 @@ impl Arcade {
                         * customer.archetype.impatience();
                 }
                 if customer.patience <= 0.0 {
+                    self.insights.quit_queue();
                     customer.mood = (customer.mood - 20.0).max(0.0);
                     customer.emote = Some((Emote::Angry, ctx.clock.after(EMOTE_SECONDS)));
                     customer.activity = Activity::Choosing {
@@ -1013,10 +1035,7 @@ impl Arcade {
     }
 
     fn free_slot(&self, catalog: &Catalog, covered: &[Tile], object: u32) -> Option<u32> {
-        let placed = self
-            .objects
-            .get(object)
-            .filter(|placed| placed.condition > 0.0)?;
+        let placed = self.objects.get(object)?;
         let def = catalog.item(&placed.item)?;
         (0..def.capacity).find(|slot| {
             !self.crowd.slot_taken(object, *slot)
@@ -1072,6 +1091,7 @@ impl Arcade {
                     customer.emote = Some((emote, ctx.clock.after(EMOTE_SECONDS)));
                 }
                 let mood = customer.mood;
+                self.insights.departure(emote, customer.plays, mood);
                 customer.path = way_out.unwrap_or_default();
                 customer.activity = Activity::Leaving;
                 self.crowd.satisfaction = self.crowd.satisfaction * 0.9 + mood * 0.1;
@@ -1143,7 +1163,7 @@ impl Arcade {
         let mut wanted: Vec<(f32, &Placed, &ItemDef)> = Vec::new();
         let mut counters: Vec<(&Placed, &ItemDef)> = Vec::new();
         let (mut food, mut rest) = (false, false);
-        for placed in self.objects.iter().filter(|placed| placed.condition > 0.0) {
+        for placed in self.objects.iter() {
             let Some(def) = catalog.item(&placed.item) else {
                 continue;
             };
@@ -1217,7 +1237,7 @@ impl Arcade {
         let found = self
             .objects
             .get(object)
-            .filter(|placed| ready && placed.condition > 0.0)
+            .filter(|_| ready)
             .and_then(|placed| Some((placed.stats(), ctx.catalog.item(&placed.item)?)));
         let Some((stats, def)) = found else {
             self.crowd.customers[index].activity = Activity::Choosing {
@@ -1228,16 +1248,15 @@ impl Arcade {
         let behavior = def.behavior();
         let played = behavior == Some(Behavior::TimedAttraction);
         let bonus = self.combos.bonus(object);
+        let perk = self.theme_perk(object);
         let staffed = self.staff.serving(object);
         let in_fever = self.hype.in_fever();
         let boost = self.ledger.boost_mult();
         let price = self.price_of(ctx.catalog, ctx.perks, object);
         let fever = if in_fever { FEVER_PAY } else { 1.0 };
         let mut paid = (price as f32 * fever * boost).round() as i64;
-        let wear = def.wear_per_use
-            * stats.wear
-            * (1.0 - total(ctx.perks, &self.perks, Effect::Wear)).max(0.0);
         let mut seconds = def.duration_seconds / stats.speed * (1.0 + bonus.play_time).max(0.2);
+        seconds *= self.duration_mult(def, object);
         if played && in_fever {
             seconds *= FEVER_PLAY_TIME;
         }
@@ -1249,7 +1268,9 @@ impl Arcade {
         if behavior == Some(Behavior::PrizeRedemption) && tickets > 0 {
             let value = ctx.tuning.ticket_value
                 * (1.0 + bonus.ticket_value)
+                * if crate::empire::district(self.location) == 1 { 1.25 } else { 1.0 }
                 * stats.pay
+                * if self.tour.has(1) { 1.15 } else { 1.0 }
                 * if staffed { 1.0 + crate::staff::CASHIER_PAY } else { 1.0 }
                 * self.global_pay_mult();
             let base = ((tickets as f32 * value).round() as i64).max(1);
@@ -1261,13 +1282,10 @@ impl Arcade {
         };
         placed.uses += 1;
         placed.earned += paid;
-        let was = placed.condition;
-        placed.condition = (placed.condition - wear).max(0.0);
-        if was > 0.0 && placed.condition == 0.0 {
-            events.push(Event::Broke {
-                name: def.name.clone(),
-            });
+        if paid > 0 {
+            self.insights.sale(object, paid);
         }
+        let (price_step, machine_level) = (placed.price_step, placed.level);
         let object_at = placed.at;
         let toward = (
             placed.at.x as f32 + 0.5 - (here.x as f32 + 0.5),
@@ -1275,6 +1293,7 @@ impl Arcade {
         );
         if let Some(base) = traded {
             self.credit_income(LedgerReason::Prize, paid, base);
+            self.tour.on_prize(self.location, &self.combos, false);
             self.tickets_redeemed = self.tickets_redeemed.saturating_add(tickets);
             self.hype.add_scaled(REDEEM_HYPE);
             self.xp += ctx.tuning.xp_redeem;
@@ -1292,7 +1311,9 @@ impl Arcade {
             };
             self.credit_income(reason, paid, price);
             self.xp += ctx.tuning.xp_play;
-            self.hype.on_play(1.0 + bonus.hype);
+            let district_hype = if crate::empire::district(self.location) == 2 { 1.25 } else { 1.0 };
+            let theme_hype = if perk == Some(Perk::RhythmHype) { 2.0 } else { 1.0 };
+            self.hype.on_play((1.0 + bonus.hype) * district_hype * theme_hype);
             events.push(Event::Paid {
                 object,
                 tile: object_at,
@@ -1300,8 +1321,28 @@ impl Arcade {
             });
         }
         if played && price > 0 {
-            let chance =
-                stats.jackpot + total(ctx.perks, &self.perks, Effect::Jackpot) + bonus.jackpot;
+            let in_combo = bonus.object == object;
+            if in_combo {
+                self.combo_plays = self.combo_plays.saturating_add(1);
+            }
+            self.league.on_play(def, in_combo);
+            if self.tour.route != 0 {
+                let guest = &self.crowd.customers[index];
+                self.tour.on_play(self.location, &self.combos, def, crate::tour::Play {
+                    combo: in_combo,
+                    price: price_step,
+                    level: machine_level,
+                    fever: in_fever,
+                    liked: guest.interests.iter().any(|tag| def.answers(tag)),
+                    returning: guest.plays > 0,
+                    happy: guest.mood >= 85.0,
+                    themed: perk.is_some(),
+                });
+            }
+            let chance = stats.jackpot
+                + total(ctx.perks, &self.perks, Effect::Jackpot)
+                + bonus.jackpot
+                + if perk == Some(Perk::NeonJackpot) { 0.02 } else { 0.0 };
             if dice.roll() < chance {
                 self.last_pop_id += 1;
                 self.jackpots += 1;
@@ -1333,6 +1374,7 @@ impl Arcade {
                 * stats.tickets
                 * more_tickets
                 * customer.archetype.ticket_mult()
+                * if perk == Some(Perk::PlushTickets) { 1.5 } else { 1.0 }
                 * if in_fever { FEVER_TICKETS } else { 1.0 };
             customer.tickets = customer.tickets.saturating_add(won.round() as u32);
         }
@@ -1368,12 +1410,12 @@ impl Arcade {
             welcome - litter + self.vibe_bonus(ctx.catalog) + self.combos.bonus(object).mood;
         let found = self.objects.get(object).and_then(|placed| {
             let extra = around + placed.price_mood();
-            Some((placed.condition, extra, ctx.catalog.item(&placed.item)?))
+            Some((extra, ctx.catalog.item(&placed.item)?))
         });
         let mut ate = false;
         let customer = &mut self.crowd.customers[index];
-        if let Some((condition, extra, def)) = found {
-            let liked = def.tags.iter().any(|tag| customer.interests.contains(tag));
+        if let Some((extra, def)) = found {
+            let liked = customer.interests.iter().any(|tag| def.answers(tag));
             customer.fun = (customer.fun + def.gives_fun).min(100.0);
             customer.hunger = (customer.hunger - def.gives_food).max(0.0);
             customer.energy = (customer.energy + def.gives_rest).min(100.0);
@@ -1392,7 +1434,7 @@ impl Arcade {
                 _ => {}
             }
             customer.patience = (customer.patience + 20.0).min(100.0);
-            let delight = 6.0 + 6.0 * condition + if liked { 4.0 } else { 0.0 } + extra;
+            let delight = 12.0 + if liked { 4.0 } else { 0.0 } + extra;
             customer.mood = (customer.mood + delight).clamp(0.0, 100.0);
             customer.plays += 1;
             if liked || customer.mood >= 85.0 {
@@ -1418,6 +1460,10 @@ impl Arcade {
                 .tuning
                 .vip_min_tip
                 .max(self.ledger.base_income_per_minute);
+            let luxury = self.theme().is_some_and(|theme| theme.perk == Perk::LuxuryTips)
+                && self.working_theme_games() > 0;
+            let tip = if luxury { tip.saturating_mul(2) } else { tip };
+            let tip = if self.tour.has(4) { tip.saturating_add(tip / 2) } else { tip };
             self.credit_cash(LedgerReason::Tip, tip);
             self.credit_tokens(LedgerReason::Tip, 1);
             self.hype.add(15.0);

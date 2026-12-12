@@ -20,7 +20,6 @@ pub enum LedgerReason {
     Grant,
     Purchase,
     Upgrade,
-    Repair,
     Wage,
     Upkeep,
     Land,
@@ -64,7 +63,7 @@ pub struct ActiveBoost {
 
 pub fn boost_offer(kind: &str) -> Option<(u32, u32)> {
     match kind {
-        INCOME_2X => Some((5, 5 * 60)),
+        INCOME_2X => Some((5, 2 * 60)),
         FEVER_NOW => Some((3, 0)),
         _ => None,
     }
@@ -82,17 +81,15 @@ pub fn grant_gift(id: &str) -> (i64, u32) {
 
 #[derive(Clone, Debug, Default, PartialEq, Data)]
 pub struct Ledger {
+    /// Active simulation ticks toward the next local payroll.
+    pub minute_ticks: u32,
     pub minute_operating_income: i64,
     pub minute_operating_expense: i64,
     pub last_operating_income: i64,
     pub last_operating_expense: i64,
     pub minute_base_income: i64,
-    /// Base daily takings less returning costs, for the last whole minute. Offline earnings use
-    /// it. A hire or a repair never lowers it, a Fever never raises it, and a reload keeps it.
+    /// Smoothed base net per minute. Only completed minutes of trade count for time away.
     pub base_income_per_minute: i64,
-    /// Whole minutes that must pass before a lower rate replaces `base_income_per_minute`. A
-    /// reload sets it, because the first minutes after a reload start with an empty floor.
-    pub settling_minutes: u32,
     pub lifetime_earned: i64,
     /// What guests paid for plays, food and prizes since the first game. A goal reward, a tip
     /// and a jackpot do not count.
@@ -121,13 +118,20 @@ impl Ledger {
         }
     }
 
-    pub fn close_minute(&mut self, due: i64) {
-        let rate = self.minute_base_income - due;
-        self.base_income_per_minute = if self.settling_minutes > 0 {
-            self.settling_minutes -= 1;
-            self.base_income_per_minute.max(rate)
-        } else {
+    /// A sale or price change ends the old sample. Keep the actual receipts in the books.
+    pub fn reset_earning_rate(&mut self) {
+        self.base_income_per_minute = 0;
+        self.minute_base_income = 0;
+    }
+
+    /// Weigh the last minute by one third, starting at zero. A losing minute stops the
+    /// payout immediately. Wages and upkeep count in full even if cash ran short.
+    pub fn close_minute(&mut self, costs: i64) {
+        let rate = self.minute_base_income - costs;
+        self.base_income_per_minute = if rate <= 0 {
             rate
+        } else {
+            (self.base_income_per_minute.max(0) * 2 + rate) / 3
         };
         self.last_operating_income = self.minute_operating_income;
         self.last_operating_expense = self.minute_operating_expense;

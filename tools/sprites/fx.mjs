@@ -107,24 +107,6 @@ const SPARKLE = [
   '................',
   '................',
 ];
-const WRENCH = [
-  '................',
-  '.....oooooo.....',
-  '...ooHHHHHHoo...',
-  '..oHHAAAAAAAAo..',
-  '..oHAAAAAWAWAo..',
-  '.oHAAAAAWWAWWAo.',
-  '.oHAAAAAWWWWSAo.',
-  '.oAAAAAAWWWSAAo.',
-  '.oAAAAAWWSAAAAo.',
-  '.oAAAAWWSAAAAAo.',
-  '.oAAAWWSAAAAAao.',
-  '..oAWWSAAAAAao..',
-  '..oAASAAAAAaao..',
-  '...ooaaaaaaoo...',
-  '.....oooooo.....',
-  '................',
-];
 const TICKET = [
   '................',
   '................',
@@ -418,7 +400,6 @@ export function generateFx(write) {
   write('fx/coin', icon(COIN_FACE));
   [COIN_FACE, COIN_TURN, COIN_EDGE, COIN_TURN].forEach((rows, frame) => write(`fx/coin.${frame}`, icon(rows, { flipX: frame === 3 })));
   write('fx/sparkle', icon(SPARKLE));
-  write('fx/wrench', icon(WRENCH));
   write('fx/ticket', icon(TICKET));
   [STAR_SMALL, STAR_BIG, STAR_BURST].forEach((rows, frame) => write(`fx/star.${frame}`, icon(rows)));
   SMOKE.forEach((rows, frame) => write(`fx/smoke.${frame}`, icon(rows)));

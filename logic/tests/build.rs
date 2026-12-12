@@ -53,7 +53,7 @@ impl Game {
 }
 
 #[test]
-fn placing_an_item_charges_its_price_and_stands_it_in_perfect_condition() {
+fn placing_an_item_charges_its_price_and_starts_it_with_no_plays() {
     let mut game = Game::new();
     let cash = game.arcade.cash;
     let revision = game.arcade.revision;
@@ -64,7 +64,7 @@ fn placing_an_item_charges_its_price_and_stands_it_in_perfect_condition() {
         (placed.item.as_str(), placed.at),
         ("cabinet_retro", Tile::new(22, 34))
     );
-    assert_eq!((placed.condition, placed.uses, placed.earned), (1.0, 0, 0));
+    assert_eq!((placed.uses, placed.earned), (0, 0));
     assert!(game.arcade.revision > revision);
 }
 
@@ -218,30 +218,29 @@ fn undo_takes_back_a_placement_for_its_full_price() {
 }
 
 #[test]
-fn undo_brings_back_a_sold_item_with_its_wear_and_takes_back_the_refund() {
+fn undo_brings_back_a_sold_item_with_its_history_and_takes_back_the_refund() {
     let mut game = Game::new();
     game.place("cabinet_retro", 22, 34, 0).unwrap();
     let id = game.arcade.objects.iter().next().unwrap().id;
-    game.arcade.objects.get_mut(id).unwrap().condition = 0.4;
     game.arcade.objects.get_mut(id).unwrap().uses = 12;
     let cash = game.arcade.cash;
     game.apply(Command::Sell { id }).unwrap();
     game.apply(Command::Undo).unwrap();
     let back = game.arcade.objects.get(id).unwrap();
-    assert_eq!((back.condition, back.uses), (0.4, 12));
+    assert_eq!(back.uses, 12);
     assert_eq!(game.arcade.cash, cash);
 }
 
 #[test]
-fn undo_does_not_repair_an_item_that_wore_down_after_the_change() {
+fn undo_keeps_revenue_earned_after_the_change() {
     let mut game = Game::new();
     game.place("cabinet_retro", 22, 34, 0).unwrap();
     let id = game.arcade.objects.iter().next().unwrap().id;
     game.place("plant_palm", 25, 34, 0).unwrap();
-    game.arcade.objects.get_mut(id).unwrap().condition = 0.2;
+    game.arcade.objects.get_mut(id).unwrap().earned = 20;
     game.apply(Command::Undo).unwrap();
     assert_eq!(game.arcade.objects.len(), 1);
-    assert_eq!(game.arcade.objects.get(id).unwrap().condition, 0.2);
+    assert_eq!(game.arcade.objects.get(id).unwrap().earned, 20);
 }
 
 #[test]
@@ -954,4 +953,112 @@ fn interior_door_refuses_an_item_on_either_side_and_respects_door_limit() {
             most: arcade_empire_logic::build::MAX_DOORS,
         })
     );
+}
+
+#[test]
+fn a_player_who_spent_too_much_on_land_can_borrow_one_retro_without_a_cash_loop() {
+    let mut game = Game::new();
+    game.apply(Command::BuyLandRect {
+        from: Tile::new(18, 33),
+        to: Tile::new(18, 36),
+    })
+    .unwrap();
+    let cash = game.arcade.cash;
+    assert!(cash < game.price("cabinet_retro"));
+
+    assert_eq!(
+        game.place("cabinet_retro", 15, 27, 0),
+        Err(Refusal::NoFloor)
+    );
+    assert!(!game.arcade.loaner);
+    game.place("cabinet_retro", 22, 34, 0).unwrap();
+    assert_eq!(game.arcade.cash, cash);
+    assert!(game.arcade.loaner);
+    game.apply(Command::Undo).unwrap();
+    assert!(!game.arcade.loaner);
+    assert_eq!(game.arcade.cash, cash);
+
+    game.place("cabinet_retro", 22, 34, 0).unwrap();
+    let loaner = game.arcade.objects.last_id();
+    assert_eq!(
+        game.place("cabinet_retro", 23, 34, 0),
+        Err(Refusal::CannotAfford { price: 236 })
+    );
+    game.apply(Command::Sell { id: loaner }).unwrap();
+    assert_eq!(game.arcade.cash, cash);
+    assert!(!game.arcade.loaner);
+    game.apply(Command::Undo).unwrap();
+    assert!(game.arcade.is_loaner(loaner));
+    assert_eq!(game.arcade.cash, cash);
+
+    game.arcade.cash = 500;
+    game.place("cabinet_retro", 23, 34, 0).unwrap();
+    assert_eq!(game.arcade.cash, 264);
+    let paid = game.arcade.objects.last_id();
+    let refund = |game: &Game, id| game.arcade.sell_value(&game.catalog, &game.tuning, id);
+    assert_eq!((refund(&game, loaner), refund(&game, paid)), (0, 100));
+    game.apply(Command::Sell { id: paid }).unwrap();
+    assert!(game.arcade.is_loaner(loaner));
+    game.apply(Command::Undo).unwrap();
+    game.apply(Command::Sell { id: loaner }).unwrap();
+    assert!(!game.arcade.loaner);
+    assert_eq!(refund(&game, paid), 100);
+    game.apply(Command::Undo).unwrap();
+    game.arcade
+        .manage(
+            &game.catalog,
+            &game.tuning,
+            &common::perks(),
+            arcade_empire_logic::manage::Order::UpgradeMachine { id: loaner },
+        )
+        .unwrap();
+    assert_eq!(game.arcade.cash, 64);
+    assert_eq!(
+        refund(&game, loaner),
+        100,
+        "only paid levels have resale value"
+    );
+}
+
+#[test]
+fn free_starter_tiles_exclude_painting_extra_tiles_and_new_land() {
+    let mut game = Game::new();
+    game.apply(Command::RemoveFloor {
+        from: Arcade::START_ROOM.0,
+        to: Arcade::START_ROOM.1,
+    })
+    .unwrap();
+    let from = Tile::new(19, 34);
+    let to = Tile::new(19, 36);
+    let floor = Arcade::START_FLOOR;
+    let price = i64::from(game.catalog.floor(floor).unwrap().price);
+    let (_, cost) = game
+        .arcade
+        .floor_quote(&game.catalog, from, to, floor)
+        .unwrap();
+    assert_eq!(cost, price, "the third tile is charged");
+    let quote = game
+        .arcade
+        .expand_floor_quote(&game.catalog, &game.tuning, Tile::new(18, 34), from, floor)
+        .unwrap();
+    assert_eq!(quote.floor_cost, price, "the unowned tile is charged");
+    assert_eq!(quote.land_cost, game.arcade.land_price(&game.tuning));
+
+    game.arcade.level = 20;
+    game.apply(Command::BuildFloor {
+        from,
+        to: from,
+        style: "marble".into(),
+    })
+    .unwrap();
+    let (_, cost) = game
+        .arcade
+        .floor_quote(&game.catalog, from, from, floor)
+        .unwrap();
+    assert_eq!(cost, price, "painting over another style is charged");
+    let (_, cost) = game
+        .arcade
+        .floor_quote(&game.catalog, from.offset(0, 1), to, floor)
+        .unwrap();
+    assert_eq!(cost, price, "only one more tile is free");
 }

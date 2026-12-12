@@ -1,5 +1,6 @@
 mod common;
 
+use arcade_empire_logic::crowd::{Activity, Customer};
 use arcade_empire_logic::iso;
 use arcade_empire_logic::scene::{AlertBadge, PopupSprite, Walker};
 use arcade_empire_logic::{Arcade, ArcadeEmpire};
@@ -146,18 +147,38 @@ fn an_open_arcade_saves_and_a_fresh_process_restores_it() {
 }
 
 #[test]
-fn broken_machines_show_a_wrench_badge_until_repaired() {
+fn a_full_queue_shows_an_alert_until_a_place_opens_up() {
     let mut game = open_with_cabinets(1);
     assert_eq!(game.world().query::<&AlertBadge>().iter().count(), 0);
-    game.world_mut()
-        .resource_mut::<Arcade>()
-        .objects
-        .get_mut(1)
-        .unwrap()
-        .condition = 0.0;
+    {
+        let mut arcade = game.world_mut().resource_mut::<Arcade>();
+        let crowd = &mut arcade.crowd;
+        crowd.customers.push(Customer {
+            id: 1,
+            x: 21.5,
+            y: 34.5,
+            activity: Activity::Using { object: 1, slot: 0, until: u64::MAX },
+            ..Customer::default()
+        });
+        for i in 0..common::tuning().max_queue {
+            crowd.customers.push(Customer {
+                id: i + 2,
+                x: 21.5 + i as f32,
+                y: 35.5,
+                activity: Activity::Waiting { object: 1, since: 0 },
+                patience: 100.0,
+                ..Customer::default()
+            });
+        }
+        crowd.last_id = crowd.customers.len() as u32;
+    }
     game.run(100.0);
-    assert_eq!(game.world().query::<&AlertBadge>().iter().count(), 1);
-    post(&mut game, "repair all");
+    let badges: Vec<_> = game.world().query::<(&AlertBadge, &Sprite)>().iter()
+        .map(|(_, (badge, sprite))| (badge.object, sprite.frame))
+        .collect();
+    assert_eq!(badges, [(1, atlas().find("fx/angry").unwrap().frame())]);
+    game.world_mut().resource_mut::<Arcade>().crowd.customers.pop();
+    game.run(100.0);
     assert_eq!(game.world().query::<&AlertBadge>().iter().count(), 0);
 }
 

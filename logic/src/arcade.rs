@@ -27,13 +27,18 @@ pub struct Arcade {
     pub plot: Plot,
     pub objects: Objects,
     pub crowd: Crowd,
+    pub insights: crate::insights::Insights,
     pub perks: Vec<Owned>,
+    /// When true, the oldest Retro Cabinet was supplied free and has no base resale value.
+    pub loaner: bool,
     pub cash: i64,
     pub level: u32,
     pub xp: f32,
     /// The contract board: the active contract of each lane.
     pub board: Board,
     pub ledger: Ledger,
+    pub league: crate::league::League,
+    pub tour: crate::tour::Tour,
     pub hype: HypeState,
     pub staff: Staff,
     pub combos: ComboState,
@@ -44,16 +49,14 @@ pub struct Arcade {
     pub franchise_stars: u32,
     pub stars_awarded: u32,
     pub location: u32,
-    /// Looks that the player owns, and the one in use. Nothing sells them yet.
+    /// The permanent themes the player owns, and the one in use.
     pub cosmetics: Vec<String>,
     pub equipped: String,
     pub jackpots: u32,
     pub tickets_redeemed: u32,
     pub vips_served: u32,
-    pub quick_fixes: u32,
-    /// Machines repaired since the first game: by the player, for money or as a quick fix, and
-    /// by a technician.
-    pub repairs: u32,
+    /// Paid games played on machines in an active combo at this venue.
+    pub combo_plays: u32,
     /// Jackpots that the player collected before their time ended.
     pub early_pops: u32,
     pub decor: Decor,

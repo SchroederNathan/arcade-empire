@@ -9,27 +9,38 @@ shape ShopRow
   affordable: bool
   active: bool
   combo_hint: bool
+  featured: bool
+  house_item: bool
+
+shape Performance
+  uses: number
+  seconds: number
+  gross: number
+  upkeep: number
+  profit: number
+  busy_pct: number
 
 shape Selected
   id: number
   item_id: string
   name: string
-  condition: number
   uses: number
   earned: number
   sell_price: number
   price: number
   price_step: number
-  repair_cost: number
-  broken: bool
+  price_effect: string
+  performance: Performance
+  waiting: number
   level: number
   max_level: number
   income_per_min: number
   next_income_per_min: number
+  upkeep_per_min: number
+  next_upkeep_per_min: number
   upgrade_cost: number
   affordable_upgrade: bool
   status: string
-  quick_fix: bool
   synergies: string[]
 
 shape GoalHud
@@ -76,9 +87,21 @@ shape ComboRow
   id: string
   name: string
   riddle: string
+  recipe: string
   bonus: string
   discovered: bool
   active: bool
+
+shape ThemeRow
+  id: string
+  name: string
+  accent: string
+  description: string
+  cost: number
+  requirement: string
+  owned: bool
+  active: bool
+  available: bool
 
 shape FeverHud
   charge: number
@@ -101,7 +124,83 @@ shape FranchiseHud
   next_bonus_pct: number
   lifetime: number
 
+shape Branch
+  slot: number
+  name: string
+  specialty: string
+  unlock: number
+  current: bool
+  owned: bool
+  available: bool
+  level: number
+  cash: number
+  banked: number
+  tour_stage: number
+  honored: bool
+  reward: string
+
+shape TourHud
+  stage: number
+  total: number
+  name: string
+  district: string
+  slot: number
+  level: number
+  open: bool
+  route: number
+  focus: string
+  collection: string
+  machines: number
+  house_combo: string
+  recipe: string
+  combo_live: bool
+  next: string
+  shows_won: number
+  spotlight_rule: string
+  house_rule: string
+  spotlight_score: number
+  spotlight_target: number
+  house_score: number
+  house_target: number
+  points: number
+  target: number
+  ready: bool
+  tokens: number
+  earned: number
+  reward: string
+  done: bool
+  complete: bool
+
+shape LeagueHud
+  season: string
+  cup: string
+  rival: string
+  focus: string
+  target: number
+  opponent: number
+  score: number
+  left: number
+  entered: bool
+  won: bool
+  cash: number
+  tokens: number
+  wins: number
+  trophies: string
+  next: string
+
+shape PlanHud
+  saved: bool
+  items: number
+  floors: number
+  price: number
+  reason: string
+
 shape Hud
+  plan: PlanHud
+  league: LeagueHud
+  tour: TourHud
+  branches: Branch[]
+  testing: bool
   presented: bool
   cash: number
   income: number
@@ -114,6 +213,11 @@ shape Hud
   active_name: string
   active_price: number
   ghost_ok: bool
+  preview_gains: string
+  preview_losses: string
+  heatmap: bool
+  queue_status: string
+  guest_feedback: string
   drag_label: string
   drag_ok: bool
   can_undo: bool
@@ -130,8 +234,6 @@ shape Hud
   served: number
   upkeep: number
   wages: number
-  repair_all: number
-  has_worn: bool
   golden_tokens: number
   fever: FeverHud
   boost_2x_left: number
@@ -150,6 +252,9 @@ shape Hud
   combos_total: number
   combos_active: number
   combos: ComboRow[]
+  themes: ThemeRow[]
+  theme_name: string
+  theme_games: number
   franchise: FranchiseHud
   welcome: WelcomeHud
   active_pops: number
@@ -298,6 +403,7 @@ style Tabular
   font-variant-numeric="tabular-nums"
 
 fn money(n: number): string = n >= 1000000000 ? `$${formatNumber(n / 1000000000, "decimal", 2)}B` : (n >= 1000000 ? `$${formatNumber(n / 1000000, "decimal", 2)}M` : (n >= 100000 ? `$${formatNumber(n / 1000, "decimal", 1)}K` : `$${formatNumber(n, "decimal", 0)}`))
+fn netLabel(n: number): string = n < 0 ? `−${money(0 - n)}` : money(n)
 fn mins(sec: number): string = sec >= 60 ? `${ceil(sec / 60)}m` : `${sec}s`
 fn toolLabel(tool: string): string = tool == "place" ? "Drag ghost or tap a tile to place" : tool == "move" ? "Drag ghost or tap a tile to move" : tool == "floor" ? "Drag to expand floor & land" : tool == "erase" ? "Drag to remove floor" : tool == "land" ? "Drag grass to buy land" : tool == "wall" ? "Drag or tap to build walls · Rotate to flip" : tool == "door" ? "Tap any wall to toggle a doorway" : ""
 fn guests(n: number): string = n == 1 ? "1 guest" : `${n} guests`
@@ -307,8 +413,8 @@ fn stars(n: number): string = n == 1 ? "1 Star" : `${n} Stars`
 fn categoryLabel(c: string): string = c == "arcade" ? "Arcade" : c == "food" ? "Food" : c == "service" ? "Services" : "Decor"
 fn thumbPath(r: ShopRow): string = r.category == "floor" ? `assets/thumbs/floor_${r.id}.png` : r.category == "wall" ? `assets/thumbs/wall_${r.id}.png` : `assets/thumbs/${r.id}.png`
 fn toolIcon(tool: string): string = tool == "land" ? "assets/ui/tool_land.png" : tool == "floor" ? "assets/ui/tool_floor.png" : tool == "erase" ? "assets/ui/tool_erase.png" : tool == "wall" ? "assets/ui/tool_wall.png" : tool == "door" ? "assets/ui/tool_door.png" : tool == "move" ? "assets/ui/act_move.png" : "assets/ui/nav_shop.png"
-fn statusLabel(s: string): string = s == "broken" ? "BROKEN" : s == "worn" ? "WORN" : s == "running" ? "RUNNING" : "IDLE"
-fn statusColor(s: string): string = s == "broken" ? "#ff5c7c" : s == "worn" ? "#ffd23f" : s == "running" ? "#6bff95" : "#52e5ff"
+fn statusLabel(s: string): string = s == "running" ? "RUNNING" : "IDLE"
+fn statusColor(s: string): string = s == "running" ? "#6bff95" : "#52e5ff"
 fn laneColor(lane: number): string = lane == 0 ? "#6bff95" : (lane == 1 ? "#ff4fd8" : "#52e5ff")
 fn laneBg(lane: number): string = lane == 0 ? "#123824" : (lane == 1 ? "#3a143e" : "#113247")
 fn pct(value: number, max: number): string = `${max <= 0 ? 0 : min(100, max(0, round((value * 100) / max)))}%`
@@ -322,7 +428,17 @@ component ArcadeEmpire
   state tab = "arcade"
   state moreInShop = false
   state manageTab = "overview"
+  state confirmTheme = ""
   state saved = "" persist
+  state confirmBranch = -1
+  state confirmPlan = ""
+  state blueprint = "" persist
+  state branch0 = "" persist
+  state branch1 = "" persist
+  state branch2 = "" persist
+  state branch3 = "" persist
+  state branch4 = "" persist
+  state branch5 = "" persist
   state unread = "" persist
   resource hud = exactSurface("world") as shape Hud
   resource time = exactTime() as shape Time
@@ -367,6 +483,9 @@ component ArcadeEmpire
   derive sheetReserve = hideScore ? 84 : (vp.height < 540 ? 190 : (showGoal and not twoAcross ? 310 : 236))
   derive sheetHeight = twoDown ? "calc(100% - env(viewport-segment-top 0 1) - 150px - var(--exact-safe-area-inset-bottom))" : `min(448px, calc(100% - ${sheetReserve}px - var(--exact-safe-area-inset-bottom) - var(--exact-safe-area-inset-top)))`
   derive compactShop = shortWide or twoDown or hideScore
+  derive needsCombo = hud.tour.house_combo != "" and not hud.tour.combo_live
+  derive tourHint = hud.tour.route == 2 and needsCombo ? "Build combo" : (hud.tour.route == 1 and hud.tour.machines == 0 ? "Add games" : "")
+  derive tourLive = hud.tour.open and not (hud.testing and hud.league.entered)
   derive canFranchise = hud.franchise.unlocked and hud.franchise.pending_stars > 0
 
   action heard(m: string)
@@ -375,6 +494,34 @@ component ArcadeEmpire
         postMessage(`start ${round(time.epochAtZero + performanceNow())}`, "world")
       else
         postMessage(`load ${round(time.epochAtZero + performanceNow())} ${saved}`, "world")
+      if blueprint != ""
+        postMessage(`plan load ${blueprint}`, "world")
+      if branch0 != ""
+        postMessage(`venue 0 ${branch0}`, "world")
+      if branch1 != ""
+        postMessage(`venue 1 ${branch1}`, "world")
+      if branch2 != ""
+        postMessage(`venue 2 ${branch2}`, "world")
+      if branch3 != ""
+        postMessage(`venue 3 ${branch3}`, "world")
+      if branch4 != ""
+        postMessage(`venue 4 ${branch4}`, "world")
+      if branch5 != ""
+        postMessage(`venue 5 ${branch5}`, "world")
+    else if m.startsWith("blueprint ")
+      blueprint = m.slice(10)
+    else if m.startsWith("venue 0 ")
+      branch0 = m.slice(8)
+    else if m.startsWith("venue 1 ")
+      branch1 = m.slice(8)
+    else if m.startsWith("venue 2 ")
+      branch2 = m.slice(8)
+    else if m.startsWith("venue 3 ")
+      branch3 = m.slice(8)
+    else if m.startsWith("venue 4 ")
+      branch4 = m.slice(8)
+    else if m.startsWith("venue 5 ")
+      branch5 = m.slice(8)
     else if m.startsWith("save ")
       saved = m.slice(5)
     else if m == "loadfailed"
@@ -413,7 +560,44 @@ component ArcadeEmpire
     postMessage(c, "world")
     panel = ""
 
+  action visitBranches
+    confirmBranch = -1
+    manageTab = "franchise"
+    panel = "manage"
+
+  action branchAction(slot: number, owned: bool)
+    if owned or confirmBranch == slot
+      haptic("success")
+      postMessage(`branch ${owned ? "visit" : "open"} ${slot}`, "world")
+      confirmBranch = -1
+      panel = ""
+    else
+      confirmBranch = slot
+
+  action previewPlan
+    confirmPlan = ""
+    postMessage("plan preview", "world")
+    panel = "plan"
+
+  action savePlan
+    if hud.plan.saved and confirmPlan != "replace"
+      confirmPlan = "replace"
+    else
+      postMessage("plan save", "world")
+      confirmPlan = ""
+      haptic("success")
+
+  action applyPlan
+    if confirmPlan == "apply"
+      postMessage(`plan apply ${hud.plan.price}`, "world")
+      confirmPlan = ""
+      panel = ""
+    else
+      confirmPlan = "apply"
+
   action show(p: string)
+    confirmBranch = -1
+    confirmTheme = ""
     panel = panel == p ? "" : p
 
   action closePanel
@@ -426,14 +610,27 @@ component ArcadeEmpire
     tab = t
 
   action setManageTab(t: string)
+    confirmBranch = -1
+    confirmTheme = ""
     manageTab = t
+
+  action pickTheme(id: string, owned: bool)
+    if owned
+      equipTheme(id)
+    else
+      confirmTheme = id
+
+  action equipTheme(id: string)
+    confirmTheme = ""
+    haptic("success")
+    postMessage(`theme ${id}`, "world")
 
   action toggleMute
     muted = not muted
 
   view
     main viewport-fit="cover" color-scheme="dark" width="100%" height="100%" overflow="hidden" background-color="#141026" color="#f8f5ff"
-      canvas surface=world(seed=7, paused=paused, muted=muted, restart=again) hatch="world-touch" touch-action="none" testId="world" width="100%" height="100%" position="relative" overflow="hidden" message=heard
+      canvas surface=world(seed=7, paused=paused, at_menu=(not started), muted=muted, restart=again) hatch="world-touch" touch-action="none" testId="world" width="100%" height="100%" position="relative" overflow="hidden" message=heard
         if started
           if panel != ""
             button press=closePanel testId="dismiss-panel" aria-label="Close panel" position="absolute" top=0 left=0 width="100%" height="100%" background-color="#09051c40" border="none" padding=0
@@ -548,6 +745,10 @@ component ArcadeEmpire
                     if hud.active_name != ""
                       text hud.active_name class=Display font-size=22 color="#ffd23f"
                     text toolLabel(hud.tool) testId="tool-hint" font-size=(shortWide ? 11 : 13) color="#cfc4ea"
+                    if hud.preview_gains != ""
+                      text `Gain · ${hud.preview_gains}` testId="combo-gains" font-size=12 font-weight=800 color="#6bff95"
+                    if hud.preview_losses != ""
+                      text `Lose · ${hud.preview_losses}` testId="combo-losses" font-size=12 font-weight=800 color="#ff8aa0"
                   if hud.drag_label != ""
                     row padding-top=4 padding-bottom=4 padding-left=8 padding-right=8 border-radius=4 background-color="#0e081a" border=(hud.drag_ok ? "1px solid #6bff95" : "1px solid #ff8aa0")
                       text hud.drag_label testId="drag-quote" class=Tabular font-size=12 font-weight=700 color=(hud.drag_ok ? "#6bff95" : "#ff8aa0")
@@ -568,6 +769,17 @@ component ArcadeEmpire
                     IconToolButton(iconOnly=compactTools, label="Undo", icon="assets/ui/act_undo.png", id="tool-undo", on=false, pick=run("undo"))
                   IconToolButton(iconOnly=compactTools, label="Done", icon="assets/ui/act_close.png", id="tool-done", on=false, pick=run("tool inspect"))
 
+            if panel == "" and hud.heatmap and hud.selected.id == 0
+              row testId="profit-map" class=PixelPanel pointer-events="auto" align-items="center" padding=8 gap=8 margin-left=drawerLeft margin-right=drawerRight margin-bottom=8 animation=drawerAnim
+                column flex=1 min-width=0 gap=4
+                  text "PROFIT MAP · LAST 60s" font-size=12 font-weight=800 color="#f8f5ff"
+                  row gap=10 align-items="center"
+                    text "Profit" font-size=12 font-weight=800 color="#6bff95"
+                    text "Even" font-size=12 font-weight=800 color="#52e5ff"
+                    text "Loss" font-size=12 font-weight=800 color="#ff8aa0"
+                  text "Tap a machine for details" font-size=11 color="#cfc4ea"
+                IconToolButton(iconOnly=false, label="Done", icon="assets/ui/act_close.png", id="profit-map-close", on=false, pick=run("profit map"))
+
             if panel == "" and inspecting
               column testId="selected" max-height=sheetHeight overflow-y="scroll" class=PixelPanel border="2px solid #ffd23f" pointer-events="auto" margin-left=drawerLeft margin-right=drawerRight margin-bottom=8 padding=10 gap=8 position="relative" animation=drawerAnim -exact-exit-animation=drawerExit
                 row gap=10 align-items="center"
@@ -583,13 +795,21 @@ component ArcadeEmpire
                         for s in [1, 2, 3, 4, 5] key=s
                           image (s == 5 and hud.selected.level >= 5 ? "assets/ui/crown.png" : "assets/ui/star.png") alt="" width=14 height=14 image-rendering="pixelated" opacity=(s <= hud.selected.level ? 1 : 0.28)
                         text `LV ${hud.selected.level}/${hud.selected.max_level}` testId="selected-level" class=Tabular font-size=11 font-weight=800 color="#ffd23f"
-                        if hud.selected.income_per_min > 0
-                          text `· ${money(hud.selected.income_per_min)}/min` class=Tabular font-size=11 font-weight=700 color="#6bff95"
-                    text (hud.selected.broken ? "Broken. Repair it to open it again." : `Condition ${hud.selected.condition}% · ${plays(hud.selected.uses)} · ${money(hud.selected.earned)} earned`) testId="selected-stats" class=Tabular font-size=12 font-weight=600 color=(hud.selected.broken ? "#ff8aa0" : "#cfc4ea")
-                    column width="100%" height=6 box-sizing="border-box" border-radius=2 background-color="#0e081a" border="1px solid #4d3d7a" overflow="hidden"
-                      column height="100%" width=pct(hud.selected.condition, 100) background-color=(hud.selected.condition <= 25 ? "#ff5c7c" : (hud.selected.condition <= 60 ? "#ffd23f" : "#6bff95")) -exact-layout-transition=(still ? "none" : "180ms ease-out") transition=(still ? "none" : "background-color 180ms ease-out")
+                    text `${plays(hud.selected.uses)} · ${money(hud.selected.earned)} earned` testId="selected-stats" class=Tabular font-size=12 font-weight=600 color="#cfc4ea"
                   button press=run("deselect") testId="selected-close" aria-label="Close" class=PixelBtn padding=0 width=44 height=44 border="2px solid #7c65b8" background-color="#23183d"
                     image "assets/ui/act_close.png" alt="" width=18 height=18 image-rendering="pixelated"
+
+                if hud.selected.max_level > 0
+                  column testId="selected-performance" padding=7 gap=3 border-radius=4 background-color="#0e081a"
+                    if hud.selected.performance.seconds > 0
+                      row gap=8 flex-wrap="wrap" justify-content="space-between" align-items="center"
+                        text `${netLabel(hud.selected.performance.profit)} net · ${hud.selected.performance.seconds}s` testId="selected-net" class=Tabular font-size=13 font-weight=800 color=(hud.selected.performance.profit < 0 ? "#ff8aa0" : "#6bff95")
+                        text `${hud.selected.performance.busy_pct}% busy · ${hud.selected.waiting} waiting` class=Tabular font-size=12 font-weight=700 color=(hud.selected.waiting > 0 ? "#ffd23f" : "#52e5ff")
+                      text `${hud.selected.performance.uses} ${hud.selected.performance.uses == 1 ? "sale" : "sales"} · ${money(hud.selected.performance.gross)} gross · ${money(hud.selected.performance.upkeep)} upkeep` class=Tabular font-size=11 color="#cfc4ea"
+                    else
+                      text "Measuring sales and usage…" font-size=12 color="#cfc4ea"
+                else if hud.selected.waiting > 0
+                  text `${hud.selected.waiting} waiting` font-size=12 font-weight=700 color="#ffd23f"
 
                 if hud.selected.synergies.length > 0
                   row testId="selected-synergies" gap=6 flex-wrap="wrap" align-items="center"
@@ -600,19 +820,22 @@ component ArcadeEmpire
 
                 if hud.selected.max_level > 0
                   if hud.selected.level < hud.selected.max_level
-                    button press=runSuccess("upgrade") disabled=(not hud.selected.affordable_upgrade) testId="selected-upgrade" aria-label=`Upgrade to level ${hud.selected.level + 1} for ${money(hud.selected.upgrade_cost)}` class=PixelBtn width="100%" min-height=44 padding-top=7 padding-bottom=7 padding-left=10 padding-right=10 border=(hud.selected.affordable_upgrade ? "2px solid #9cffb8" : "2px solid #4d3d7a") background-color=(hud.selected.affordable_upgrade ? "#5ee886" : "#19112b")
-                      row gap=8 align-items="center" justify-content="space-between" width="100%"
+                    button press=runSuccess("upgrade") disabled=(not hud.selected.affordable_upgrade) testId="selected-upgrade" aria-label=`Upgrade to level ${hud.selected.level + 1} for ${money(hud.selected.upgrade_cost)}, upkeep ${money(hud.selected.next_upkeep_per_min)} per minute` class=PixelBtn width="100%" min-height=44 padding-top=7 padding-bottom=7 padding-left=10 padding-right=10 border=(hud.selected.affordable_upgrade ? "2px solid #9cffb8" : "2px solid #4d3d7a") background-color=(hud.selected.affordable_upgrade ? "#5ee886" : "#19112b")
+                      row gap=6 flex-wrap="wrap" align-items="center" justify-content="space-between" width="100%"
                         row gap=6 align-items="center"
                           image "assets/ui/arrow_up.png" alt="" width=18 height=18 image-rendering="pixelated"
                           text `Upgrade LV ${hud.selected.level + 1} · ${money(hud.selected.upgrade_cost)}` class=Tabular font-size=13 font-weight=800 color=(hud.selected.affordable_upgrade ? "#140d24" : "#a89bc9")
-                        if hud.selected.next_income_per_min > hud.selected.income_per_min
-                          text `${money(hud.selected.income_per_min)} -> ${money(hud.selected.next_income_per_min)}/m` class=Tabular font-size=12 font-weight=800 color=(hud.selected.affordable_upgrade ? "#140d24" : "#6bff95")
+                        column gap=2
+                          text `Upkeep ${money(hud.selected.upkeep_per_min)} → ${money(hud.selected.next_upkeep_per_min)}/min` testId="upgrade-upkeep" class=Tabular font-size=11 font-weight=700 color=(hud.selected.affordable_upgrade ? "#140d24" : "#cfc4ea")
+                          if hud.selected.next_income_per_min > hud.selected.income_per_min
+                            text `~${netLabel(hud.selected.next_income_per_min - hud.selected.next_upkeep_per_min)} net/min at 50% busy` testId="upgrade-net" class=Tabular font-size=11 font-weight=800 color=(hud.selected.affordable_upgrade ? "#140d24" : "#6bff95")
                   else
                     row testId="selected-maxed" width="100%" box-sizing="border-box" padding=8 gap=6 align-items="center" justify-content="center" border-radius=4 background-color="#2b1b4a" border="1px solid #ffd23f"
                       image "assets/ui/crown.png" alt="" width=16 height=16 image-rendering="pixelated"
                       text "MAX LEVEL 5 CABINET" font-size=12 font-weight=800 color="#ffd23f"
 
                 if hud.selected.price > 0
+                  text hud.selected.price_effect testId="price-effect" font-size=12 font-weight=600 color="#cfc4ea"
                   row gap=8 align-items="center" padding-top=4 padding-bottom=4 padding-left=8 padding-right=8 border-radius=4 background-color="#0e081a" border="1px solid #4d3d7a"
                     text "Play price" font-size=13 font-weight=600 color="#cfc4ea" flex=1
                     button press=run("price down") testId="price-down" aria-label="Lower price" class=PixelBtn padding=0 width=44 height=44 border="2px solid #7c65b8" background-color="#23183d"
@@ -624,16 +847,6 @@ component ArcadeEmpire
                 row gap=6 flex-wrap="wrap"
                   IconToolButton(iconOnly=false, label="Move", icon="assets/ui/act_move.png", id="selected-move", on=false, pick=run("move"))
                   IconToolButton(iconOnly=false, label="Rotate", icon="assets/ui/act_rotate.png", id="selected-rotate", on=false, pick=run("rotate"))
-                  if hud.selected.quick_fix
-                    button press=runSuccess("quickfix") testId="selected-repair" aria-label="Quick fix for free" class=PixelBtn padding-top=8 padding-bottom=8 padding-left=10 padding-right=10 min-height=44 border="2px solid #fff3a8" background-color="#ffd23f"
-                      row gap=6 align-items="center"
-                        image "assets/ui/wrench_broken.png" alt="" width=18 height=18 image-rendering="pixelated"
-                        text "Quick-Fix FREE!" font-size=13 font-weight=800 color="#140d24"
-                  else if hud.selected.repair_cost > 0
-                    button press=run("repair") testId="selected-repair" aria-label=`Repair for ${money(hud.selected.repair_cost)}` class=PixelBtn padding-top=8 padding-bottom=8 padding-left=10 padding-right=10 min-height=44 border=(hud.selected.broken ? "2px solid #ffd23f" : "2px solid #7c65b8") background-color=(hud.selected.broken ? "#ffd23f" : "#6d2ee6")
-                      row gap=6 align-items="center"
-                        image "assets/ui/act_repair.png" alt="" width=18 height=18 image-rendering="pixelated"
-                        text `Repair ${money(hud.selected.repair_cost)}` class=Tabular font-size=13 font-weight=800 color=(hud.selected.broken ? "#140d24" : "#ffffff")
                   button press=run("sell") testId="selected-sell" aria-label=`Sell for ${money(hud.selected.sell_price)}` class=PixelBtn padding-top=8 padding-bottom=8 padding-left=10 padding-right=10 min-height=44 border="2px solid #ff8aa0" background-color="#c92a49"
                     row gap=6 align-items="center"
                       image "assets/ui/act_sell.png" alt="" width=18 height=18 image-rendering="pixelated"
@@ -688,6 +901,124 @@ component ArcadeEmpire
                     else if g.done
                       text "DONE" font-size=11 font-weight=800 color="#6bff95" white-space="nowrap"
 
+                button press=show("cup") testId="goals-cup" class=PixelBtn min-height=44 padding=8 background-color="#132741" border="2px solid #52e5ff"
+                  text `Seasonal tournament · ${hud.league.season}` font-size=13 font-weight=800 color="#52e5ff"
+
+                button press=show("tour") testId="goals-tour" class=PixelBtn min-height=44 padding=8 background-color="#321f50" border="2px solid #ffda63"
+                  text `District Tour · Trophies ${hud.tour.earned}/${hud.branches.length}` font-size=13 font-weight=800 color="#ffda63"
+
+            if panel == "tour"
+              column testId="tour" class=PixelPanel pointer-events="auto" margin-left=drawerLeft margin-right=drawerRight margin-bottom=8 padding=10 gap=8 max-height=sheetHeight animation=drawerAnim -exact-exit-animation=drawerExit
+                row gap=8 align-items="center" flex-shrink=0
+                  image (hud.tour.complete ? "assets/districts/crown.png" : `assets/districts/${hud.tour.slot}.png`) alt="" width=48 height=48 image-rendering="pixelated"
+                  column flex=1 min-width=0 gap=1
+                    text `${hud.tour.district}  ·  ${hud.tour.done ? "TOUR WON" : `${narrow ? "" : "SHOW "}${hud.tour.stage + 1}/${hud.tour.total}`}` class=Tabular font-size=11 font-weight=800 color="#d7c1ff"
+                    text (hud.tour.complete ? "Empire Crown" : (hud.tour.done ? "Trophy won!" : hud.tour.name)) testId="tour-show" class=Display font-size=25 color="#ffda63"
+                  button press=show("tour-road") testId="tour-map" aria-label="View district trophies and progress" class=PixelBtn padding=6 min-width=48 min-height=44 background-color="#321f50" border="2px solid #ffda63"
+                    row align-items="center" gap=3
+                      image "assets/ui/trophy.png" alt="" width=16 height=16 image-rendering="pixelated"
+                      text `${hud.tour.earned}/${hud.branches.length}` class=Display font-size=18 color="#ffda63"
+                  button press=closePanel testId="tour-close" aria-label="Close District Tour" class=CabinetKey
+                    image "assets/ui/act_close.png" alt="" width=20 height=20 image-rendering="pixelated"
+                column testId="tour-body" gap=8 overflow-y="scroll" min-height=0 padding-bottom=3
+                  if hud.tour.done
+                    column class=PixelCard border="2px solid #ffda63" gap=8 padding=12 align-items="center" background-color="#2b1a4d"
+                      image (hud.tour.complete ? "assets/districts/crown.png" : `assets/districts/${hud.tour.slot}.png`) alt="" width=88 height=88 image-rendering="pixelated"
+                      text (hud.tour.complete ? "Arcade Empire complete!" : `${hud.tour.district} champion`) testId="tour-victory" class=Display font-size=25 text-align="center" color="#ffda63"
+                      text hud.tour.reward font-weight=800 font-size=13 color="#6bff95" text-align="center"
+                      text (hud.tour.complete ? "Every district is yours. Your crown stands outside every arcade. Keep building and competing for cups." : "This trophy boosts all your arcades. Win all six districts for the Empire Crown.") font-size=13 color="#f8f5ff" text-align="center"
+                    button press=show("tour-road") testId="tour-next-district" class=PixelBtn min-height=44 background-color="#ffda63" border="2px solid #fff3a8"
+                      text (hud.tour.complete ? "See your trophies" : "Choose the next district") class=Display font-size=21 color="#190e30"
+                  else
+                    if hud.tour.ready
+                      button press=runSuccess("tour claim") testId="tour-claim" class=PixelBtn min-height=48 padding=6 background-color="#ffda63" border="2px solid #fff3a8"
+                        text `Claim ${tokens(hud.tour.tokens)}${hud.tour.next == "" ? " + trophy" : ""}` class=Display font-size=22 color="#190e30"
+                    else if not hud.tour.open
+                      text `Unlock at LV ${hud.tour.level} · Play games and finish contracts to earn XP.` testId="tour-locked" font-size=13 font-weight=700 color="#ffda63"
+                    else
+                      text `${hud.tour.route == 0 ? "Pick one way to win" : "Switch freely. Both scores are saved"} · +${tokens(hud.tour.tokens)}` font-size=12 font-weight=700 color="#f8f5ff"
+                    TourRoute(id="spotlight", title=`Spotlight · ${hud.tour.collection}`, detail=`2 per paid ${hud.tour.collection} play · ${hud.tour.spotlight_rule}`, accent="#76efff", fill="#10374b", score=hud.tour.spotlight_score, target=hud.tour.spotlight_target, active=(hud.tour.route == 1), missing=(hud.tour.machines == 0), locked=(not hud.tour.open), pick=run("tour spotlight"))
+                    TourRoute(id="house", title="House · All games", detail=`1 per paid play · ${hud.tour.house_rule}`, accent="#ff94d9", fill="#44173e", score=hud.tour.house_score, target=hud.tour.house_target, active=(hud.tour.route == 2), missing=needsCombo, locked=(not hud.tour.open), pick=run("tour house"))
+                    if hud.tour.house_combo != ""
+                      button press=show("tour-build") testId="tour-recipe" class=PixelBtn padding=7 min-height=44 background-color="#341739" border="2px solid #ff94d9"
+                        text (hud.tour.combo_live ? `House · ${hud.tour.house_combo} active ✓` : `House needs ${hud.tour.house_combo} · See recipe`) font-size=13 font-weight=800 color=(hud.tour.combo_live ? "#6bff95" : "#ffb7e4")
+                    button press=show("tour-games") testId="tour-games" class=PixelBtn padding=6 min-height=44 background-color="#112943" border="2px solid #52e5ff"
+                      row align-items="center" gap=6
+                        image "assets/ui/nav_shop.png" alt="" width=21 height=21 image-rendering="pixelated"
+                        text (hud.tour.machines == 0 ? `Shop ${hud.tour.collection} games for Spotlight` : `See ${hud.tour.collection} games · ${hud.tour.machines} placed`) font-weight=800 font-size=13 color="#89edff"
+                    text "Spotlight brings fans to your featured games. Only plays at this arcade count. Finish either route to advance." font-size=12 color="#d7c9f7"
+                    text (hud.tour.next != "" ? `Up next · ${hud.tour.next}` : `Trophy · ${hud.tour.reward}`) font-size=12 font-weight=700 color="#ffda63"
+
+            if panel == "tour-road" or panel == "tour-games" or panel == "tour-build"
+              column testId="tour-guide" class=PixelPanel pointer-events="auto" margin-left=drawerLeft margin-right=drawerRight margin-bottom=8 padding=10 gap=8 max-height=sheetHeight animation=drawerAnim -exact-exit-animation=drawerExit
+                row gap=8 align-items="center" flex-shrink=0
+                  button press=show("tour") testId="back-to-tour" aria-label="Back to District Tour" class=PixelBtn padding=8 min-height=44 background-color="#322155" border="2px solid #9884e6"
+                    text "‹ Tour" class=Display font-size=20 color="#f8f5ff"
+                  text (panel == "tour-road" ? "District trophies" : (panel == "tour-build" ? hud.tour.house_combo : `${hud.tour.collection} games`)) flex=1 min-width=0 class=Display font-size=23 color="#ffda63"
+                  button press=closePanel testId="tour-guide-close" aria-label="Close tour guide" class=CabinetKey
+                    image "assets/ui/act_close.png" alt="" width=20 height=20 image-rendering="pixelated"
+                if panel == "tour-road"
+                  row gap=8 align-items="center"
+                    image "assets/districts/crown.png" alt="" width=42 height=42 image-rendering="pixelated"
+                    column flex=1 min-width=0 gap=2
+                      text `Shows won · ${hud.tour.shows_won}/${hud.tour.total * hud.branches.length}` testId="tour-total" font-size=14 font-weight=800 color="#ffda63"
+                      text "Win all six trophies. Each bonus applies everywhere." font-size=12 color="#d7c9f7"
+                  column testId="districts" gap=6 overflow-y="scroll" min-height=0 padding-bottom=3
+                    for b in hud.branches key=b.slot
+                      row class=PixelCard testId=`tour-district-${b.slot}` padding=7 gap=8 align-items="center" border=(b.honored ? "2px solid #ffda63" : (b.current ? "2px solid #52e5ff" : "2px solid #514477"))
+                        image `assets/districts/${b.slot}.png` alt="" width=44 height=44 image-rendering="pixelated" opacity=(b.owned ? 1 : 0.6)
+                        column flex=1 min-width=0 gap=3
+                          row align-items="center" justify-content="space-between" gap=4 flex-wrap="wrap"
+                            text b.name class=Display font-size=20 color=(b.current ? "#76efff" : "#f8f5ff")
+                            text (b.honored ? "WON" : (b.owned ? `${b.tour_stage}/${hud.tour.total}` : `LV ${b.unlock}`)) font-size=12 font-weight=800 color=(b.honored ? "#ffda63" : "#d7c9f7")
+                          text b.reward font-size=12 color=(b.honored ? "#6bff95" : "#d7c9f7")
+                          column height=5 background-color="#0e081f" border-radius=2 overflow="hidden"
+                            column height="100%" width=pct(b.tour_stage, hud.tour.total) background-color=(b.honored ? "#ffda63" : "#52e5ff")
+                  button press=visitBranches testId="tour-branches" class=PixelBtn min-height=44 background-color="#5ee886" border="2px solid #9cffb8"
+                    text "Open or visit a branch" class=Display font-size=20 color="#140d24"
+                else
+                  column testId="tour-items" gap=8 overflow-y="scroll" min-height=0 padding-bottom=3
+                    if panel == "tour-build"
+                      text "Keep this combo active to score on House. Choose one option for each part." font-size=13 font-weight=700 color="#ff94d9"
+                      text hud.tour.recipe testId="tour-requirements" font-size=12 color="#fffaff"
+                    else
+                      text "Book Spotlight to attract fans. Put these games where guests can reach them." font-size=13 color="#89edff"
+                    column display="grid" grid-template-columns="repeat(auto-fill, minmax(102px, 1fr))" gap=8 flex-shrink=0
+                      for r in hud.shop.filter(r => panel == "tour-build" ? r.house_item : r.featured) key=r.id
+                        ShopItem(r=r, pick=choose(`tool place ${r.id}`))
+
+            if panel == "cup"
+              column testId="cup" class=PixelPanel pointer-events="auto" margin-left=drawerLeft margin-right=drawerRight margin-bottom=8 padding=12 gap=8 max-height=sheetHeight overflow-y="scroll" animation=drawerAnim -exact-exit-animation=drawerExit
+                row align-items="center" gap=8
+                  image "assets/ui/trophy.png" alt="" width=28 height=28 image-rendering="pixelated"
+                  column gap=2 flex=1 min-width=0
+                    text hud.league.season testId="cup-season" font-weight=800 font-size=17 color="#ffd23f"
+                    text `${hud.league.cup} · ${hud.league.wins} ${hud.league.wins == 1 ? "win" : "wins"}` font-weight=700 font-size=12 color="#cfc4ea"
+                  button press=closePanel testId="cup-close" aria-label="Close tournament" class=PixelBtn width=44 min-height=44 background-color="#23183d" border="2px solid #7c65b8"
+                    image "assets/ui/act_close.png" alt="" width=18 height=18 image-rendering="pixelated"
+                column padding=10 gap=6 background-color="#0e081a" border="1px solid #4d3d7a" border-radius=4
+                  text `${hud.league.focus} games score 1 per paid play, 2 in a combo.` font-size=13 font-weight=700 color="#f8f5ff"
+                  text `Beat ${hud.league.rival}’s ${hud.league.target} ${hud.league.target == 1 ? "point" : "points"} in 3 minutes of play here. Ties go to the rival.` font-size=12 color="#cfc4ea"
+                  if hud.league.entered
+                    row gap=6 justify-content="space-between" flex-wrap="wrap"
+                      text `You  ${hud.league.score}` class=Tabular testId="cup-score" font-size=14 font-weight=800 color="#6bff95"
+                      text (hud.league.left > 0 ? `${hud.league.left}s` : (hud.league.won ? "VICTORY" : "DEFEAT")) testId="cup-clock" class=Tabular font-size=14 font-weight=800 color="#ffd23f"
+                      text `${hud.league.rival}  ${hud.league.opponent}` class=Tabular font-size=14 font-weight=800 color="#ff88d9"
+                    column height=7 width="100%" background-color="#392850" border-radius=2 overflow="hidden"
+                      column height="100%" width=pct(hud.league.score, hud.league.target + 1) background-color="#6bff95"
+                  text `Prize · ${money(hud.league.cash)} + ${hud.league.tokens} Golden Token${hud.league.tokens == 1 ? "" : "s"} + ${hud.league.tokens * 10} XP` font-size=12 font-weight=800 color="#ffd23f"
+                if not hud.league.entered
+                  button press=run("tournament enter") testId="cup-enter" disabled=(hud.level < 5) class=PixelBtn min-height=44 padding=8 background-color=(hud.level >= 5 ? "#52e5ff" : "#23183d") border="2px solid #52e5ff"
+                    text (hud.level >= 5 ? "Enter tournament · Free" : "Unlock tournaments at LV 5") font-weight=800 font-size=13 color=(hud.level >= 5 ? "#140d24" : "#cfc4ea")
+                else if hud.league.left == 0
+                  button press=run("tournament finish") testId="cup-finish" class=PixelBtn min-height=44 padding=8 background-color="#ffd23f" border="2px solid #fff3a8"
+                    text (hud.league.won ? "Collect prize & advance" : "Next season") font-weight=800 font-size=13 color="#140d24"
+                if hud.league.trophies != ""
+                  text `Trophy case · ${hud.league.trophies}` font-weight=700 font-size=12 color="#ffd23f"
+                if hud.league.next != ""
+                  text `Next · ${hud.league.next}` font-size=12 color="#cfc4ea"
+                text "Rivals are simulated. Seasons rotate after each round." font-size=11 color="#cfc4ea"
+
             if panel == "shop"
               column testId="shop" class=PixelPanel pointer-events="auto" margin-left=drawerLeft margin-right=drawerRight margin-bottom=8 padding=10 padding-bottom=19 gap=(hideScore ? 5 : 8) max-height=sheetHeight position="relative" animation=drawerAnim -exact-exit-animation=drawerExit
                 // Keep the same header and buttons mounted when a fold changes the available height.
@@ -708,17 +1039,51 @@ component ArcadeEmpire
                       text "MORE" class=Display letter-spacing=1 font-size=15 color="#ffda63"
                       image "assets/ui/arrow_up.png" alt="" rotate="180deg" width=14 height=14 image-rendering="pixelated"
 
+            if panel == "plan"
+              column testId="blueprint" class=PixelPanel pointer-events="auto" margin-left=drawerLeft margin-right=drawerRight margin-bottom=8 padding=12 gap=9 max-height=sheetHeight overflow-y="scroll" animation=drawerAnim -exact-exit-animation=drawerExit
+                row align-items="center" gap=8
+                  image "assets/ui/nav_build.png" alt="" width=24 height=24 image-rendering="pixelated"
+                  column flex=1 min-width=0 gap=3
+                    text (hud.testing ? "Test blueprint" : "Empire blueprint") font-size=16 font-weight=800 color="#52e5ff"
+                    text (hud.testing ? "Cleared on leaving this test world." : "One saved layout shared by all branches.") font-size=12 color="#cfc4ea"
+                  button press=closePanel testId="plan-close" aria-label="Close blueprint" class=PixelBtn width=44 min-height=44 background-color="#23183d" border="2px solid #7c65b8"
+                    image "assets/ui/act_close.png" alt="" width=18 height=18 image-rendering="pixelated"
+                column gap=6 padding=10 background-color="#101b37" border="1px solid #42739c" border-radius=4
+                  if hud.plan.saved
+                    text `Saved · ${hud.plan.items} ${hud.plan.items == 1 ? "item" : "items"} · ${hud.plan.floors} ${hud.plan.floors == 1 ? "floor tile" : "floor tiles"}` testId="plan-summary" font-size=14 font-weight=800 color="#f8f5ff"
+                  else
+                    text "Save your current room, then rebuild it in any arcade." font-size=14 font-weight=700 color="#f8f5ff"
+                  text "Reuses matching items at their current levels. Buys missing items, land and finishes. The plan must include every item you own here." font-size=12 color="#cfc4ea"
+                  if hud.plan.saved
+                    if hud.plan.reason != ""
+                      text hud.plan.reason testId="plan-reason" font-size=13 font-weight=700 color="#ffd23f"
+                    else
+                      text `Build cost ${money(hud.plan.price)} · Available ${money(hud.cash)}` testId="plan-cost" class=Tabular font-size=13 font-weight=800 color=(hud.plan.price <= hud.cash ? "#6bff95" : "#ffd23f")
+                if confirmPlan != ""
+                  text (confirmPlan == "replace" ? "Replace the saved blueprint with this layout?" : "Replace this floor, walls and doors? You can undo the build.") font-size=13 font-weight=700 color="#ffd23f"
+                row gap=8 flex-wrap="wrap"
+                  if confirmPlan != "apply"
+                    button press=savePlan testId="plan-save" class=PixelBtn flex=1 min-height=44 padding=8 background-color="#132741" border="2px solid #52e5ff"
+                      text (confirmPlan == "replace" ? "Confirm replace" : (hud.plan.saved ? "Replace plan" : "Save blueprint")) font-size=13 font-weight=800 color="#52e5ff"
+                  if hud.plan.saved and hud.plan.reason == "" and confirmPlan != "replace"
+                    button press=applyPlan testId="plan-apply" disabled=(hud.plan.price > hud.cash) class=PixelBtn flex=1 min-height=44 padding=8 background-color=(hud.plan.price <= hud.cash ? "#6bff95" : "#23183d") border="2px solid #6bff95"
+                      text (confirmPlan == "apply" ? `Confirm ${money(hud.plan.price)}` : "Build here") font-size=13 font-weight=800 color=(hud.plan.price <= hud.cash ? "#140d24" : "#cfc4ea")
+                  if confirmPlan != ""
+                    button press=previewPlan testId="plan-cancel" class=PixelBtn flex=1 min-height=44 padding=8 background-color="#23183d" border="2px solid #7c65b8"
+                      text "Cancel" font-size=13 font-weight=800 color="#f8f5ff"
+
             if panel == "build"
               column testId="build" class=PixelPanel pointer-events="auto" margin-left=drawerLeft margin-right=drawerRight margin-bottom=8 padding=10 gap=8 max-height=sheetHeight overflow-y="scroll" position="relative" animation=drawerAnim -exact-exit-animation=drawerExit
                 SheetHeader(title="Build", icon="assets/ui/nav_build.png", accent="#8edaff", id="build", close=closePanel, compact=false)
                 row gap=8 align-items="center"
-                  text "Drag a floor onto grass to buy land and expand." font-size=12 color="#e0d6ff" flex=1
+                  text (hud.floor_tiles < 2 ? "Lay two free Purple Checker tiles side by side on owned land." : "Drag a floor onto grass to buy land and expand.") font-size=12 color="#e0d6ff" flex=1
                   text `${hud.floor_tiles} floor · ${hud.owned_tiles} land` class=Tabular font-size=12 font-weight=700 color="#89edff"
                 row gap=6 flex-wrap="wrap"
                   IconToolButton(iconOnly=false, label=`Land ${money(hud.land_price)}`, icon="assets/ui/tool_land.png", id="build-land", on=(hud.tool == "land"), pick=choose("tool land"))
                   IconToolButton(iconOnly=false, label="Remove floor", icon="assets/ui/tool_erase.png", id="build-erase", on=(hud.tool == "erase"), pick=choose("tool erase"))
                   IconToolButton(iconOnly=false, label="Wall", icon="assets/ui/tool_wall.png", id="build-wall", on=(hud.tool == "wall"), pick=choose("tool wall"))
                   IconToolButton(iconOnly=false, label="Door", icon="assets/ui/tool_door.png", id="build-door", on=(hud.tool == "door"), pick=choose("tool door"))
+                  IconToolButton(iconOnly=false, label="Blueprint", icon="assets/ui/nav_build.png", id="build-blueprint", on=false, pick=previewPlan)
                   if hud.can_undo
                     IconToolButton(iconOnly=false, label="Undo", icon="assets/ui/act_undo.png", id="build-undo", on=false, pick=run("undo"))
                 text "FLOORS" class=Display font-size=21 letter-spacing=1 color="#8edaff"
@@ -741,10 +1106,10 @@ component ArcadeEmpire
                     image "assets/ui/crown.png" alt="" width=18 height=18 image-rendering="pixelated"
                     text tokens(hud.golden_tokens) class=Tabular font-size=13 font-weight=800 color="#ffda63"
                   row testId="boosts-bar" gap=6 flex-wrap="wrap"
-                    button press=runSuccess("boost income_2x") disabled=(hud.golden_tokens < 5) testId="boost-income" aria-label="Double cash for 5 minutes for 5 Golden Tokens" class=PixelBtn flex=1 min-height=44 padding-top=6 padding-bottom=6 padding-left=8 padding-right=8 border=(hud.golden_tokens >= 5 ? "2px solid #9cffb8" : "2px solid #4d3d7a") background-color=(hud.golden_tokens >= 5 ? "#264f3b" : "#19112b")
+                    button press=runSuccess("boost income_2x") disabled=(hud.golden_tokens < 5) testId="boost-income" aria-label="Double cash for 2 minutes for 5 Golden Tokens" class=PixelBtn flex=1 min-height=44 padding-top=6 padding-bottom=6 padding-left=8 padding-right=8 border=(hud.golden_tokens >= 5 ? "2px solid #9cffb8" : "2px solid #4d3d7a") background-color=(hud.golden_tokens >= 5 ? "#264f3b" : "#19112b")
                       row gap=5 align-items="center"
                         image "assets/ui/sparkle.png" alt="" width=16 height=16 image-rendering="pixelated"
-                        text (hud.boost_2x_left > 0 ? `2x Active (${mins(hud.boost_2x_left)})` : "2x Cash 5m · 5") class=Tabular font-size=12 font-weight=800 color=(hud.golden_tokens >= 5 ? "#6bff95" : "#a89bc9")
+                        text (hud.boost_2x_left > 0 ? `2x Active (${mins(hud.boost_2x_left)})` : "2x Cash 2m · 5") class=Tabular font-size=12 font-weight=800 color=(hud.golden_tokens >= 5 ? "#6bff95" : "#a89bc9")
                     button press=runSuccess("boost fever_now") disabled=(hud.golden_tokens < 3 or hud.fever.active) testId="boost-fever" aria-label="Trigger Fever Rush now for 3 Golden Tokens" class=PixelBtn flex=1 min-height=44 padding-top=6 padding-bottom=6 padding-left=8 padding-right=8 border=(hud.golden_tokens >= 3 and not hud.fever.active ? "2px solid #ff4fd8" : "2px solid #4d3d7a") background-color=(hud.golden_tokens >= 3 and not hud.fever.active ? "#4d174c" : "#19112b")
                       row gap=5 align-items="center"
                         image "assets/ui/bolt.png" alt="" width=16 height=16 image-rendering="pixelated"
@@ -759,45 +1124,62 @@ component ArcadeEmpire
                   button press=setManageTab("overview") aria-pressed=(manageTab == "overview") testId="tab-manage-overview" class=PixelBtn flex=1 min-height=44 padding=6 border=(manageTab == "overview" ? "2px solid #ffd23f" : "2px solid #7c65b8") background-color=(manageTab == "overview" ? "#ffd23f" : "#23183d")
                     text "Overview" font-size=12 font-weight=800 color=(manageTab == "overview" ? "#140d24" : "#f8f5ff")
                   button press=setManageTab("combos") aria-pressed=(manageTab == "combos") testId="tab-manage-combos" class=PixelBtn flex=1 min-height=44 padding=6 border=(manageTab == "combos" ? "2px solid #ff4fd8" : "2px solid #7c65b8") background-color=(manageTab == "combos" ? "#ff4fd8" : "#23183d")
-                    text `Combos ${hud.combos_found}/${hud.combos_total}` class=Tabular font-size=12 font-weight=800 color=(manageTab == "combos" ? "#140d24" : "#f8f5ff")
+                    text "Combos" font-size=12 font-weight=800 color=(manageTab == "combos" ? "#140d24" : "#f8f5ff")
+                  button press=setManageTab("themes") aria-pressed=(manageTab == "themes") testId="tab-manage-themes" class=PixelBtn flex=1 min-height=44 padding=6 border=(manageTab == "themes" ? "2px solid #52e5ff" : "2px solid #7c65b8") background-color=(manageTab == "themes" ? "#52e5ff" : "#23183d")
+                    text "Themes" font-size=12 font-weight=800 color=(manageTab == "themes" ? "#140d24" : "#f8f5ff")
                   button press=setManageTab("franchise") aria-pressed=(manageTab == "franchise") testId="tab-manage-franchise" class=PixelBtn flex=1 min-height=44 padding=6 border=(manageTab == "franchise" ? "2px solid #6bff95" : "2px solid #7c65b8") background-color=(manageTab == "franchise" ? "#6bff95" : "#23183d")
-                    text `Branch #${hud.franchise.location}` class=Tabular font-size=12 font-weight=800 color=(manageTab == "franchise" ? "#140d24" : "#f8f5ff")
+                    text "Branch" font-size=12 font-weight=800 color=(manageTab == "franchise" ? "#140d24" : "#f8f5ff")
 
                 if manageTab == "overview"
+                  row gap=6
+                    button press=show("tour") testId="manage-tour" class=PixelBtn flex=1 min-width=0 min-height=44 padding=4 background-color="#321f50" border="2px solid #ffda63"
+                      row gap=4 align-items="center"
+                        image (hud.tour.complete ? "assets/districts/crown.png" : `assets/districts/${hud.tour.slot}.png`) alt="" width=26 height=26 image-rendering="pixelated"
+                        text (hud.tour.ready ? "Claim show" : "District Tour") class=Display font-size=19 color="#ffda63"
+                    button press=show("cup") testId="manage-cup" class=PixelBtn flex=1 min-width=0 min-height=44 padding=4 background-color="#132741" border="2px solid #52e5ff"
+                      row gap=5 align-items="center"
+                        image "assets/ui/trophy.png" alt="" width=18 height=18 image-rendering="pixelated"
+                        text (hud.level < 5 ? "Cups · LV 5" : hud.league.cup) class=Display font-size=19 color="#52e5ff"
                   column padding=7 gap=4 border-radius=4 background-color="#100c29" border="1px solid #514477"
                     row gap=4 align-items="center" justify-content="space-between" flex-wrap="wrap"
                       text `${hud.items} ${hud.items == 1 ? "item" : "items"} · ${hud.served} ${hud.served == 1 ? "guest" : "guests"} served` testId="manage-totals" class=Tabular font-size=13 font-weight=700 color="#f8f5ff"
                       text `${hud.floor_tiles} floor · ${hud.owned_tiles} land` class=Tabular font-size=12 font-weight=700 color="#89edff"
                     text `Upkeep ${money(hud.upkeep)} and wages ${money(hud.wages)} a minute` testId="manage-costs" class=Tabular font-size=13 color="#cfc4ea"
                     text `Combos active: ${hud.combos_active} · Codex bonus: +${hud.combos_bonus_pct}% pay` class=Tabular font-size=12 font-weight=700 color="#ff4fd8"
-                  row gap=8 flex-wrap="wrap"
-                    button press=run("repair all") testId="manage-repair-all" disabled=(not hud.has_worn) class=PixelBtn flex=1 min-height=44 padding=10 border=(not hud.has_worn ? "2px solid #4d3d7a" : "2px solid #ffd23f") background-color=(not hud.has_worn ? "#19112b" : "#6d2ee6")
-                      row gap=6 align-items="center" justify-content="center"
-                        image "assets/ui/act_repair.png" alt="" width=18 height=18 image-rendering="pixelated"
-                        text (not hud.has_worn ? "Nothing to repair" : (hud.repair_all == 0 ? "Repair all FREE" : `Repair all ${money(hud.repair_all)}`)) class=Tabular font-size=13 font-weight=700 color=(not hud.has_worn ? "#a89bc9" : "#ffffff")
-                    button press=run("undo") testId="manage-undo" disabled=(not hud.can_undo) class=PixelBtn flex=1 min-height=44 padding=10 border=(hud.can_undo ? "2px solid #7c65b8" : "2px solid #4d3d7a") background-color=(hud.can_undo ? "#23183d" : "#19112b")
-                      row gap=6 align-items="center" justify-content="center"
-                        image "assets/ui/act_undo.png" alt="" width=18 height=18 image-rendering="pixelated"
-                        text "Undo last build" font-size=13 font-weight=700 color=(hud.can_undo ? "#f8f5ff" : "#a89bc9")
+                  column padding=10 gap=5 border-radius=4 background-color="#0e081a" border="1px solid #4d3d7a"
+                    text hud.queue_status testId="manage-queue" font-size=13 font-weight=800 color="#ffd23f"
+                    text `Last 60s · ${hud.guest_feedback}` testId="manage-feedback" font-size=12 color="#f8f5ff"
+                    text "An angry face above a machine means the line is full." font-size=11 color="#cfc4ea"
+                    button press=choose("profit map") testId="manage-profit" aria-pressed=hud.heatmap class=PixelBtn min-height=44 padding=8 border="2px solid #52e5ff" background-color="#1d2b4f"
+                      text (hud.heatmap ? "Hide profit map" : "Show profit map") font-size=13 font-weight=800 color="#52e5ff"
+                    text "Machine net is sales less upkeep, before wages." font-size=11 color="#cfc4ea"
+                  button press=run("undo") testId="manage-undo" disabled=(not hud.can_undo) class=PixelBtn width="100%" min-height=44 padding=10 border=(hud.can_undo ? "2px solid #7c65b8" : "2px solid #4d3d7a") background-color=(hud.can_undo ? "#23183d" : "#19112b")
+                    row gap=6 align-items="center" justify-content="center"
+                      image "assets/ui/act_undo.png" alt="" width=18 height=18 image-rendering="pixelated"
+                      text "Undo last build" font-size=13 font-weight=700 color=(hud.can_undo ? "#f8f5ff" : "#a89bc9")
                   column testId="test-worlds" padding=7 gap=6 border-radius=4 background-color="#0e081a" border="1px solid #4d3d7a"
                     row justify-content="space-between" align-items="center"
                       text "TEST ARCADES" class=Display font-size=18 color="#52e5ff" letter-spacing=0.6
-                      text "Ready to play" font-size=11 color="#cfc4ea"
+                      text "Career stays saved" font-size=11 color="#cfc4ea"
                     row gap=6 flex-wrap="wrap"
-                      button press=loadPreset("starter") testId="preset-starter" aria-label="Load fresh starter arcade" class=PixelBtn flex=1 min-height=44 padding=8 border="2px solid #7c65b8" background-color="#23183d"
-                        text "Fresh" font-size=12 font-weight=800 color="#cfc4ea"
+                      button press=loadPreset("starter") testId="preset-starter" aria-label="Try empty test world" class=PixelBtn flex=1 min-height=44 padding=8 border="2px solid #7c65b8" background-color="#23183d"
+                        text "Empty" font-size=12 font-weight=800 color="#cfc4ea"
                       button press=loadPreset("small") testId="preset-small" aria-label="Load Small decorated test arcade" class=PixelBtn flex=1 min-height=44 padding=8 border="2px solid #52e5ff" background-color="#1d2b4f"
                         text "Small" font-size=12 font-weight=800 color="#52e5ff"
                       button press=loadPreset("medium") testId="preset-medium" aria-label="Load Medium decorated test arcade" class=PixelBtn flex=1 min-height=44 padding=8 border="2px solid #ffd23f" background-color="#3a2914"
                         text "Medium" font-size=12 font-weight=800 color="#ffd23f"
                       button press=loadPreset("large") testId="preset-large" aria-label="Load Large decorated test arcade" class=PixelBtn flex=1 min-height=44 padding=8 border="2px solid #ff4fd8" background-color="#40174a"
                         text "Large" font-size=12 font-weight=800 color="#ff4fd8"
+                    button press=loadPreset("festival") testId="preset-festival" aria-label="Try the level 25 Festival arcade" class=PixelBtn min-height=44 padding=6 border="2px solid #6bff95" background-color="#123824"
+                      text "Festival · LV 25 finale" class=Display font-size=19 color="#6bff95"
 
                 if manageTab == "combos"
                   column testId="combo-codex" gap=6
                     row justify-content="space-between" align-items="center"
-                      text "COMBO CODEX" class=Display font-size=22 color="#ff4fd8"
+                      text `CODEX · ${hud.combos_found}/${hud.combos_total}` class=Display font-size=22 color="#ff4fd8"
                       text `+${hud.combos_bonus_pct}% permanent pay` class=Tabular font-size=12 font-weight=800 color="#6bff95"
+                    if hud.combos_found > 0
+                      text "Measure from one of the first items, edge to edge. Diagonals count. Each slot needs its own item." font-size=12 color="#cfc4ea"
                     for c in hud.combos key=c.id
                       row class=PixelCard padding=8 gap=8 align-items="center" border=(c.active ? "2px solid #6bff95" : (c.discovered ? "2px solid #ff4fd8" : "2px solid #4d3d7a")) background-color=(c.discovered ? "#23183d" : "#19112b")
                         image (c.discovered ? "assets/ui/combo_link.png" : "assets/ui/lock.png") alt="" width=20 height=20 image-rendering="pixelated"
@@ -806,7 +1188,42 @@ component ArcadeEmpire
                             text (c.discovered ? c.name : "???") font-size=13 font-weight=800 color=(c.discovered ? "#ffd23f" : "#a89bc9")
                             if c.active
                               text "ACTIVE" font-size=10 font-weight=800 color="#140d24" background-color="#6bff95" padding-left=5 padding-right=5 border-radius=2
+                          if c.discovered
+                            text c.recipe font-size=12 color="#f8f5ff"
                           text (c.discovered ? c.bonus : c.riddle) font-size=11 color=(c.discovered ? "#6bff95" : "#cfc4ea")
+
+                if manageTab == "themes"
+                  column testId="themes-panel" gap=6
+                    row gap=6 align-items="center"
+                      column flex=1 min-width=0 gap=2
+                        text hud.theme_name testId="current-theme" font-size=15 font-weight=800 color="#52e5ff"
+                        text `${tokens(hud.golden_tokens)} · ${hud.theme_games} ${hud.theme_games == 1 ? "game" : "games"} boosted` testId="theme-boosts" class=Tabular font-size=12 font-weight=700 color="#ffd23f"
+                      if hud.theme_name != "Original"
+                        button press=equipTheme("default") testId="theme-default" class=PixelBtn min-height=44 padding=8 border="2px solid #7c65b8" background-color="#23183d"
+                          text "Use original" font-size=12 font-weight=700 color="#f8f5ff"
+                    text "Keep themes across branches and switch for free. Half your guests favor matching games. Place decor on a shared edge with no wall to earn the bonus." font-size=12 color="#cfc4ea"
+                    for t in hud.themes key=t.id
+                      column class=PixelCard padding=9 gap=6 border-width=2 border-style="solid" border-color=(t.active ? t.accent : "#4d3d7a") background-color=(t.active ? "#322059" : "#19112b")
+                        row gap=8 align-items="center"
+                          image `assets/thumbs/theme_${t.id}.png` alt="" width=38 height=38 image-rendering="pixelated"
+                          column flex=1 min-width=0 gap=3
+                            text t.name font-size=14 font-weight=800 color=t.accent
+                            if t.requirement != ""
+                              text t.requirement font-size=11 font-weight=700 color="#cfc4ea"
+                            else if not t.available
+                              text `Need ${tokens(t.cost - hud.golden_tokens)} more` font-size=11 font-weight=700 color="#ffd23f"
+                          if t.active
+                            text "EQUIPPED" font-size=11 font-weight=800 color=t.accent
+                          else if confirmTheme != t.id
+                            button press=pickTheme(t.id, t.owned) testId=`theme-${t.id}` disabled=(not t.available) aria-label=(t.owned ? `Equip ${t.name}` : `Unlock ${t.name} for ${tokens(t.cost)}`) class=PixelBtn padding=8 min-height=44 min-width=74 border-width=2 border-style="solid" border-color=(t.available ? t.accent : "#4d3d7a") background-color=(t.available ? t.accent : "#23183d")
+                              text (t.owned ? "Equip" : tokens(t.cost)) class=Tabular font-size=12 font-weight=800 color=(t.available ? "#140d24" : "#cfc4ea")
+                        text t.description font-size=12 color="#f8f5ff"
+                        if confirmTheme == t.id and not t.owned
+                          row gap=6 align-items="center"
+                            button press=pickTheme("", false) testId="theme-cancel" class=PixelBtn padding=8 min-height=44 border="2px solid #7c65b8" background-color="#23183d"
+                              text "Cancel" font-size=12 font-weight=700 color="#f8f5ff"
+                            button press=equipTheme(t.id) testId="theme-confirm" disabled=(not t.available) class=PixelBtn flex=1 padding=8 min-height=44 border="2px solid #fff3a8" background-color="#ffd23f"
+                              text `Buy & equip · ${tokens(t.cost)}` font-size=12 font-weight=800 color="#140d24"
 
                 if manageTab == "franchise"
                   column testId="franchise-panel" gap=8
@@ -815,12 +1232,47 @@ component ArcadeEmpire
                         image "assets/ui/crown.png" alt="" width=22 height=22 image-rendering="pixelated"
                         text `Branch #${hud.franchise.location}` class=Display font-size=22 color="#ffd23f"
                       text `${stars(hud.franchise.stars)} (+${hud.franchise.bonus_pct}%)` class=Tabular font-size=12 font-weight=800 color="#6bff95"
-                    column padding=10 gap=4 border-radius=4 background-color="#0e081a" border="1px solid #4d3d7a"
-                      text `Lifetime earnings: ${money(hud.franchise.lifetime)}` class=Tabular font-size=13 font-weight=700 color="#f8f5ff"
-                      text `Resetting now earns +${stars(hud.franchise.pending_stars)} for +${hud.franchise.next_bonus_pct}% total permanent pay.` class=Tabular font-size=12 color="#cfc4ea"
-                      text "Keeps Combo Codex, Golden Tokens, Stars, and lifetime milestones." font-size=11 color="#52e5ff"
-                    button press=runSuccess("franchise") disabled=(not canFranchise) testId="btn-franchise" class=PixelBtn width="100%" min-height=44 padding=10 border=(canFranchise ? "2px solid #9cffb8" : "2px solid #4d3d7a") background-color=(canFranchise ? "#5ee886" : "#19112b")
-                      text (canFranchise ? `Open Branch #${hud.franchise.location + 1} (+${stars(hud.franchise.pending_stars)})` : (hud.franchise.unlocked ? "Earn more lifetime cash for your next Star" : "Reach LV 10 or $150K lifetime to expand")) font-size=13 font-weight=800 color=(canFranchise ? "#140d24" : "#a89bc9")
+                    column padding=8 gap=4 border-radius=4 background-color="#0e081a" border="1px solid #4d3d7a"
+                      text `Lifetime earnings ${money(hud.franchise.lifetime)}` class=Tabular font-size=13 font-weight=700 color="#f8f5ff"
+                      text (canFranchise ? `Open a new arcade for +${stars(hud.franchise.pending_stars)} · +${hud.franchise.next_bonus_pct}% total pay` : (hud.franchise.unlocked ? "Earn more lifetime cash for another Star." : "Reach LV 10 and $150K lifetime to expand.")) font-size=12 font-weight=700 color="#ffd23f"
+                      text "Each arcade keeps its own cash, staff and layout. Visit to collect passive income. Stars, tokens, themes and the Codex travel with you." font-size=11 color="#cfc4ea"
+                    for b in hud.branches key=b.slot
+                      column class=PixelCard padding=9 gap=6 border=(b.current ? "2px solid #52e5ff" : "2px solid #4d3d7a") background-color=(b.current ? "#112943" : "#19112b")
+                        if confirmBranch == b.slot
+                          row gap=6 align-items="center"
+                            text `Start ${b.name} at LV 1 with $600? Your arcade stays open.` flex=1 min-width=0 font-size=12 font-weight=700 color="#ffd23f"
+                            button press=setManageTab("franchise") testId="cancel-branch" class=PixelBtn min-height=44 padding=7 background-color="#23183d" border="2px solid #7c65b8"
+                              text "Stay" font-size=12 font-weight=800 color="#ffffff"
+                            button press=branchAction(b.slot, false) testId=(b.slot == 1 ? "btn-franchise" : `branch-${b.slot}`) class=PixelBtn min-height=44 padding=7 background-color="#5ee886" border="2px solid #9cffb8"
+                              text "Confirm" font-size=12 font-weight=800 color="#140d24"
+                        else
+                          row gap=6 align-items="center"
+                            column flex=1 min-width=0 gap=3
+                              text b.name testId=`district-${b.slot}` font-size=14 font-weight=800 color=(b.current ? "#52e5ff" : "#f8f5ff")
+                              text b.specialty font-size=11 color="#cfc4ea"
+                              if b.owned
+                                text `LV ${b.level} · ${money(b.cash)} · ${b.honored ? "Trophy" : `Tour ${b.tour_stage}/${hud.tour.total}`}${b.banked > 0 ? " · +" + money(b.banked) + " waiting" : ""}` font-size=11 font-weight=700 color="#6bff95"
+                            if b.current
+                              text "HERE" font-size=11 font-weight=800 color="#52e5ff"
+                            else
+                              button press=branchAction(b.slot, b.owned) testId=(b.slot == 1 ? "btn-franchise" : `branch-${b.slot}`) disabled=(not b.available) class=PixelBtn min-height=44 min-width=86 padding=8 background-color=(b.available ? "#5ee886" : "#23183d") border=(b.available ? "2px solid #9cffb8" : "2px solid #4d3d7a")
+                                text (b.owned ? "Visit" : (b.available ? "Open" : `LV ${b.unlock}`)) font-size=12 font-weight=800 color=(b.available ? "#140d24" : "#cfc4ea")
+
+            if not sheetOpen and hud.tool == "inspect" and not hud.heatmap and (hud.testing or hud.league.entered or tourLive)
+              row margin-left=drawerLeft margin-right=drawerRight margin-bottom=8 gap=8 justify-content="center"
+                if hud.testing
+                  button press=choose("return career") testId="return-career" aria-label="Test arcade · Return to my arcade" pointer-events="auto" class=PixelBtn padding=8 min-height=44 background-color="#3a2914" border="2px solid #ffd23f"
+                    text (hud.league.entered or tourLive ? "Exit test" : "Test arcade · Return to my arcade") class=Display font-size=18 color="#ffd23f"
+                if tourLive
+                  button press=show("tour") testId="tour-live" aria-label=`District Tour · ${hud.tour.name}` pointer-events="auto" class=PixelBtn padding=7 min-height=44 min-width=0 background-color="#28183e" border="2px solid #ffda63"
+                    row align-items="center" gap=5
+                      image `assets/districts/${hud.tour.slot}.png` alt="" width=24 height=24 image-rendering="pixelated"
+                      text (hud.tour.ready ? "Claim show" : (hud.tour.route == 0 ? "Book a show" : (tourHint != "" ? tourHint : `${hud.tour.route == 1 ? hud.tour.collection : "House"} · ${hud.tour.points}/${hud.tour.target}`))) testId="tour-status" class=Display font-size=18 color="#ffda63"
+                if hud.league.entered
+                  button press=show("cup") testId="cup-live" aria-label=`${hud.league.season} · Open tournament` pointer-events="auto" class=PixelBtn padding=8 min-width=0 min-height=44 background-color="#21133c" border="2px solid #52e5ff"
+                    row gap=6 align-items="center"
+                      image "assets/ui/trophy.png" alt="" width=18 height=18 image-rendering="pixelated"
+                      text (hud.league.left > 0 ? `${hud.league.score} vs ${hud.league.opponent} · ${hud.league.left}s` : (hud.league.won ? "Claim prize" : "See results")) class=Display font-size=18 color="#52e5ff"
 
             row testId="nav" flex-shrink=0 pointer-events="none" padding-top=2 padding-left=drawerLeft padding-right=drawerRight padding-bottom="calc(var(--exact-safe-area-inset-bottom) + 10px)" gap=8 justify-content="center"
               NavButton(label="Build", compact=compactKeys, accent="#86c3ff", icon="assets/ui/nav_build.png", id="nav-build", on=(panel == "build"), still=still, pick=show("build"))
@@ -864,7 +1316,7 @@ component ArcadeEmpire
                     column testId="start-presets" width=(shortWide ? "54%" : "100%") gap=6 align-items="center"
                       row gap=10 align-items="center"
                         row width=32 height=2 background-color="#846cbb"
-                        text "TEST ARCADES" class=Display font-size=19 letter-spacing=2 color="#e2d9ff" text-shadow="0 2px 0 #100a22"
+                        text "TEST ARCADES · CAREER SAVED" class=Display font-size=16 letter-spacing=0.5 color="#e2d9ff" text-shadow="0 2px 0 #100a22"
                         row width=32 height=2 background-color="#846cbb"
                       row gap=8 width="100%"
                         PresetKey(size="small", label="Small", accent="#79efff", pick=loadPreset("small"))
@@ -925,6 +1377,30 @@ component GoalBanner
                 image "assets/ui/crown.png" alt="" width=14 height=14 image-rendering="pixelated"
                 text `${g.reward_tokens}` class=Tabular font-size=12 font-weight=800 color="#261343"
 
+component TourRoute
+  props
+    id: string
+    title: string
+    detail: string
+    accent: string
+    fill: string
+    score: number
+    target: number
+    active: bool
+    missing: bool
+    locked: bool
+    pick: action
+  view
+    button press=pick testId=`tour-${id}` disabled=(active or locked) aria-pressed=active aria-label=`${active ? "Playing" : "Book"} ${title}, ${score} of ${target}. ${detail}` class=PixelBtn padding=9 border="2px solid #645198" border-color=(active ? accent : "#715ca3") background-color=(active ? fill : "#21173e")
+      column width="100%" gap=5
+        row justify-content="space-between" align-items="center" gap=4
+          text title class=Display font-size=20 flex=1 min-width=0 color=accent
+          text `${score}/${target}` testId=`tour-score-${id}` class=Tabular font-size=12 font-weight=800 color="#fffaff"
+          text (locked ? "LOCKED" : (not active ? "BOOK" : (score >= target ? "WON" : (missing ? "PAUSED" : "LIVE")))) font-size=11 font-weight=800 color=(locked ? "#cfc4ea" : (active ? (missing and score < target ? "#ffda63" : "#6bff95") : accent)) padding-left=4
+        column height=6 background-color="#0e081f" border-radius=2 overflow="hidden"
+          column height="100%" width=pct(score, target) background-color=accent
+        text detail font-size=12 color="#f8f5ff"
+
 component SheetHeader
   props
     title: string
@@ -950,7 +1426,7 @@ component ShopItem
     r: ShopRow
     pick: action
   view
-    button press=pick disabled=r.locked testId=`shop-${r.id}` aria-label=(r.locked ? `${r.name}, unlocks at level ${r.level}` : `${r.name}, ${money(r.price)}`) class=PixelBtn padding=0 min-height=142 border=(r.active ? "2px solid #ffda63" : (r.combo_hint ? "2px solid #ff76cc" : (r.locked ? "2px solid #514477" : "2px solid #8f74db"))) background-color=(r.locked ? "#21183c" : "#352456")
+    button press=pick disabled=r.locked testId=`shop-${r.id}` aria-label=(r.locked ? `${r.name}, unlocks at level ${r.level}` : (r.id == "cabinet_retro" and r.price == 0 ? "Free Retro Cabinet loaner, no resale value" : `${r.name}, ${money(r.price)}`)) class=PixelBtn padding=0 min-height=142 border=(r.active ? "2px solid #ffda63" : (r.combo_hint ? "2px solid #ff76cc" : (r.locked ? "2px solid #514477" : "2px solid #8f74db"))) background-color=(r.locked ? "#21183c" : "#352456")
       column gap=3 align-items="center" width="100%" height="100%" box-sizing="border-box" padding=5
         column width="100%" height=64 flex-shrink=0 border-radius=3 background-color="#130e2b" background-image=(r.locked ? "linear-gradient(180deg, #110d27, #251c42)" : "linear-gradient(180deg, #17113c, #563497)") align-items="center" justify-content="center" position="relative" overflow="hidden"
           row position="absolute" left=0 right=0 bottom=0 height=14 background-image="repeating-linear-gradient(90deg, #9066fe44 0 1px, transparent 1px 12px)" border-top="1px solid #9262e577"

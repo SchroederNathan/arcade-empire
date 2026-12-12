@@ -6,6 +6,7 @@ import { generateFurnishings } from './furnishings.mjs';
 import { generateFx } from './fx.mjs';
 import { MAX_SIZE, pack, refusal } from './pack.mjs';
 import { generatePeople } from './people.mjs';
+import { generateThemes } from './themes.mjs';
 import { generateWalls } from './walls.mjs';
 import { generateWorld } from './world.mjs';
 
@@ -13,7 +14,7 @@ const catalog = JSON.parse(readFileSync(resolve(import.meta.dir, '../../items.js
 const OUTLINE = [26, 16, 38, 255];
 
 const sprites = new Map();
-for (const generate of [generateFurnishings, generateFloors, generateWalls, generatePeople, generateFx, generateWorld]) {
+for (const generate of [generateFurnishings, generateFloors, generateThemes, generateWalls, generatePeople, generateFx, generateWorld]) {
   generate((name, canvas) => {
     if (sprites.has(name)) throw new Error(`${name} is written twice`);
     sprites.set(name, canvas.image());
@@ -52,7 +53,7 @@ test('every sprite the catalog and the scene name is generated', () => {
       expect(sprites.has(`world/car_${colour}.${rot}`)).toBe(true);
     }
   }
-  for (const name of ['floors/neon_grid', 'ground/grass', 'ground/lot', 'ui/tile_ok', 'ui/tile_combo', 'world/mat', 'world/lip_grass_s', 'world/lip_grass_s.1', 'world/lip_grass_e', 'world/lip_grass_e.1', 'world/lip_paver_s', 'world/lip_paver_e', 'world/lip_road_s', 'world/lip_road_e', 'world/tree_a', 'world/bench_out', 'world/bench_out_e', 'fx/coin', 'fx/coin.3', 'fx/sparkle', 'fx/wrench', 'fx/no_prizes']) expect(sprites.has(name)).toBe(true);
+  for (const name of ['floors/neon_grid', 'ground/grass', 'ground/lot', 'ui/tile_ok', 'ui/tile_combo', 'world/mat', 'world/lip_grass_s', 'world/lip_grass_s.1', 'world/lip_grass_e', 'world/lip_grass_e.1', 'world/lip_paver_s', 'world/lip_paver_e', 'world/lip_road_s', 'world/lip_road_e', 'world/tree_a', 'world/bench_out', 'world/bench_out_e', 'fx/coin', 'fx/coin.3', 'fx/sparkle', 'fx/no_prizes']) expect(sprites.has(name)).toBe(true);
 });
 
 test('animation frames count up from 0 with no gap', () => {
@@ -62,7 +63,11 @@ test('animation frames count up from 0 with no gap', () => {
     if (match) groups.set(match[1], [...(groups.get(match[1]) ?? []), Number(match[2])]);
   }
   for (const [group, frames] of groups) expect(`${group}: ${frames.sort((a, b) => a - b)}`).toBe(`${group}: ${frames.map((_, i) => i)}`);
-  for (const staff of ['technician', 'host', 'cashier', 'cleaner', 'manager']) {
+  const { perks } = JSON.parse(readFileSync(resolve(import.meta.dir, '../../perks.json'), 'utf8'));
+  const roles = perks.filter((perk) => perk.kind === 'staff').map((perk) => perk.id);
+  const workers = [...groups.keys()].filter((name) => name.endsWith('/work.0')).map((name) => name.split('/')[1]);
+  expect(workers.sort()).toEqual(roles.sort());
+  for (const staff of roles) {
     expect(groups.get(`people/${staff}/walk.0`).length).toBe(4);
     expect(groups.get(`people/${staff}/work.1`).length).toBe(2);
   }

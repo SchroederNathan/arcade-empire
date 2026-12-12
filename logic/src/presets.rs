@@ -1,4 +1,4 @@
-//! Ready-made decorated test arcades in three scales (`Small`, `Medium`, `Large`) plus `Starter`.
+//! Ready-made test arcades, from the empty starter room to the Old Town festival.
 //! Every preset builds strictly through `Arcade::apply` and `Arcade::manage` so every room,
 //! doorway, combo, machine, and save obeys the exact gameplay rules.
 use crate::arcade::Arcade;
@@ -20,10 +20,11 @@ pub enum Preset {
     Small,
     Medium,
     Large,
+    Festival,
 }
 
 impl Preset {
-    pub const ALL: [Self; 4] = [Self::Starter, Self::Small, Self::Medium, Self::Large];
+    pub const ALL: [Self; 5] = [Self::Starter, Self::Small, Self::Medium, Self::Large, Self::Festival];
 
     pub fn parse(name: &str) -> Option<Self> {
         match name {
@@ -31,6 +32,7 @@ impl Preset {
             "small" => Some(Self::Small),
             "medium" => Some(Self::Medium),
             "large" => Some(Self::Large),
+            "festival" => Some(Self::Festival),
             _ => None,
         }
     }
@@ -41,6 +43,7 @@ impl Preset {
             Self::Small => "small",
             Self::Medium => "medium",
             Self::Large => "large",
+            Self::Festival => "festival",
         }
     }
 
@@ -50,6 +53,7 @@ impl Preset {
             Self::Small => "Loaded Small test arcade (10x10).",
             Self::Medium => "Loaded Medium test arcade (18x16).",
             Self::Large => "Loaded Large test arcade (32x30).",
+            Self::Festival => "Old Town finale. Pick a route in Tour.",
         }
     }
 
@@ -64,7 +68,7 @@ impl Preset {
             Self::Starter => base,
             Self::Small => (base * 0.82).clamp(0.45, 1.15),
             Self::Medium => (base * 0.56).clamp(0.35, 0.85),
-            Self::Large => (base * 0.34).clamp(0.26, 0.52),
+            Self::Large | Self::Festival => (base * 0.34).clamp(0.26, 0.52),
         }
     }
 }
@@ -299,12 +303,6 @@ impl<'a> Builder<'a> {
                 &mut dice,
             );
         }
-        let ids: Vec<u32> = self.arcade.objects.iter().map(|placed| placed.id).collect();
-        for id in ids {
-            if let Some(placed) = self.arcade.objects.get_mut(id) {
-                placed.condition = 1.0;
-            }
-        }
         self.arcade.cash = cash;
         self.arcade.golden_tokens = golden_tokens;
         self.arcade.hype.charge = hype.clamp(0.0, 99.0);
@@ -318,10 +316,12 @@ impl<'a> Builder<'a> {
             .arcade
             .estimated_income_per_minute(self.catalog, self.perks)
             .max(0);
-        self.arcade.ledger.last_operating_income = self.arcade.ledger.base_income_per_minute;
         self.arcade.ledger.last_operating_expense =
             self.arcade.upkeep_per_minute(self.catalog)
                 + crate::perks::wages(self.perks, &self.arcade.perks);
+        // The estimate is already net. The HUD subtracts expenses from gross.
+        self.arcade.ledger.last_operating_income =
+            self.arcade.ledger.base_income_per_minute + self.arcade.ledger.last_operating_expense;
         self.arcade.xp = 0.0;
         for lane in 0..goals::LANES {
             if let Some(state) = self.arcade.board.lanes.get_mut(lane) {
@@ -353,7 +353,7 @@ pub fn build_checked(
         },
         Preset::Small => build_small(catalog, tuning, perks, combos),
         Preset::Medium => build_medium(catalog, tuning, perks, combos),
-        Preset::Large => build_large(catalog, tuning, perks, combos),
+        Preset::Large | Preset::Festival => build_large(preset, catalog, tuning, perks, combos),
     }
 }
 
@@ -419,7 +419,7 @@ fn build_small(
     b.decor("plant_fern", 28, 40, 0);
     b.decor("floor_lamp", 26, 40, 0);
 
-    b.hire("technician", 1);
+    b.hire("host", 1);
     b.hire("cleaner", 1);
     b.hire("posters", 1);
 
@@ -527,27 +527,28 @@ fn build_medium(
     b.place("restroom", 32, 40, 1, 1);
     b.decor("floor_lamp", 32, 41, 0);
 
-    b.hire("technician", 2);
     b.hire("cleaner", 1);
-    b.hire("host", 1);
-    b.hire("cashier", 1);
+    b.hire("host", 2);
+    b.hire("cashier", 2);
     b.hire("posters", 2);
     b.hire("tokens", 1);
-    b.hire("parts", 1);
     b.hire("loyalty", 1);
 
     b.finish(combos, 65_000, 92_000, 45, 360, 72.0, 6, 26, 0x51a1_0002)
 }
 
-/// Large ("Grand Neon Megaplex"): 32x30 six-wing flagship empire on the 48x48 plot with 3 street
-/// entrances, all 10 combos active, every catalog item placed, Lv4-5 crowns, and maxed staff.
+/// Large and Festival share a six-wing arcade with three entrances and all ten combos.
+/// Festival opens the final Old Town show and puts the six headliners in the VIP hall.
 fn build_large(
+    preset: Preset,
     catalog: &Catalog,
     tuning: &Tuning,
     perks: &Perks,
     combos: &Combos,
 ) -> BuiltPreset {
-    let mut b = Builder::new(catalog, tuning, perks, 10);
+    let festival = preset == Preset::Festival;
+    let level = if festival { tuning.max_level } else { 10 };
+    let mut b = Builder::new(catalog, tuning, perks, level);
     b.land(5, 11, 42, 46);
     b.floor(8, 14, 39, 43, "checker_purple");
     b.floor(19, 14, 28, 28, "neon_grid");
@@ -729,12 +730,19 @@ fn build_large(
     b.place("claw_cat", 27, 29, 0, 5);
     b.decor("plant_palm", 28, 29, 0);
 
-    b.place("cabinet_racer", 21, 33, 0, 5);
-    b.place("cabinet_racer", 22, 33, 0, 5);
-    b.decor("robot_statue", 23, 33, 0);
-    b.decor("plush_statue", 24, 33, 0);
-    b.place("cabinet_space", 25, 33, 0, 5);
-    b.place("cabinet_space", 26, 33, 0, 5);
+    if festival {
+        let headliners = ["prism", "pearl", "vinyl", "turbo", "orbit", "encore"];
+        for (x, item) in (21..).zip(headliners) {
+            b.place(item, x, 33, 0, 5);
+        }
+    } else {
+        b.place("cabinet_racer", 21, 33, 0, 5);
+        b.place("cabinet_racer", 22, 33, 0, 5);
+        b.decor("robot_statue", 23, 33, 0);
+        b.decor("plush_statue", 24, 33, 0);
+        b.place("cabinet_space", 25, 33, 0, 5);
+        b.place("cabinet_space", 26, 33, 0, 5);
+    }
 
     b.decor("lava_lamp", 20, 38, 0);
     b.place("pinball", 21, 38, 0, 5);
@@ -782,18 +790,20 @@ fn build_large(
     b.decor("plant_fern", 35, 43, 0);
     b.place("bench", 37, 43, 2, 1);
 
-    b.hire("technician", 3);
-    b.hire("cleaner", 2);
-    b.hire("host", 2);
-    b.hire("cashier", 2);
+    b.hire("cleaner", 3);
+    b.hire("host", 3);
+    b.hire("cashier", 3);
     b.hire("manager", 1);
     b.hire("posters", 4);
     b.hire("tokens", 3);
-    b.hire("parts", 3);
     b.hire("hype_speakers", 2);
     b.hire("loyalty", 2);
     b.hire("ticket_printer", 2);
     b.hire("golden_rollers", 2);
 
-    b.finish(combos, 450_000, 260_000, 120, 1_450, 82.0, 12, 30, 0x51a1_0003)
+    let mut built = b.finish(combos, 450_000, 260_000, 120, 1_450, 82.0, 12, 30, 0x51a1_0003);
+    if festival {
+        built.arcade.tour.stage = crate::tour::STAGES - 1;
+    }
+    built
 }

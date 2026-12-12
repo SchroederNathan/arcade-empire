@@ -201,7 +201,7 @@ fn no_contract_is_complete_when_it_becomes_active_whatever_the_arcade_did_before
         while game.order(Order::UpgradeMachine { id }).is_ok() {}
     }
     game.arcade.perks = vec![Owned {
-        id: "technician".into(),
+        id: "host".into(),
         level: 3,
     }];
     game.arcade.crowd.served = 5_000;
@@ -212,7 +212,7 @@ fn no_contract_is_complete_when_it_becomes_active_whatever_the_arcade_did_before
     game.arcade.jackpots = 500;
     game.arcade.early_pops = 300;
     game.arcade.vips_served = 40;
-    game.arcade.repairs = 70;
+    game.arcade.combo_plays = 700;
     game.tick();
     assert!(!game.arcade.combos.active.is_empty(), "the retro row is active");
     for lane in 0..LANES {
@@ -359,7 +359,7 @@ fn takings_count_what_guests_pay_and_not_a_goal_reward_a_tip_or_a_jackpot() {
 }
 
 #[test]
-fn early_jackpots_and_repairs_are_counted_for_the_mastery_lane() {
+fn mastery_rewards_combo_plays_only_after_the_contract_starts() {
     let mut game = Game::rich();
     let id = game.place("cabinet_retro", 0, 0);
     game.jump(MASTERY, 3);
@@ -374,17 +374,22 @@ fn early_jackpots_and_repairs_are_counted_for_the_mastery_lane() {
     assert_eq!(game.arcade.early_pops, 1);
     assert_eq!(game.progress(MASTERY), (1, 1));
     game.claim(MASTERY).unwrap();
-    // "Wrench time": one repair of any kind.
-    assert_eq!(game.progress(MASTERY), (0, 1));
-    game.arcade.objects.get_mut(id).unwrap().condition = 0.5;
-    game.order(Order::Repair { id }).unwrap();
-    assert_eq!(game.arcade.repairs, 1);
-    assert_eq!(game.progress(MASTERY), (1, 1));
-    game.arcade.objects.get_mut(id).unwrap().condition = 0.2;
-    game.order(Order::QuickFix { id }).unwrap();
-    game.arcade.objects.get_mut(id).unwrap().condition = 0.5;
-    game.order(Order::RepairAll).unwrap();
-    assert_eq!(game.arcade.repairs, 3);
+    assert_eq!(game.progress(MASTERY), (0, 15));
+    game.place("cabinet_retro", 1, 0);
+    game.place("cabinet_retro", 2, 0);
+    game.rules.tuning.arrivals_per_appeal = common::tuning().arrivals_per_appeal;
+    for _ in 0..3 {
+        game.minute();
+    }
+    assert_eq!(game.progress(MASTERY), (15, 15));
+    game.claim(MASTERY).unwrap();
+    game.jump(MASTERY, 11);
+    assert_eq!(game.progress(MASTERY), (0, 120));
+    let previous = game.arcade.combo_plays;
+    game.minute();
+    let plays = game.arcade.combo_plays - previous;
+    assert!(plays > 0);
+    assert_eq!(game.progress(MASTERY), (plays, 120));
 }
 
 #[test]
@@ -467,4 +472,21 @@ fn claiming_a_goal_through_the_hud_awards_cash_and_spawns_feedback() {
     post(&mut game, "claim goal 2");
     assert_eq!(published_number(&game, "cash"), cash);
     assert_eq!(game.world().resource::<Arcade>().board.claimed(), 1);
+}
+
+#[test]
+fn a_maximum_size_blueprint_can_finish_an_expansion_goal_at_the_next_minute() {
+    let mut game = Game::rich();
+    let plot = &mut game.arcade.plot;
+    for tile in plot.tiles().collect::<Vec<_>>() {
+        plot.own(tile);
+        plot.set_floor(tile, Some(Arcade::START_FLOOR));
+    }
+    game.jump(GROWTH, 5);
+    assert_eq!(game.progress(GROWTH), (0, 12));
+    game.arcade.ledger.minute_ticks = HZ * 60 - 1;
+    game.tick();
+    assert_eq!(game.progress(GROWTH), (12, 12));
+    game.claim(GROWTH).unwrap();
+    assert_eq!(game.progress(GROWTH), (0, 2));
 }

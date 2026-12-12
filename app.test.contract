@@ -37,7 +37,7 @@ test "An item from the shop is placed with a tap, and selling it returns half"
   tap "world"
   clock +200
   expect text "selected-name" == "Retro Cabinet"
-  expect text "selected-stats" == "Condition 100% · 0 plays · $0 earned"
+  expect text "selected-stats" == "0 plays · $0 earned"
   tap "selected-sell"
   clock +200
   expect text "hud-cash" == "$500"
@@ -97,10 +97,13 @@ test "The selected machine's price moves in steps and stops at double"
   tap "world"
   clock +200
   expect text "selected-price" == "$10 a play"
+  expect tree has "selected-performance"
+  expect text "price-effect" == "Higher prices lower interest and mood"
   expect tree missing "selected-repair"
   tap "price-up"
   clock +100
   expect text "selected-price" == "$15 a play"
+  expect text "price-effect" == "-25% interest · -3 mood"
   tap "price-up"
   clock +100
   expect text "selected-price" == "$20 a play"
@@ -126,9 +129,12 @@ test "A placed machine upgrades through the inspector and raises its level"
   clock +200
   expect text "selected-level" == "LV 1/5"
   expect enabled "selected-upgrade"
+  expect text "upgrade-upkeep" == "Upkeep $8 → $12/min"
+  expect text "upgrade-net" == "~$61 net/min at 50% busy"
   tap "selected-upgrade"
   clock +200
   expect text "selected-level" == "LV 2/5"
+  expect text "upgrade-upkeep" == "Upkeep $12 → $17/min"
   expect text "hud-cash" == "$200"
 
 test "Staff and upgrades are locked at level 1 and the Manage panel shows totals, combos, and franchise"
@@ -136,28 +142,47 @@ test "Staff and upgrades are locked at level 1 and the Manage panel shows totals
   tap "btn-play"
   tap "nav-staff"
   expect text "staff-wages" == "Wages $0 a minute"
-  expect text "perk-level-technician" == "Technician · 0/5"
-  expect disabled "hire-technician"
-  expect tree missing "dismiss-technician"
+  expect text "perk-level-host" == "Host · 0/3"
+  expect disabled "hire-host"
+  expect tree missing "dismiss-host"
+  expect tree missing "perk-technician"
   expect tree missing "perk-posters"
   tap "nav-upgrades"
   expect tree has "boosts-bar"
   expect disabled "boost-income"
   expect disabled "boost-fever"
   expect tree has "perk-posters"
-  expect tree missing "perk-technician"
+  expect tree missing "perk-host"
+  expect tree missing "perk-parts"
   expect disabled "hire-posters"
   tap "nav-manage"
   expect text "manage-totals" == "0 items · 0 guests served"
   expect text "manage-costs" == "Upkeep $0 and wages $0 a minute"
-  expect disabled "manage-repair-all"
+  expect tree missing "manage-repair-all"
   tap "tab-manage-combos"
   expect tree has "combo-codex"
+  tap "tab-manage-themes"
+  expect tree has "themes-panel"
+  expect disabled "theme-retro"
   tap "tab-manage-franchise"
   expect tree has "franchise-panel"
   expect disabled "btn-franchise"
   tap "nav-manage"
   expect tree missing "manage"
+
+test "Manage shows live lines, guest feedback and a dismissible profit map"
+  clock +500
+  tap "btn-play"
+  tap "nav-manage"
+  expect text "manage-queue" == "No lines right now"
+  expect tree has "manage-feedback"
+  tap "manage-profit"
+  clock +100
+  expect tree missing "manage"
+  expect tree has "profit-map"
+  tap "profit-map-close"
+  clock +100
+  expect tree missing "profit-map"
 
 test "Customers come to a placed machine and the takings show on the HUD"
   clock +500
@@ -258,7 +283,8 @@ test "Tapping off an open sheet closes it"
   tap "nav-manage"
   expect tree has "manage"
   expect tree has "dismiss-panel"
-  tap "dismiss-panel"
+  clock +400
+  tap "dismiss-panel" drag 0 0 from 100 255
   expect tree missing "manage"
   expect tree missing "dismiss-panel"
 
@@ -404,3 +430,215 @@ test "Landscape cover controls follow the Duo status area on either side" on web
   clock +500
   expect layout "cam-zoom-in" right <= 594
   expect tree has "btn-goals-board"
+
+test "A test world never replaces the live arcade across a return or reload"
+  clock +500
+  tap "btn-play"
+  tap "nav-shop"
+  tap "shop-cabinet_retro"
+  clock +100
+  tap "tool-confirm"
+  clock +100
+  tap "nav-manage"
+  tap "preset-small"
+  clock +1600
+  expect tree has "return-career"
+  tap "return-career"
+  clock +200
+  expect tree missing "return-career"
+  expect text "hud-level" == "LV 1"
+  expect state hud.items == 1
+  tap "nav-manage"
+  tap "preset-large"
+  clock +1800
+  reload
+  clock +1200
+  tap "btn-play"
+  expect tree missing "return-career"
+  expect text "hud-level" == "LV 1"
+  expect state hud.items == 1
+
+test "Opening a branch requires confirmation and the old arcade can be visited"
+  clock +500
+  tap "start-preset-large"
+  clock +400
+  tap "nav-manage"
+  tap "tab-manage-franchise"
+  tap "btn-franchise"
+  expect tree has "cancel-branch"
+  tap "cancel-branch"
+  expect tree missing "cancel-branch"
+  tap "btn-franchise"
+  tap "btn-franchise"
+  clock +300
+  expect text "hud-level" == "LV 1"
+  expect state hud.items == 0
+  tap "nav-manage"
+  tap "tab-manage-franchise"
+  tap "branch-0"
+  clock +300
+  expect text "hud-level" == "LV 10"
+  expect state hud.items >= 150
+  tap "return-career"
+  clock +300
+  expect state hud.items == 0
+
+test "A tournament is locked in the starter arcade and runs in a developed venue"
+  clock +500
+  tap "btn-play"
+  tap "nav-manage"
+  tap "manage-cup"
+  expect disabled "cup-enter"
+  tap "cup-close"
+  tap "nav-manage"
+  tap "preset-large"
+  clock +500
+  tap "nav-manage"
+  tap "manage-cup"
+  expect text "cup-season" == "Spring Classics"
+  tap "cup-enter"
+  clock +2500
+  expect state hud.league.entered == true
+  expect state hud.league.left <= 179
+  tap "cup-close"
+  expect tree has "cup-live"
+  tap "cup-live"
+  expect tree has "cup-clock"
+
+test "Themes cost tokens once, after confirmation, and switching looks is free"
+  clock +500
+  tap "start-preset-large"
+  clock +200
+  tap "nav-manage"
+  tap "tab-manage-themes"
+  expect text "current-theme" == "Original"
+  expect enabled "theme-retro"
+  expect disabled "theme-luxury"
+  tap "theme-retro"
+  expect tree has "theme-confirm"
+  tap "theme-cancel"
+  expect text "hud-tokens" == "120"
+  tap "theme-retro"
+  tap "theme-confirm"
+  clock +200
+  expect text "current-theme" == "Retro Paradise"
+  expect text "hud-tokens" == "116"
+  tap "theme-default"
+  clock +200
+  expect text "current-theme" == "Original"
+  tap "theme-retro"
+  clock +200
+  expect text "current-theme" == "Retro Paradise"
+  expect text "hud-tokens" == "116"
+
+test "A saved blueprint can rebuild a room after a reload and undo the purchase"
+  clock +500
+  tap "btn-play"
+  tap "nav-shop"
+  tap "shop-cabinet_retro"
+  clock +100
+  tap "tool-confirm"
+  clock +200
+  tap "nav-build"
+  tap "build-blueprint"
+  tap "plan-save"
+  clock +200
+  expect state hud.plan.items == 1
+  tap "plan-save"
+  tap "plan-cancel"
+  tap "plan-close"
+  tap "nav-build"
+  tap "build-undo"
+  clock +1500
+  expect state hud.items == 0
+  reload
+  clock +800
+  tap "btn-play"
+  tap "nav-build"
+  tap "build-blueprint"
+  clock +200
+  expect state hud.plan.price == 200
+  tap "plan-apply"
+  expect state hud.items == 0
+  tap "plan-apply"
+  clock +300
+  expect state hud.items == 1
+  tap "nav-build"
+  tap "build-undo"
+  clock +300
+  expect state hud.items == 0
+
+test "District Tour unlocks, switches routes and offers only matching machines"
+  clock +500
+  tap "btn-play"
+  tap "nav-manage"
+  tap "manage-tour"
+  expect text "tour-show" == "Opening act"
+  expect tree has "tour-locked"
+  expect disabled "tour-spotlight"
+  expect disabled "tour-house"
+  tap "tour-close"
+  tap "nav-manage"
+  tap "preset-small"
+  clock +500
+  tap "tour-live"
+  tap "tour-spotlight"
+  clock +500
+  expect state hud.tour.route == 1
+  tap "tour-house"
+  clock +500
+  expect state hud.tour.route == 2
+  tap "tour-games"
+  expect tree has "shop-cabinet_retro"
+  expect tree missing "shop-claw_plush"
+  expect disabled "shop-prism"
+  tap "back-to-tour"
+  tap "tour-map"
+  expect text "tour-total" == "Shows won · 0/114"
+  expect tree has "tour-district-5"
+  tap "tour-branches"
+  expect tree has "franchise-panel"
+
+test "Festival shows the last district challenge and the items for its live combo"
+  clock +500
+  tap "btn-play"
+  tap "nav-manage"
+  tap "preset-festival"
+  clock +500
+  expect text "hud-level" == "LV 25"
+  tap "tour-live"
+  expect text "tour-show" == "Silver ball social"
+  expect state hud.tour.combo_live == true
+  tap "tour-recipe"
+  expect tree has "tour-requirements"
+  expect enabled "shop-orbit"
+  expect enabled "shop-neon_sign"
+  tap "back-to-tour"
+  tap "tour-house"
+  clock +5000
+  expect state hud.tour.house_score >= 1
+  tap "tour-spotlight"
+  clock +300
+  expect state hud.tour.house_score >= 1
+  tap "tour-close"
+  tap "return-career"
+  clock +300
+  expect state hud.tour.stage == 0
+  expect state hud.tour.route == 0
+
+test "A small phone keeps the tour close button and both bookings reachable" on web
+  size 320x568
+  prefer prefers-reduced-motion reduce
+  clock +600
+  tap "start-preset-small"
+  clock +500
+  tap "tour-live"
+  clock +400
+  expect layout "tour-close" right <= 320
+  expect layout "tour-map" width >= 44
+  expect layout "tour-spotlight" height >= 44
+  tap "tour-house"
+  clock +300
+  expect state hud.tour.route == 2
+  tap "tour-close"
+  expect tree has "tour-live"

@@ -10,7 +10,7 @@
 use crate::arcade::Arcade;
 use crate::catalog::Catalog;
 use crate::crowd::Crowd;
-use crate::goals::{Board, Contract, LANES, PER_CHAPTER, PER_LANE};
+use crate::goals::{self, Board, Contract, LANES, PER_CHAPTER, PER_LANE};
 use crate::grid::{Edge, Rotation, Side, Tile};
 use crate::ledger::{ActiveBoost, LedgerReason};
 use crate::objects::Placed;
@@ -20,7 +20,7 @@ use crate::plot::{Plot, Wall};
 use crate::tuning::Tuning;
 use exact_game::{json, Data};
 
-pub const VERSION: u32 = 5;
+pub const VERSION: u32 = 9;
 
 /// The only field that every version of the save shares.
 #[derive(Clone, Debug, Default, PartialEq, Data)]
@@ -235,12 +235,259 @@ pub struct SaveV5 {
     pub repairs: u32,
 }
 
-/// The newest save format.
-pub type Save = SaveV5;
+/// Format 6 keeps the compact plot intact. A loaner, the VIP clock and a
+/// tournament belong to the venue where they started.
+#[derive(Clone, Debug, Default, PartialEq, Data)]
+pub struct SaveV6 {
+    pub version: u32,
+    pub venue: SaveV5,
+    pub loaner: bool,
+    pub vip_ticks: u64,
+    pub league: crate::league::League,
+}
+
+impl From<SaveV5> for SaveV6 {
+    fn from(venue: SaveV5) -> Self {
+        Self { version: 6, venue, ..Self::default() }
+    }
+}
+
+/// Format 7 resumes a venue partway through a trading minute. Customers
+/// leave on unload, so outstanding jackpots settle once at their base value.
+#[derive(Clone, Debug, Default, PartialEq, Data)]
+pub struct SaveV7 {
+    pub version: u32,
+    pub venue: SaveV5,
+    pub loaner: bool,
+    pub vip_ticks: u64,
+    pub league: crate::league::League,
+    pub fever: crate::hype::HypeState,
+    pub pending: i64,
+    pub ticks: u32,
+    pub gross: i64,
+    pub base: i64,
+    pub costs: i64,
+    pub parts: i64,
+}
+
+impl From<SaveV6> for SaveV7 {
+    fn from(old: SaveV6) -> Self {
+        let fever = crate::hype::HypeState {
+            charge: old.venue.hype.min(100) as f32,
+            fevers_triggered: old.venue.fevers,
+            ..Default::default()
+        };
+        Self {
+            version: 7,
+            venue: old.venue,
+            loaner: old.loaner,
+            vip_ticks: old.vip_ticks,
+            league: old.league,
+            fever,
+            ..Self::default()
+        }
+    }
+}
+
+/// Format 8 keeps the compact layout of format 5. Machine records now end at
+/// bit 28. Reading the lower bits works for every older condition, including zero.
+#[derive(Clone, Debug, Default, PartialEq, Data)]
+pub struct SaveV8 {
+    pub version: u32,
+    pub saved_at_ms: f64,
+    pub cash: i64,
+    pub level: u32,
+    pub xp: f32,
+    pub satisfaction: f32,
+    pub served: u32,
+    pub income_per_minute: i64,
+    pub plot_size: i32,
+    pub wall_style: String,
+    pub floors: Vec<String>,
+    pub tiles: String,
+    pub walls: String,
+    pub doors: String,
+    pub items: Vec<String>,
+    pub objects: String,
+    pub last_object_id: u32,
+    pub perks: Vec<String>,
+    pub perk_levels: Vec<u32>,
+    pub lifetime_earned: i64,
+    pub jackpots: u32,
+    pub tickets_redeemed: u32,
+    pub vips: u32,
+    pub combos: Vec<String>,
+    pub golden_tokens: u32,
+    pub franchise_stars: u32,
+    pub stars_awarded: u32,
+    pub location: u32,
+    pub boosts: Vec<String>,
+    pub boost_seconds: Vec<u32>,
+    pub cosmetics: Vec<String>,
+    pub equipped: String,
+    pub entitlements: Vec<String>,
+    pub goal_ranks: Vec<u32>,
+    pub goal_baselines: Vec<i64>,
+    pub goal_banked: Vec<u32>,
+    pub takings: i64,
+    pub early_pops: u32,
+    pub loaner: bool,
+    pub vip_ticks: u64,
+    pub league: crate::league::League,
+    pub fever: crate::hype::HypeState,
+    pub pending: i64,
+    pub ticks: u32,
+    pub gross: i64,
+    pub base: i64,
+    pub costs: i64,
+    pub combo_plays: u32,
+}
+
+/// Refund each retired perk once, at the prices paid for its owned levels.
+/// Keep the historical prices independent of future changes to the shop.
+fn retire_maintenance(venue: &mut SaveV5) {
+    const HIRE: [i64; 5] = [800, 1280, 2048, 3277, 5243];
+    const UPGRADE: [i64; 5] = [675, 1148, 1951, 3316, 5638];
+    let mut technicians = 0;
+    let mut parts = 0;
+    let mut staff = 0i64;
+    let ids = std::mem::take(&mut venue.perks);
+    let levels = std::mem::take(&mut venue.perk_levels);
+    for (id, level) in ids.into_iter().zip(levels) {
+        match id.as_str() {
+            "technician" => technicians = technicians.max(level.min(HIRE.len() as u32)),
+            "parts" => parts = parts.max(level.min(UPGRADE.len() as u32)),
+            _ => {
+                if matches!(id.as_str(), "host" | "cleaner" | "cashier" | "manager") {
+                    staff += i64::from(level);
+                }
+                venue.perks.push(id);
+                venue.perk_levels.push(level);
+            }
+        }
+    }
+    let refund = HIRE[..technicians as usize].iter().sum::<i64>()
+        + UPGRADE[..parts as usize].iter().sum::<i64>();
+    venue.cash = venue.cash.saturating_add(refund);
+
+    if venue.goal_baselines.len() != LANES || venue.goal_ranks.len() != LANES {
+        return;
+    }
+    // The Operations hire goals need one new employee. A technician who
+    // completed the goal still counts, even if the venue now has no staff.
+    if matches!(venue.goal_ranks[2], 3 | 8) {
+        venue.goal_baselines[2] = venue.goal_baselines[2]
+            .saturating_sub(i64::from(technicians))
+            .clamp(-1, staff);
+    }
+    // Credit a partially finished Mastery contract via its baseline. Start the
+    // new play counter at zero so this credit cannot spill into later goals.
+    let rank = venue.goal_ranks[1];
+    let required = match rank {
+        4 => 1,
+        11 => 3,
+        _ => return,
+    };
+    let done = i64::from(venue.repairs)
+        .saturating_sub(venue.goal_baselines[1])
+        .clamp(0, required);
+    let target = goals::MASTERY[rank as usize].target;
+    venue.goal_baselines[1] = -(done * i64::from(target) / required);
+}
+
+impl From<SaveV7> for SaveV8 {
+    fn from(old: SaveV7) -> Self {
+        let mut venue = old.venue;
+        retire_maintenance(&mut venue);
+        // The partial minute's costs already include the parts paid before
+        // saving. Carry the total forward without making another withdrawal.
+        Self {
+            version: 8,
+            saved_at_ms: venue.saved_at_ms,
+            cash: venue.cash,
+            level: venue.level,
+            xp: venue.xp,
+            satisfaction: venue.satisfaction,
+            served: venue.served,
+            income_per_minute: venue.income_per_minute,
+            plot_size: venue.plot_size,
+            wall_style: venue.wall_style,
+            floors: venue.floors,
+            tiles: venue.tiles,
+            walls: venue.walls,
+            doors: venue.doors,
+            items: venue.items,
+            objects: venue.objects,
+            last_object_id: venue.last_object_id,
+            perks: venue.perks,
+            perk_levels: venue.perk_levels,
+            lifetime_earned: venue.lifetime_earned,
+            jackpots: venue.jackpots,
+            tickets_redeemed: venue.tickets_redeemed,
+            vips: venue.vips,
+            combos: venue.combos,
+            golden_tokens: venue.golden_tokens,
+            franchise_stars: venue.franchise_stars,
+            stars_awarded: venue.stars_awarded,
+            location: venue.location,
+            boosts: venue.boosts,
+            boost_seconds: venue.boost_seconds,
+            cosmetics: venue.cosmetics,
+            equipped: venue.equipped,
+            entitlements: venue.entitlements,
+            goal_ranks: venue.goal_ranks,
+            goal_baselines: venue.goal_baselines,
+            goal_banked: venue.goal_banked,
+            takings: venue.takings,
+            early_pops: venue.early_pops,
+            loaner: old.loaner,
+            vip_ticks: old.vip_ticks,
+            league: old.league,
+            fever: old.fever,
+            pending: old.pending,
+            ticks: old.ticks,
+            gross: old.gross,
+            base: old.base,
+            costs: old.costs.max(0),
+            combo_plays: 0,
+        }
+    }
+}
+
+/// Format 9 adds the local tour challenge and the honors earned across districts.
+/// The compact venue record inside it still has format 8.
+#[derive(Clone, Debug, Default, PartialEq, Data)]
+pub struct SaveV9 {
+    pub version: u32,
+    pub venue: SaveV8,
+    pub tour: crate::tour::Tour,
+}
+
+impl From<SaveV8> for SaveV9 {
+    fn from(venue: SaveV8) -> Self {
+        Self { version: VERSION, venue, tour: Default::default() }
+    }
+}
+
+impl std::ops::Deref for SaveV9 {
+    type Target = SaveV8;
+
+    fn deref(&self) -> &SaveV8 {
+        &self.venue
+    }
+}
+
+impl std::ops::DerefMut for SaveV9 {
+    fn deref_mut(&mut self) -> &mut SaveV8 {
+        &mut self.venue
+    }
+}
+
+pub type Save = SaveV9;
 
 /// The most bytes that `encode` lets a save take in the host's string, quotes and escapes
 /// counted. The host refuses a string of more than 16,384 bytes.
-pub const MAX_PERSISTED_BYTES: usize = 15_500;
+pub const MAX_PERSISTED_BYTES: usize = 16_000;
 
 /// The bytes that a save takes as a JSON string: the text, its two quotes, and one more for
 /// each quote and backslash in it.
@@ -293,7 +540,6 @@ impl From<SaveV4> for SaveV5 {
                         x: object[2] + i64::from(dx),
                         y: object[3] + i64::from(dy),
                         turns: object[4],
-                        condition: object[5],
                         uses: object[6],
                         earned: object[7],
                         price_step: object[8],
@@ -569,8 +815,6 @@ struct Record {
     x: i64,
     y: i64,
     turns: i64,
-    /// Thousandths.
-    condition: i64,
     uses: i64,
     earned: i64,
     price_step: i64,
@@ -589,8 +833,7 @@ impl Record {
             | ((self.y.clamp(0, 127) as u64) << 14)
             | ((self.turns.rem_euclid(4) as u64) << 21)
             | (((self.price_step + 2).clamp(0, 7) as u64) << 23)
-            | (((self.level - 1).clamp(0, 7) as u64) << 26)
-            | ((self.condition.clamp(0, 1000) as u64) << 29);
+            | (((self.level - 1).clamp(0, 7) as u64) << 26);
         let numbers = format!(
             "{}.{}.{}",
             base36(packed),
@@ -625,7 +868,6 @@ impl Record {
             turns: ((packed >> 21) & 0x3) as i64,
             price_step: ((packed >> 23) & 0x7) as i64 - 2,
             level: ((packed >> 26) & 0x7) as i64 + 1,
-            condition: ((packed >> 29) & 0x3ff) as i64,
             uses: i64::try_from(uses).ok()?,
             earned: i64::try_from(earned).ok()?,
         })
@@ -707,7 +949,6 @@ fn write(arcade: &Arcade, saved_at_ms: f64, renumber: bool) -> String {
             x: i64::from(placed.at.x),
             y: i64::from(placed.at.y),
             turns: i64::from(placed.rotation.quarter_turns()),
-            condition: (placed.condition * 1000.0).round() as i64,
             uses: i64::from(placed.uses),
             earned: placed.earned,
             price_step: i64::from(placed.price_step),
@@ -724,8 +965,8 @@ fn write(arcade: &Arcade, saved_at_ms: f64, renumber: bool) -> String {
     let ledger = &arcade.ledger;
     let board = &arcade.board;
     let lanes = || (0..LANES).map(|lane| board.lane(lane));
-    let save = SaveV5 {
-        version: VERSION,
+    let venue = SaveV8 {
+        version: 8,
         saved_at_ms,
         cash: arcade.cash,
         level: arcade.level,
@@ -746,11 +987,8 @@ fn write(arcade: &Arcade, saved_at_ms: f64, renumber: bool) -> String {
         perk_levels: arcade.perks.iter().map(|perk| perk.level).collect(),
         lifetime_earned: ledger.lifetime_earned,
         jackpots: arcade.jackpots,
-        fevers: arcade.hype.fevers_triggered,
         tickets_redeemed: arcade.tickets_redeemed,
         vips: arcade.vips_served,
-        fixes: arcade.quick_fixes,
-        hype: arcade.hype.charge.round().clamp(0.0, 100.0) as u32,
         combos: arcade.discovered_combos.iter().cloned().collect(),
         golden_tokens: arcade.golden_tokens,
         franchise_stars: arcade.franchise_stars,
@@ -779,8 +1017,18 @@ fn write(arcade: &Arcade, saved_at_ms: f64, renumber: bool) -> String {
         },
         takings: ledger.lifetime_takings,
         early_pops: arcade.early_pops,
-        repairs: arcade.repairs,
+        combo_plays: arcade.combo_plays,
+        loaner: arcade.loaner,
+        vip_ticks: arcade.crowd.vip_ticks,
+        league: arcade.league.clone(),
+        fever: arcade.hype.clone(),
+        pending: arcade.pops.iter().map(|p| p.amount).sum(),
+        ticks: ledger.minute_ticks,
+        gross: ledger.minute_operating_income,
+        base: ledger.minute_base_income,
+        costs: ledger.minute_operating_expense,
     };
+    let save = SaveV9 { version: VERSION, venue, tour: arcade.tour };
     json::to_string(&save).unwrap_or_default()
 }
 
@@ -788,36 +1036,53 @@ fn write(arcade: &Arcade, saved_at_ms: f64, renumber: bool) -> String {
 pub fn decode(text: &str) -> Result<Save, String> {
     let header: Header = json::from_str(text).map_err(|error| format!("not a save: {error}"))?;
     let damaged = |error| format!("a damaged save: {error}");
-    match header.version {
+    let older = match header.version {
         1 => json::from_str::<SaveV1>(text)
             .map(SaveV2::from)
             .map(SaveV3::from)
             .map(SaveV4::from)
             .map(SaveV5::from)
+            .map(SaveV6::from)
+            .map(SaveV7::from)
             .map_err(damaged),
         2 => json::from_str::<SaveV2>(text)
             .map(SaveV3::from)
             .map(SaveV4::from)
             .map(SaveV5::from)
+            .map(SaveV6::from)
+            .map(SaveV7::from)
             .map_err(damaged),
         3 => json::from_str::<SaveV3>(text)
             .map(SaveV4::from)
             .map(SaveV5::from)
+            .map(SaveV6::from)
+            .map(SaveV7::from)
             .map_err(damaged),
         4 => json::from_str::<SaveV4>(text)
             .map(SaveV5::from)
+            .map(SaveV6::from)
+            .map(SaveV7::from)
             .map_err(damaged),
-        5 => json::from_str(text).map_err(damaged),
+        5 => json::from_str::<SaveV5>(text).map(SaveV6::from).map(SaveV7::from).map_err(damaged),
+        6 => json::from_str::<SaveV6>(text).map(SaveV7::from).map_err(damaged),
+        7 => json::from_str::<SaveV7>(text).map_err(damaged),
+        8 => return json::from_str::<SaveV8>(text).map(SaveV9::from).map_err(damaged),
+        9 => return json::from_str(text).map_err(damaged),
         0 => Err("not a save: it has no version".into()),
         newer => Err(format!(
             "this save is version {newer}, and this game reads up to version {VERSION}"
         )),
-    }
+    };
+    older.map(SaveV8::from).map(SaveV9::from)
 }
 
 /// Builds the arcade that a save describes. A style or an item that the catalogue no longer
 /// has is replaced or left out, so a save survives a content update.
 pub fn restore(save: &Save, catalog: &Catalog, perks: &Perks) -> Result<Arcade, String> {
+    if save.venue.version != 8 {
+        return Err("The saved venue has an unknown format.".into());
+    }
+    save.tour.validate(save.location)?;
     let size = save.plot_size;
     let wrong_size = || "the saved plot has the wrong size".to_owned();
     if size != Arcade::PLOT_SIZE {
@@ -900,6 +1165,7 @@ pub fn restore(save: &Save, catalog: &Catalog, perks: &Perks) -> Result<Arcade, 
         level: save.level.max(1),
         xp: save.xp,
         board,
+        tour: save.tour,
         revision: 1,
         paths_revision: 1,
         ..Arcade::default()
@@ -921,7 +1187,7 @@ pub fn restore(save: &Save, catalog: &Catalog, perks: &Perks) -> Result<Arcade, 
     arcade.ledger.lifetime_earned = save.lifetime_earned.max(0);
     arcade.ledger.lifetime_takings = save.takings.max(0);
     arcade.early_pops = save.early_pops;
-    arcade.repairs = save.repairs;
+    arcade.combo_plays = save.combo_plays;
     arcade.ledger.entitlements = save.entitlements.clone();
     arcade.ledger.boosts = save
         .boosts
@@ -934,11 +1200,15 @@ pub fn restore(save: &Save, catalog: &Catalog, perks: &Perks) -> Result<Arcade, 
         })
         .collect();
     arcade.jackpots = save.jackpots;
-    arcade.hype.fevers_triggered = save.fevers;
-    arcade.hype.charge = (save.hype as f32).clamp(0.0, 100.0);
+    arcade.hype = save.fever.clone();
+    arcade.hype.charge = arcade.hype.charge.clamp(0.0, 100.0);
+    arcade.ledger.minute_ticks = save.ticks;
+    arcade.ledger.minute_operating_income = save.gross.max(0);
+    arcade.ledger.minute_base_income = save.base.max(0);
+    arcade.ledger.minute_operating_expense = save.costs.max(0);
+    arcade.credit_cash(LedgerReason::Jackpot, save.pending.max(0));
     arcade.tickets_redeemed = save.tickets_redeemed;
     arcade.vips_served = save.vips;
-    arcade.quick_fixes = save.fixes;
     arcade.discovered_combos.0 = save.combos.iter().cloned().collect();
     arcade.golden_tokens = save.golden_tokens;
     arcade.franchise_stars = save.franchise_stars;
@@ -967,7 +1237,6 @@ pub fn restore(save: &Save, catalog: &Catalog, perks: &Perks) -> Result<Arcade, 
                 item: item.clone(),
                 at,
                 rotation,
-                condition: (record.condition as f32 / 1000.0).clamp(0.0, 1.0),
                 uses: record.uses.clamp(0, i64::from(u32::MAX)) as u32,
                 earned: record.earned,
                 price_step: record.price_step.clamp(-2, 2) as i32,
@@ -1015,15 +1284,19 @@ pub fn restore(save: &Save, catalog: &Catalog, perks: &Perks) -> Result<Arcade, 
             }
         }
     }
-    // A save from before the first whole minute, or from an older format with a loss, has no
-    // rate to pay an absence with. The rate that the placed items would earn stands in.
-    arcade.ledger.base_income_per_minute = if save.income_per_minute > 0 {
-        save.income_per_minute
-    } else {
-        arcade.estimated_income_per_minute(catalog, perks).max(0)
-    };
-    arcade.ledger.last_operating_income = arcade.ledger.base_income_per_minute;
-    arcade.ledger.settling_minutes = 2;
+    arcade.loaner = save.loaner
+        && arcade.objects.iter().any(|item| item.item == crate::build::LOANER_ITEM);
+    arcade.crowd.vip_ticks = save.vip_ticks;
+    arcade.league = save.league.clone();
+    arcade.league.validate()?;
+    // An empty venue, a cold start or a loss cannot earn from theoretical capacity.
+    let can_trade = arcade.objects.iter().any(|placed| {
+        catalog.item(&placed.item).is_some_and(|def| def.revenue_per_use > 0)
+    });
+    if can_trade {
+        arcade.ledger.base_income_per_minute = save.income_per_minute;
+        arcade.ledger.last_operating_income = save.income_per_minute.max(0);
+    }
     Ok(arcade)
 }
 
@@ -1036,8 +1309,7 @@ pub struct Away {
 
 /// The money for the time between a save and now: a share of an income rate, for at most the
 /// capped time. Staff and upgrades raise the share and the cap. A clock that ran backwards
-/// earns nothing. `income_per_minute` is the restored arcade's base rate, which a Fever, a
-/// hire or a repair never changes.
+/// earns nothing. `income_per_minute` is the measured base net of the restored arcade.
 pub fn away(
     save: &Save,
     income_per_minute: i64,

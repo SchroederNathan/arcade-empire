@@ -73,7 +73,7 @@ fn a_construction_change_is_saved_within_a_second_with_the_hosts_time() {
     let sent = saves(&mut game);
     let save = sent.last().expect("no save after a change");
     assert_eq!(save.cash, 400);
-    assert_eq!(save.version, 5);
+    assert_eq!(save.version, arcade_empire_logic::save::VERSION);
     assert_eq!(save.objects.split(',').count(), 1, "one item: {}", save.objects);
     let elapsed_ms = (f64::from(game.world().now().seconds()) - started) * 1000.0;
     assert!(save.saved_at_ms > NOON && save.saved_at_ms <= NOON + elapsed_ms + 100.0);
@@ -164,4 +164,23 @@ fn a_save_that_cannot_be_read_leaves_the_arcade_alone_and_tells_the_host() {
     );
     assert_eq!(game.world().resource::<Arcade>().objects.len(), 1);
     assert_eq!(published_number(&game, "cash"), 400.0);
+}
+
+#[test]
+fn test_worlds_keep_the_last_career_build_even_before_its_autosave() {
+    let mut game = start();
+    post(&mut game, &format!("start {NOON}"));
+    place_cabinet(&mut game);
+    post(&mut game, "preset large");
+    let checkpoint = latest_save_text(&mut game);
+    assert_eq!(decode(&checkpoint).unwrap().cash, 400);
+    assert!(game.world().resource::<Arcade>().franchise_unlocked());
+    post(&mut game, "preset small");
+    game.run(11_000.);
+    assert!(saves(&mut game).is_empty());
+    post(&mut game, "return career");
+    let back = game.world().resource::<Arcade>();
+    assert_eq!(back.objects.len(), 1);
+    assert_eq!(back.level, 1);
+    assert_eq!(back.golden_tokens, 0);
 }
