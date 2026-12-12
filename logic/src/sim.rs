@@ -15,6 +15,7 @@ use crate::objects::Placed;
 use crate::path::Ground;
 use crate::perks::{amount, total, wages, Effect, Perks};
 use crate::plot::{Plot, Wall};
+use crate::themes::Perk;
 use crate::tuning::Tuning;
 use exact_game::math;
 
@@ -500,6 +501,7 @@ impl Arcade {
             active,
             bonuses,
             hints,
+            themed: self.themed_games(catalog),
         };
         let found: Vec<(String, String)> = self
             .combos
@@ -755,10 +757,15 @@ impl Arcade {
         }
         path.extend(in_plot);
         let mut pick = |count: usize| ((dice.roll() * count as f32) as usize).min(count - 1);
-        let interests = vec![
+        let mut interests = vec![
             INTERESTS[pick(INTERESTS.len())].to_owned(),
             INTERESTS[pick(INTERESTS.len())].to_owned(),
         ];
+        // Draw the same dice regardless of the theme. Every second guest has
+        // a favorite game in this collection, and still keeps a random interest.
+        if let Some(theme) = self.theme().filter(|_| id % 2 == 0 || archetype == Archetype::Vip) {
+            interests[1] = theme.interest.to_owned();
+        }
         let plain = (LOOKS - VIP_LOOKS) as usize;
         let look = if archetype == Archetype::Vip {
             plain + pick(VIP_LOOKS as usize)
@@ -1233,6 +1240,7 @@ impl Arcade {
         let behavior = def.behavior();
         let played = behavior == Some(Behavior::TimedAttraction);
         let bonus = self.combos.bonus(object);
+        let perk = self.theme_perk(object);
         let staffed = self.staff.serving(object);
         let in_fever = self.hype.in_fever();
         let boost = self.ledger.boost_mult();
@@ -1243,6 +1251,7 @@ impl Arcade {
             * stats.wear
             * (1.0 - total(ctx.perks, &self.perks, Effect::Wear)).max(0.0);
         let mut seconds = def.duration_seconds / stats.speed * (1.0 + bonus.play_time).max(0.2);
+        seconds *= self.theme_duration_mult(object);
         if played && in_fever {
             seconds *= FEVER_PLAY_TIME;
         }
@@ -1302,7 +1311,8 @@ impl Arcade {
             self.credit_income(reason, paid, price);
             self.xp += ctx.tuning.xp_play;
             let district_hype = if crate::empire::district(self.location) == 2 { 1.25 } else { 1.0 };
-            self.hype.on_play((1.0 + bonus.hype) * district_hype);
+            let theme_hype = if perk == Some(Perk::RhythmHype) { 2.0 } else { 1.0 };
+            self.hype.on_play((1.0 + bonus.hype) * district_hype * theme_hype);
             events.push(Event::Paid {
                 object,
                 tile: object_at,
@@ -1311,8 +1321,10 @@ impl Arcade {
         }
         if played && price > 0 {
             self.league.on_play(def, bonus.object == object);
-            let chance =
-                stats.jackpot + total(ctx.perks, &self.perks, Effect::Jackpot) + bonus.jackpot;
+            let chance = stats.jackpot
+                + total(ctx.perks, &self.perks, Effect::Jackpot)
+                + bonus.jackpot
+                + if perk == Some(Perk::NeonJackpot) { 0.02 } else { 0.0 };
             if dice.roll() < chance {
                 self.last_pop_id += 1;
                 self.jackpots += 1;
@@ -1344,6 +1356,7 @@ impl Arcade {
                 * stats.tickets
                 * more_tickets
                 * customer.archetype.ticket_mult()
+                * if perk == Some(Perk::PlushTickets) { 1.5 } else { 1.0 }
                 * if in_fever { FEVER_TICKETS } else { 1.0 };
             customer.tickets = customer.tickets.saturating_add(won.round() as u32);
         }
@@ -1429,6 +1442,9 @@ impl Arcade {
                 .tuning
                 .vip_min_tip
                 .max(self.ledger.base_income_per_minute);
+            let luxury = self.theme().is_some_and(|theme| theme.perk == Perk::LuxuryTips)
+                && self.working_theme_games() > 0;
+            let tip = if luxury { tip.saturating_mul(2) } else { tip };
             self.credit_cash(LedgerReason::Tip, tip);
             self.credit_tokens(LedgerReason::Tip, 1);
             self.hype.add(15.0);

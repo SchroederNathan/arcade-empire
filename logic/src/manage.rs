@@ -67,6 +67,10 @@ pub enum Order {
     UseBoost {
         kind: String,
     },
+    /// Unlocks and equips a theme, or returns to the original look.
+    SetTheme {
+        id: String,
+    },
     /// Records an entitlement and gives what it holds. An id is applied once.
     Grant {
         id: String,
@@ -141,6 +145,7 @@ impl Arcade {
             * placed.stats().pay
             * compound(perks, &self.perks, Effect::Revenue)
             * (1.0 + self.combos.bonus(id).pay)
+            * if self.theme_perk(id) == Some(crate::themes::Perk::RetroPay) { 1.15 } else { 1.0 }
             * if served { 1.0 + CASHIER_PAY } else { 1.0 }
             * self.global_pay_mult();
         (price.round() as i64).max(1)
@@ -321,6 +326,7 @@ impl Arcade {
                     self.ledger.add_boost(&kind, seconds);
                 }
             }
+            Order::SetTheme { id } => self.set_theme(&id)?,
             Order::Grant { id } => {
                 if !self.ledger.grant(&id) {
                     return Err(Refusal::AlreadyGranted);

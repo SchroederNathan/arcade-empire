@@ -31,6 +31,7 @@ pub mod save;
 pub mod scene;
 pub mod sim;
 pub mod staff;
+pub mod themes;
 pub mod tuning;
 pub mod ui;
 pub mod view;

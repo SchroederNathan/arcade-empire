@@ -381,6 +381,13 @@ impl Table<'_> {
                 }
             }
             HudMessage::Franchise | HudMessage::Travel { .. } => {}
+            HudMessage::SetTheme { id } => {
+                if self.manage(Order::SetTheme { id }) {
+                    let name = self.arcade.theme().map_or("Original arcade", |theme| theme.name);
+                    self.ui.say(format!("{name} equipped."), self.tick);
+                    self.feedback.push(Feedback::Boosted);
+                }
+            }
             HudMessage::Grant { id } => {
                 self.manage(Order::Grant { id });
             }

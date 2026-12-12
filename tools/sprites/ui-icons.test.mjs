@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { decodePng } from './png.mjs';
+import { themeIds } from './themes.mjs';
 import { buildAll, checkAll } from './ui-icons.mjs';
 
 const root = resolve(import.meta.dir, '../..');
@@ -9,6 +10,7 @@ const catalog = JSON.parse(readFileSync(resolve(root, 'items.json'), 'utf8'));
 
 test('every UI icon and item, staff, floor, and wall thumbnail is generated and non-empty', () => {
   const files = buildAll(root);
+  for (const id of themeIds) expect(files.has(`assets/thumbs/theme_${id}.png`)).toBe(true);
   for (const item of catalog.items) {
     expect(files.has(`assets/thumbs/${item.id}.png`)).toBe(true);
   }

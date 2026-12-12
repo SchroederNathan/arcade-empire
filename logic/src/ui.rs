@@ -96,6 +96,7 @@ pub enum HudMessage {
     },
     EnterTournament,
     FinishTournament,
+    SetTheme { id: String },
     Franchise,
     Travel { slot: usize, opening: bool },
     /// Records an entitlement and gives what it holds.
@@ -178,6 +179,7 @@ impl HudMessage {
             },
             ["tournament", "enter"] => Self::EnterTournament,
             ["tournament", "finish"] => Self::FinishTournament,
+            ["theme", id] => Self::SetTheme { id: (*id).to_owned() },
             ["franchise"] => Self::Franchise,
             ["branch", mode @ ("visit" | "open"), slot] => Self::Travel {
                 slot: slot.parse().ok()?,

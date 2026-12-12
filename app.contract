@@ -92,6 +92,17 @@ shape ComboRow
   discovered: bool
   active: bool
 
+shape ThemeRow
+  id: string
+  name: string
+  accent: string
+  description: string
+  cost: number
+  requirement: string
+  owned: bool
+  active: bool
+  available: bool
+
 shape FeverHud
   charge: number
   active: bool
@@ -199,6 +210,9 @@ shape Hud
   combos_total: number
   combos_active: number
   combos: ComboRow[]
+  themes: ThemeRow[]
+  theme_name: string
+  theme_games: number
   franchise: FranchiseHud
   welcome: WelcomeHud
   active_pops: number
@@ -372,6 +386,7 @@ component ArcadeEmpire
   state tab = "arcade"
   state moreInShop = false
   state manageTab = "overview"
+  state confirmTheme = ""
   state saved = "" persist
   state confirmBranch = -1
   state branch0 = "" persist
@@ -505,6 +520,7 @@ component ArcadeEmpire
 
   action show(p: string)
     confirmBranch = -1
+    confirmTheme = ""
     panel = panel == p ? "" : p
 
   action closePanel
@@ -518,7 +534,19 @@ component ArcadeEmpire
 
   action setManageTab(t: string)
     confirmBranch = -1
+    confirmTheme = ""
     manageTab = t
+
+  action pickTheme(id: string, owned: bool)
+    if owned
+      equipTheme(id)
+    else
+      confirmTheme = id
+
+  action equipTheme(id: string)
+    confirmTheme = ""
+    haptic("success")
+    postMessage(`theme ${id}`, "world")
 
   action toggleMute
     muted = not muted
@@ -901,9 +929,11 @@ component ArcadeEmpire
                   button press=setManageTab("overview") aria-pressed=(manageTab == "overview") testId="tab-manage-overview" class=PixelBtn flex=1 min-height=44 padding=6 border=(manageTab == "overview" ? "2px solid #ffd23f" : "2px solid #7c65b8") background-color=(manageTab == "overview" ? "#ffd23f" : "#23183d")
                     text "Overview" font-size=12 font-weight=800 color=(manageTab == "overview" ? "#140d24" : "#f8f5ff")
                   button press=setManageTab("combos") aria-pressed=(manageTab == "combos") testId="tab-manage-combos" class=PixelBtn flex=1 min-height=44 padding=6 border=(manageTab == "combos" ? "2px solid #ff4fd8" : "2px solid #7c65b8") background-color=(manageTab == "combos" ? "#ff4fd8" : "#23183d")
-                    text `Combos ${hud.combos_found}/${hud.combos_total}` class=Tabular font-size=12 font-weight=800 color=(manageTab == "combos" ? "#140d24" : "#f8f5ff")
+                    text "Combos" font-size=12 font-weight=800 color=(manageTab == "combos" ? "#140d24" : "#f8f5ff")
+                  button press=setManageTab("themes") aria-pressed=(manageTab == "themes") testId="tab-manage-themes" class=PixelBtn flex=1 min-height=44 padding=6 border=(manageTab == "themes" ? "2px solid #52e5ff" : "2px solid #7c65b8") background-color=(manageTab == "themes" ? "#52e5ff" : "#23183d")
+                    text "Themes" font-size=12 font-weight=800 color=(manageTab == "themes" ? "#140d24" : "#f8f5ff")
                   button press=setManageTab("franchise") aria-pressed=(manageTab == "franchise") testId="tab-manage-franchise" class=PixelBtn flex=1 min-height=44 padding=6 border=(manageTab == "franchise" ? "2px solid #6bff95" : "2px solid #7c65b8") background-color=(manageTab == "franchise" ? "#6bff95" : "#23183d")
-                    text `Branch #${hud.franchise.location}` class=Tabular font-size=12 font-weight=800 color=(manageTab == "franchise" ? "#140d24" : "#f8f5ff")
+                    text "Branch" font-size=12 font-weight=800 color=(manageTab == "franchise" ? "#140d24" : "#f8f5ff")
 
                 if manageTab == "overview"
                   column padding=7 gap=4 border-radius=4 background-color="#100c29" border="1px solid #514477"
@@ -960,6 +990,39 @@ component ArcadeEmpire
                           if c.discovered
                             text c.recipe font-size=12 color="#f8f5ff"
                           text (c.discovered ? c.bonus : c.riddle) font-size=11 color=(c.discovered ? "#6bff95" : "#cfc4ea")
+
+                if manageTab == "themes"
+                  column testId="themes-panel" gap=6
+                    row gap=6 align-items="center"
+                      column flex=1 min-width=0 gap=2
+                        text hud.theme_name testId="current-theme" font-size=15 font-weight=800 color="#52e5ff"
+                        text `${tokens(hud.golden_tokens)} · ${hud.theme_games} ${hud.theme_games == 1 ? "game" : "games"} boosted` testId="theme-boosts" class=Tabular font-size=12 font-weight=700 color="#ffd23f"
+                      if hud.theme_name != "Original"
+                        button press=equipTheme("default") testId="theme-default" class=PixelBtn min-height=44 padding=8 border="2px solid #7c65b8" background-color="#23183d"
+                          text "Use original" font-size=12 font-weight=700 color="#f8f5ff"
+                    text "Keep themes across branches and switch for free. Half your guests favor matching games. Place decor on a shared edge with no wall to earn the bonus." font-size=12 color="#cfc4ea"
+                    for t in hud.themes key=t.id
+                      column class=PixelCard padding=9 gap=6 border-width=2 border-style="solid" border-color=(t.active ? t.accent : "#4d3d7a") background-color=(t.active ? "#322059" : "#19112b")
+                        row gap=8 align-items="center"
+                          image `assets/thumbs/theme_${t.id}.png` alt="" width=38 height=38 image-rendering="pixelated"
+                          column flex=1 min-width=0 gap=3
+                            text t.name font-size=14 font-weight=800 color=t.accent
+                            if t.requirement != ""
+                              text t.requirement font-size=11 font-weight=700 color="#cfc4ea"
+                            else if not t.available
+                              text `Need ${tokens(t.cost - hud.golden_tokens)} more` font-size=11 font-weight=700 color="#ffd23f"
+                          if t.active
+                            text "EQUIPPED" font-size=11 font-weight=800 color=t.accent
+                          else if confirmTheme != t.id
+                            button press=pickTheme(t.id, t.owned) testId=`theme-${t.id}` disabled=(not t.available) aria-label=(t.owned ? `Equip ${t.name}` : `Unlock ${t.name} for ${tokens(t.cost)}`) class=PixelBtn padding=8 min-height=44 min-width=74 border-width=2 border-style="solid" border-color=(t.available ? t.accent : "#4d3d7a") background-color=(t.available ? t.accent : "#23183d")
+                              text (t.owned ? "Equip" : tokens(t.cost)) class=Tabular font-size=12 font-weight=800 color=(t.available ? "#140d24" : "#cfc4ea")
+                        text t.description font-size=12 color="#f8f5ff"
+                        if confirmTheme == t.id and not t.owned
+                          row gap=6 align-items="center"
+                            button press=pickTheme("", false) testId="theme-cancel" class=PixelBtn padding=8 min-height=44 border="2px solid #7c65b8" background-color="#23183d"
+                              text "Cancel" font-size=12 font-weight=700 color="#f8f5ff"
+                            button press=equipTheme(t.id) testId="theme-confirm" disabled=(not t.available) class=PixelBtn flex=1 padding=8 min-height=44 border="2px solid #fff3a8" background-color="#ffd23f"
+                              text `Buy & equip · ${tokens(t.cost)}` font-size=12 font-weight=800 color="#140d24"
 
                 if manageTab == "franchise"
                   column testId="franchise-panel" gap=8

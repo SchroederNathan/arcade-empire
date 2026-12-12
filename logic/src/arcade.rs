@@ -48,7 +48,7 @@ pub struct Arcade {
     pub franchise_stars: u32,
     pub stars_awarded: u32,
     pub location: u32,
-    /// Looks that the player owns, and the one in use. Nothing sells them yet.
+    /// The permanent themes the player owns, and the one in use.
     pub cosmetics: Vec<String>,
     pub equipped: String,
     pub jackpots: u32,

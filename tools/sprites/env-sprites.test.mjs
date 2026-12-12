@@ -6,6 +6,7 @@ import { generateFurnishings } from './furnishings.mjs';
 import { generateFx } from './fx.mjs';
 import { MAX_SIZE, pack, refusal } from './pack.mjs';
 import { generatePeople } from './people.mjs';
+import { generateThemes } from './themes.mjs';
 import { generateWalls } from './walls.mjs';
 import { generateWorld } from './world.mjs';
 
@@ -13,7 +14,7 @@ const catalog = JSON.parse(readFileSync(resolve(import.meta.dir, '../../items.js
 const OUTLINE = [26, 16, 38, 255];
 
 const sprites = new Map();
-for (const generate of [generateFurnishings, generateFloors, generateWalls, generatePeople, generateFx, generateWorld]) {
+for (const generate of [generateFurnishings, generateFloors, generateThemes, generateWalls, generatePeople, generateFx, generateWorld]) {
   generate((name, canvas) => {
     if (sprites.has(name)) throw new Error(`${name} is written twice`);
     sprites.set(name, canvas.image());

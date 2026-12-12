@@ -116,6 +116,8 @@ pub struct ComboState {
     pub active: Vec<ActiveCombo>,
     pub bonuses: Vec<Bonus>,
     pub hints: Vec<String>,
+    /// Games beside the equipped theme's matching decor, sorted by id.
+    pub themed: Vec<u32>,
 }
 
 impl ComboState {

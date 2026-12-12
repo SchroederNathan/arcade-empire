@@ -11,6 +11,7 @@ use crate::manage::QUICK_FIX_BELOW;
 use crate::objects::{Placed, MACHINE_LEVELS, MAX_LEVEL};
 use crate::perks::{level_of, wages, Perks};
 use crate::play;
+use crate::themes::THEMES;
 use crate::tuning::Tuning;
 use crate::ui::{Tool, Ui, TOAST_SECONDS};
 use exact_game::Data;
@@ -82,6 +83,19 @@ pub struct ComboRow {
     pub bonus: String,
     pub discovered: bool,
     pub active: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Data)]
+pub struct ThemeRow {
+    pub id: String,
+    pub name: String,
+    pub accent: String,
+    pub description: String,
+    pub cost: u32,
+    pub requirement: String,
+    pub owned: bool,
+    pub active: bool,
+    pub available: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Data)]
@@ -197,6 +211,9 @@ pub struct Hud {
     pub combos_total: u32,
     pub combos_active: u32,
     pub combos: Vec<ComboRow>,
+    pub themes: Vec<ThemeRow>,
+    pub theme_name: String,
+    pub theme_games: u32,
     pub franchise: FranchiseHud,
     pub welcome: WelcomeHud,
     pub active_pops: u32,
@@ -230,7 +247,7 @@ pub fn bonus_text(combo: &ComboDef) -> String {
     parts.join(" · ")
 }
 
-/// The names of everything that a level opens in the shop and on the staff list.
+/// The names of the items, staff, districts and themes unlocked by a level.
 pub fn unlocks_at(catalog: &Catalog, perks: &Perks, level: u32) -> String {
     let items = catalog.items.iter().map(|item| (item.unlock_level, &item.name));
     let floors = catalog.floors.iter().map(|floor| (floor.unlock_level, &floor.name));
@@ -246,6 +263,7 @@ pub fn unlocks_at(catalog: &Catalog, perks: &Perks, level: u32) -> String {
         .chain(crate::empire::DISTRICTS.iter()
             .filter(|(_, unlock, _)| *unlock == level && level > 1)
             .map(|(name, _, _)| *name))
+        .chain(THEMES.iter().filter(|theme| theme.level == level).map(|theme| theme.name))
         .collect();
     names.join(", ")
 }
@@ -284,13 +302,14 @@ pub fn welcome_tip(arcade: &Arcade, catalog: &Catalog, perks: &Perks) -> String 
     }
 }
 
-fn income_per_minute(def: &ItemDef, placed: &Placed, price_now: i64, level: u8) -> i64 {
+fn income_per_minute(arcade: &Arcade, def: &ItemDef, placed: &Placed, price_now: i64, level: u8) -> i64 {
     if placed.condition <= 0.0 || def.duration_seconds <= 0.0 {
         return 0;
     }
     let now = placed.stats();
     let then = MACHINE_LEVELS[usize::from(level.clamp(1, MAX_LEVEL)) - 1];
-    let plays = 60.0 / def.duration_seconds * then.speed * def.capacity as f32;
+    let duration = def.duration_seconds * arcade.theme_duration_mult(placed.id);
+    let plays = 60.0 / duration * then.speed * def.capacity as f32;
     (0.5 * plays * price_now as f32 * then.pay / now.pay).round() as i64
 }
 
@@ -552,7 +571,7 @@ pub fn snapshot(
             } else {
                 "idle"
             };
-            let synergies = arcade
+            let mut synergies: Vec<String> = arcade
                 .combos
                 .active
                 .iter()
@@ -565,6 +584,11 @@ pub fn snapshot(
                     None => combo.name.clone(),
                 })
                 .collect();
+            if let Some(theme) = arcade.theme().filter(|_| {
+                placed.condition > 0.0 && arcade.theme_perk(placed.id).is_some()
+            }) {
+                synergies.push(theme.name.to_owned());
+            }
             Selected {
                 id: placed.id,
                 item_id: def.id.clone(),
@@ -586,9 +610,9 @@ pub fn snapshot(
                 broken: placed.condition <= 0.0,
                 level: if def.earns() { u32::from(level) } else { 0 },
                 max_level: if def.earns() { u32::from(MAX_LEVEL) } else { 0 },
-                income_per_min: income_per_minute(def, placed, price, level),
+                income_per_min: income_per_minute(arcade, def, placed, price, level),
                 next_income_per_min: if def.earns() {
-                    income_per_minute(def, placed, price, (level + 1).min(MAX_LEVEL))
+                    income_per_minute(arcade, def, placed, price, (level + 1).min(MAX_LEVEL))
                 } else {
                     0
                 },
@@ -742,6 +766,34 @@ pub fn snapshot(
                 bonus: bonus_text(combo),
                 discovered: arcade.discovered_combos.contains(&combo.id),
                 active: arcade.combos.is_active(&combo.id),
+            })
+            .collect(),
+        theme_name: arcade.theme().map_or("Original", |theme| theme.name).to_owned(),
+        theme_games: arcade.working_theme_games() as u32,
+        themes: THEMES
+            .iter()
+            .map(|theme| {
+                let owned = arcade.owns_theme(theme);
+                let mut needs = Vec::new();
+                if !owned && arcade.level < theme.level {
+                    needs.push(format!("LV {}", theme.level));
+                }
+                if !owned && !arcade.discovered_combos.contains(theme.discovery) {
+                    if let Some(combo) = combos.get(theme.discovery) {
+                        needs.push(format!("Discover {}", combo.name));
+                    }
+                }
+                ThemeRow {
+                    id: theme.id.to_owned(),
+                    name: theme.name.to_owned(),
+                    accent: theme.accent.to_owned(),
+                    description: theme.description.to_owned(),
+                    cost: theme.cost,
+                    owned,
+                    active: owned && arcade.equipped == theme.id,
+                    available: owned || (needs.is_empty() && arcade.golden_tokens >= theme.cost),
+                    requirement: needs.join(" · "),
+                }
             })
             .collect(),
         franchise: FranchiseHud {

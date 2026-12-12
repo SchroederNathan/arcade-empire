@@ -104,7 +104,7 @@ pub enum LayoutKind {
     /// The floor, the lot or the grass of a tile.
     #[default]
     Ground,
-    /// The mat outside an entrance.
+    /// The mat outside an entrance (slot 0), or a banner (slots 1 and 2).
     Decal,
     /// A wall on one side of a tile. The slot is the side: `WALL_NORTH` to `WALL_EAST`.
     Wall,
@@ -534,6 +534,15 @@ fn glow_rgb(hex: &str) -> Option<[f32; 3]> {
     Some(Color::<3>::srgb(channel(16), channel(8), channel(0)).0)
 }
 
+/// Keep the underlying floor pattern, wall style and cabinets visible.
+fn theme_tint(accent: Option<[f32; 3]>, strength: f32) -> [f32; 4] {
+    let Some(rgb) = accent else {
+        return WHITE;
+    };
+    let [r, g, b] = rgb.map(|channel| 1.0 + (channel * 1.4 - 1.0) * strength);
+    [r, g, b, 1.0]
+}
+
 fn atlas_sprite(atlas: &Atlas, frame: &AtlasSprite, alpha: AlphaMode) -> Sprite {
     Sprite {
         anchor: Vec2::new(0.5, 0.0),
@@ -590,6 +599,7 @@ fn stands(w: &World) -> Vec<Stand> {
         })
         .collect();
     busy.sort_unstable();
+    let accent = arcade.theme().and_then(|theme| glow_rgb(theme.accent));
     arcade
         .objects
         .iter()
@@ -608,7 +618,13 @@ fn stands(w: &World) -> Vec<Stand> {
                 span: (turned.width + turned.depth) as f32,
                 front: standing.front,
                 height: standing.top().y - centre.y,
-                glow: glow_rgb(&def.glow),
+                glow: if accent.is_some() && (arcade.theme_perk(placed.id).is_some()
+                    || (def.category == "decor" && !def.glow.is_empty()))
+                {
+                    accent
+                } else {
+                    glow_rgb(&def.glow)
+                },
                 condition: placed.condition,
                 level: placed.level.clamp(1, MAX_LEVEL),
                 levels: def.earns(),
@@ -1224,6 +1240,9 @@ fn animate_objects(w: &mut World) {
         let arcade = w.resource::<Arcade>();
         let player = w.resource::<Player>();
         let ui = &player.ui;
+        let accent = arcade.theme().and_then(|theme| glow_rgb(theme.accent));
+        let base_tint = theme_tint(accent, 0.17);
+        let linked_tint = theme_tint(accent, 0.42);
         let carried = match ui.tool {
             Tool::Move { id, .. } if ui.ghost_dragging => id,
             _ => 0,
@@ -1261,8 +1280,10 @@ fn animate_objects(w: &mut World) {
                     BROKEN_TINT
                 } else if failing && (tick / 4 + id * 7) % 16 < 2 {
                     FLICKER_TINT
+                } else if arcade.theme_perk(placed.id).is_some() {
+                    linked_tint
                 } else {
-                    WHITE
+                    base_tint
                 };
                 if placed.id == carried {
                     tint[3] = CARRIED_ALPHA;
@@ -1984,6 +2005,11 @@ fn layout_wants(w: &World) -> Vec<Want> {
         return Vec::new();
     };
     let (ways, path, mats) = walkways(&arcade);
+    let theme = arcade.theme();
+    let accent = theme.and_then(|theme| glow_rgb(theme.accent));
+    let floor_tint = theme_tint(accent, 0.32);
+    let wall_tint = theme_tint(accent, 0.53);
+    let rug = theme.map(|theme| format!("themes/{}/rug", theme.id));
     let covered = arcade.objects.covered(catalog, None);
     let mut wants = Vec::new();
     let mut want = |kind: LayoutKind, tile: Tile, slot: u8, position: Vec3, sprite: Sprite| {
@@ -1996,12 +2022,16 @@ fn layout_wants(w: &World) -> Vec<Want> {
     };
     for tile in plot.tiles() {
         let name = ground_name(atlas, plot, &path, tile);
-        if let Some((at, sprite)) = tile_sprite(atlas, &name, tile, GROUND_Z) {
+        if let Some((at, mut sprite)) = tile_sprite(atlas, &name, tile, GROUND_Z) {
+            if plot.has_floor(tile) {
+                sprite.color = Color(floor_tint);
+            }
             want(LayoutKind::Ground, tile, 0, at.position, sprite);
         }
     }
     for tile in mats {
-        if let Some((at, sprite)) = tile_sprite(atlas, "world/mat", tile, DECAL_Z) {
+        let name = rug.as_deref().unwrap_or("world/mat");
+        if let Some((at, sprite)) = tile_sprite(atlas, name, tile, DECAL_Z) {
             want(LayoutKind::Decal, tile, 0, at.position, sprite);
         }
     }
@@ -2031,11 +2061,23 @@ fn layout_wants(w: &World) -> Vec<Want> {
         let hides_an_item = wall == Wall::Interior
             && !door
             && covered.binary_search(&edge.far()).is_ok();
+        sprite.color = Color(wall_tint);
         if hides_an_item {
             sprite.alpha = AlphaMode::Blend;
-            sprite.color = Color(WALL_CUTAWAY);
+            sprite.color.0[3] = WALL_CUTAWAY[3];
         }
         want(LayoutKind::Wall, tile, slot, at.position, sprite);
+        if let Some(theme) = theme.filter(|_| wall == Wall::Exterior && !door) {
+            let face = match part {
+                "back_n" if tile.x % 3 == 1 => "banner_n",
+                "back_w" if tile.y % 3 == 1 => "banner_w",
+                _ => continue,
+            };
+            let name = format!("themes/{}/{face}", theme.id);
+            if let Some((at, banner)) = tile_sprite(atlas, &name, tile, z + 0.01) {
+                want(LayoutKind::Decal, tile, slot + 1, at.position, banner);
+            }
+        }
     }
     let mut prop = |tile: Tile, name: &str| {
         let Some((at, sprite)) = prop_sprite(atlas, name, tile, 1, 1) else {
