@@ -864,6 +864,13 @@ export function buildAll(root = ROOT) {
     files.set(`assets/thumbs/${item.id}.png`, encodePng(fitThumbnail(src)));
   }
 
+  const { perks } = JSON.parse(readFileSync(resolve(root, 'perks.json'), 'utf8'));
+  for (const { id, kind } of perks) {
+    if (kind !== 'staff') continue;
+    const src = decodePng(readFileSync(resolve(root, 'art-src/people', id, 'idle.0.0.png')));
+    files.set(`assets/thumbs/staff_${id}.png`, encodePng(fitThumbnail(src)));
+  }
+
   for (const floor of catalog.floors) {
     const src = decodePng(readFileSync(resolve(root, 'art-src', `${floor.sprite}.png`)));
     files.set(`assets/thumbs/floor_${floor.id}.png`, encodePng(fitThumbnail(src)));

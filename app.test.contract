@@ -293,3 +293,52 @@ test "Small, Medium, and Large decorated test worlds load from the Start Menu an
   expect text "hud-level" == "LV 1"
   expect text "hud-tokens" == "0"
   expect text "hud-cash" == "$600"
+
+test "On a small phone the score, contract and controls stay clear of each other" on web
+  size 320x568
+  prefer prefers-reduced-motion reduce
+  clock +600
+  tap "start-preset-large"
+  clock +500
+  expect layout "hud-level" right <= layout "hud-cash" left
+  expect layout "hud-cash" right <= layout "hud-customers" left
+  expect layout "hud-tokens" right <= layout "hud-top" right
+  expect layout "goal-banner" bottom <= layout "btn-mute" top
+  expect layout "nav-build" width >= 44
+  expect layout "nav-manage" right <= 320
+  tap "nav-upgrades"
+  tap "boost-fever"
+  clock +200
+  expect tree has "fever-badge"
+  tap "upgrades-close"
+  expect tree missing "upgrades"
+
+test "Opening a drawer temporarily puts the placement controls away"
+  clock +500
+  tap "btn-play"
+  tap "nav-shop"
+  tap "shop-cabinet_retro"
+  clock +500
+  expect tree has "toolbar"
+  tap "nav-staff"
+  expect tree missing "toolbar"
+  tap "staff-close"
+  clock +500
+  expect tree has "toolbar"
+  tap "tool-confirm"
+  clock +200
+  expect text "hud-cash" == "$400"
+
+test "The placement toolbar leaves the center tile reachable in landscape" on web
+  size 568x320
+  clock +500
+  tap "btn-play"
+  tap "nav-shop"
+  clock +500
+  expect layout "shop-cabinet_retro" height >= 120
+  tap "shop-cabinet_retro"
+  clock +500
+  expect layout "toolbar" top >= layout "world" centerY
+  tap "world"
+  clock +200
+  expect text "hud-cash" == "$400"
