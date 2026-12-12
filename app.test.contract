@@ -235,10 +235,10 @@ test "The 3-lane Contracts Board opens and claiming a contract advances its lane
   clock +200
   expect text "hud-cash" == "$460"
   expect tree missing "goal-claim-0"
-  expect text "goal-title" == "Line them up: Place 2 more arcade machines"
-  expect text "goal-progress" == "0/2"
   tap "goals-close"
   expect tree missing "goals-board"
+  expect text "goal-title" == "Line them up: Place 2 more arcade machines"
+  expect text "goal-progress" == "0/2"
 
 test "Mute and camera controls are accessible on the HUD"
   clock +500
@@ -353,3 +353,54 @@ test "The Duo cover keeps the title controls clear of the side status area" on w
   expect layout "start-preset-large" bottom <= 644
   tap "btn-play"
   expect tree has "nav-shop"
+
+test "The Duo keeps the Shop and a pending placement across display changes" on web
+  size 466x678
+  prefer safe-area "0 84 34 0"
+  clock +800
+  tap "btn-play"
+  tap "nav-shop"
+  clock +500
+  expect tree missing "btn-goals-board"
+  expect layout "shop" top >= layout "hud-top" bottom
+  expect layout "shop" right <= 382
+  expect layout "nav-manage" right <= 382
+  expect tree has "shop-more"
+  resize 951x669
+  clock +500
+  expect layout "shop" top >= layout "hud-top" bottom
+  expect layout "shop" right <= layout "cam-controls" left
+  tap "shop-cabinet_retro"
+  clock +500
+  resize 466x678
+  clock +500
+  expect layout "cam-controls" bottom <= layout "world" centerY
+  expect layout "toolbar" top >= layout "world" centerY
+  expect layout "tool-done" right <= 382
+  tap "tool-confirm"
+  clock +200
+  expect text "hud-cash" == "$400"
+  expect tree has "goal-claim"
+
+test "Landscape cover controls follow the Duo status area on either side" on web
+  size 678x466
+  prefer safe-area "0 0 34 84"
+  clock +800
+  tap "btn-play"
+  clock +500
+  expect layout "btn-mute" left >= 84
+  expect layout "nav-build" left >= 84
+  tap "nav-shop"
+  clock +500
+  expect tree missing "cam-controls"
+  expect layout "shop" left >= 84
+  expect layout "shop" top >= layout "hud-top" bottom
+  expect layout "shop-cabinet_retro" bottom <= layout "shop-more" top
+  prefer safe-area "0 84 34 0"
+  clock +500
+  expect layout "shop" right <= 594
+  expect layout "nav-manage" right <= 594
+  tap "shop-close"
+  clock +500
+  expect layout "cam-zoom-in" right <= 594
+  expect tree has "btn-goals-board"
