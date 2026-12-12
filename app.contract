@@ -674,6 +674,15 @@ component ArcadeEmpire
                       text hud.combo_name font-size=16 font-weight=800 color="#ffd23f"
                       text hud.combo_bonus font-size=12 font-weight=700 color="#6bff95"
 
+            if not compactCam
+              column testId="cam-controls" align-self=(twoAcross ? "flex-start" : "flex-end") flex-direction=(wide or twoAcross ? "column" : "row") gap=6 pointer-events="none"
+                button press=run("zoom in") testId="cam-zoom-in" aria-label="Zoom in" class=PixelPanel display="flex" padding=0 width=44 height=44 align-items="center" justify-content="center" pointer-events="auto" -exact-press-scale=0.96 -exact-press-haptic="impact-light"
+                  image "assets/ui/act_zoom_in.png" alt="" width=22 height=22 image-rendering="pixelated"
+                button press=run("zoom out") testId="cam-zoom-out" aria-label="Zoom out" class=PixelPanel display="flex" padding=0 width=44 height=44 align-items="center" justify-content="center" pointer-events="auto" -exact-press-scale=0.96 -exact-press-haptic="impact-light"
+                  image "assets/ui/act_zoom_out.png" alt="" width=22 height=22 image-rendering="pixelated"
+                button press=run("recenter") testId="cam-recenter" aria-label="Center camera on arcade" class=PixelPanel display="flex" padding=0 width=44 height=44 align-items="center" justify-content="center" pointer-events="auto" -exact-press-scale=0.96 -exact-press-haptic="impact-light"
+                  image "assets/ui/act_center.png" alt="" width=22 height=22 image-rendering="pixelated"
+
           if twoAcross
             row position="absolute" top=0 left="env(viewport-segment-left 1 0)" width="env(viewport-segment-width 1 0)" box-sizing="border-box" padding-top="calc(max(env(-exact-safe-area-corners-inset-top), var(--exact-safe-area-inset-top)) + 8px)" padding-left=10 padding-right="calc(max(env(-exact-safe-area-corners-inset-right), var(--exact-safe-area-inset-right)) + 8px)" gap=6 align-items="center" justify-content="flex-end" pointer-events="none"
               if showGoal
