@@ -453,7 +453,7 @@ component ArcadeEmpire
                     row gap=4 align-items="center" animation=cashBump
                       image "assets/ui/coin.png" alt="" width=(narrow ? 16 : 21) height=(narrow ? 16 : 21) image-rendering="pixelated"
                       text money(hud.cash) testId="hud-cash" aria-live="polite" class=Display font-size=(narrow ? 22 : 28) color="#7effa2" white-space="nowrap" text-shadow="0 2px 0 #10533e"
-                    text `${hud.income < 0 ? "-" : "+"}${money(hud.income < 0 ? 0 - hud.income : hud.income)}/hr` testId="hud-income" class=Tabular font-size=(narrow ? 11 : 12) font-weight=700 color=(hud.income < 0 ? "#ff95ad" : "#ddd5ff") white-space="nowrap"
+                    text `${hud.income < 0 ? "-" : "+"}${money(hud.income < 0 ? 0 - hud.income : hud.income)}/hr` testId="hud-income" aria-label=`Net income ${formatNumber(hud.income, "decimal", 0)} dollars per hour` class=Tabular font-size=(narrow ? 11 : 12) font-weight=700 color=(hud.income < 0 ? "#ff95ad" : "#ddd5ff") white-space="nowrap"
                   column width=2 height=32 background-color="#524380"
                   column justify-content="center" gap=4
                     row gap=4 align-items="center"
