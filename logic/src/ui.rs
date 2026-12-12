@@ -94,6 +94,7 @@ pub enum HudMessage {
         kind: String,
     },
     Franchise,
+    Travel { slot: usize, opening: bool },
     /// Records an entitlement and gives what it holds.
     Grant {
         id: String,
@@ -121,6 +122,7 @@ pub enum HudMessage {
 impl HudMessage {
     /// Parses `tool place cabinet_retro`, `rotate`, `undo` and the other HUD messages.
     pub fn parse(text: &str) -> Option<Self> {
+        if text.starts_with("venue ") { return None; }
         if let Some(rest) = text.strip_prefix("load ") {
             let (now, save) = rest.split_once(' ')?;
             return Some(Self::Load {
@@ -171,6 +173,10 @@ impl HudMessage {
                 kind: (*kind).to_owned(),
             },
             ["franchise"] => Self::Franchise,
+            ["branch", mode @ ("visit" | "open"), slot] => Self::Travel {
+                slot: slot.parse().ok()?,
+                opening: *mode == "open",
+            },
             ["grant", id] => Self::Grant {
                 id: (*id).to_owned(),
             },

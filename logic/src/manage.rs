@@ -71,7 +71,7 @@ pub enum Order {
     Grant {
         id: String,
     },
-    /// Sells the arcade for stars and starts a new location.
+    /// Awards earned stars and starts a new location after archiving this venue.
     Franchise,
 }
 
@@ -136,6 +136,7 @@ impl Arcade {
         let served = def.behavior() == Some(Behavior::FoodService) && self.staff.serving(id);
         let price = def.revenue_per_use as f32
             * step
+            * if crate::empire::district(self.location) == 3 && (def.answers("sport") || def.answers("racing") || def.answers("skill")) { 1.3 } else { 1.0 }
             * placed.stats().pay
             * compound(perks, &self.perks, Effect::Revenue)
             * (1.0 + self.combos.bonus(id).pay)

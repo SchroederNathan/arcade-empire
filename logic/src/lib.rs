@@ -8,6 +8,7 @@ pub mod build;
 pub mod catalog;
 pub mod combos;
 pub mod crowd;
+pub mod empire;
 pub mod franchise;
 pub mod gesture;
 pub mod goals;
@@ -78,6 +79,8 @@ pub struct Player {
 /// What the world knows about the host's clock and the last save it sent.
 #[derive(Default, Resource)]
 pub struct Session {
+    pub portfolio: empire::Portfolio,
+    pub demo: empire::Portfolio,
     /// An in-memory checkpoint while exploring test worlds. Only career data can be persisted.
     pub career: Option<String>,
     /// The host answered `hello` with `start` or `load`.
@@ -677,7 +680,50 @@ fn keep(w: &mut World, input: &Input) {
         let mut arcade = w.resource_mut::<Arcade>();
         let mut player = w.resource_mut::<Player>();
         for text in input.messages() {
-            if let Some(HudMessage::Preset { name }) = HudMessage::parse(text) {
+            if let Some(archive) = text.strip_prefix("venue ") {
+                if let Some((slot, record)) = archive.split_once(' ') {
+                    if let Ok(slot) = slot.parse::<usize>() {
+                        if session.portfolio.store(slot, record).is_err() {
+                            player.ui.say("Unable to load a saved branch.", tick);
+                        }
+                    }
+                }
+                continue;
+            }
+            let parsed = HudMessage::parse(text);
+            let travel = match parsed {
+                Some(HudMessage::Travel { slot, opening }) => Some((slot, opening)),
+                Some(HudMessage::Franchise) => Some((1, true)),
+                _ => None,
+            };
+            if let Some((slot, opening)) = travel {
+                let now = session.clock_offset_ms + world_ms;
+                let from = empire::district(arcade.location);
+                let demo = session.career.is_some();
+                let portfolio = if demo { &mut session.demo } else { &mut session.portfolio };
+                match portfolio.travel(&mut arcade, slot, opening, now, catalog, tuning, perks) {
+                    Ok((checkpoint, message)) => {
+                        if !demo && session.known {
+                            w.emit(format!("venue {from} {checkpoint}"));
+                            w.emit(format!("save {}", save::encode(&arcade, now)));
+                            session.saved_tick = tick;
+                            session.saved_cash = arcade.cash;
+                            session.saved_dirty = arcade.dirty;
+                            session.saved_goal = arcade.board.claimed();
+                            session.saved_revision = arcade.revision;
+                        }
+                        player.ui = Ui {
+                            cheer: player.ui.cheer.counts_only(),
+                            ..Ui::default()
+                        };
+                        player.ui.say(message, tick);
+                        framed_preset = Some((presets::Preset::Starter, floor_centre(&arcade)));
+                    }
+                    Err(message) => player.ui.say(message, tick),
+                }
+                continue;
+            }
+            if let Some(HudMessage::Preset { name }) = parsed {
                 let Some(preset) = presets::Preset::parse(&name) else {
                     continue;
                 };
@@ -691,6 +737,7 @@ fn keep(w: &mut World, input: &Input) {
                     }
                     session.career = Some(checkpoint);
                 }
+                session.demo = empire::Portfolio::default();
                 let mut back = presets::build(preset, catalog, tuning, perks, combos);
                 back.revision = arcade.revision + 1;
                 back.paths_revision = back.revision;
@@ -705,7 +752,7 @@ fn keep(w: &mut World, input: &Input) {
                 continue;
             }
             let returning = text == "return career";
-            let (now_ms, loaded) = match HudMessage::parse(text) {
+            let (now_ms, loaded) = match parsed {
                 Some(HudMessage::ReturnToCareer) => {
                     let Some(checkpoint) = session.career.clone() else { continue };
                     (session.clock_offset_ms + world_ms, Some(checkpoint))
@@ -1003,10 +1050,15 @@ fn simulate(w: &mut World, beat: &mut Beat) {
     for event in events {
         match event {
             Event::LevelUp { level } => {
-                player
-                    .ui
-                    .say(format!("Level {level}! New items in the shop."), tick);
                 let unlocks = hud::unlocks_at(catalog, perks, level);
+                let toast = if level <= 10 && !unlocks.is_empty() {
+                    format!("Level {level}! New items in the shop.")
+                } else if unlocks.is_empty() {
+                    format!("Level {level}! Your arcade is growing.")
+                } else {
+                    format!("Level {level}! Unlocked {unlocks}.")
+                };
+                player.ui.say(toast, tick);
                 player.ui.cheer.level_up(level, unlocks, tick);
                 gate.fanfare(tick, &LEVEL_FANFARE);
                 effects.burst(focus, scene::SPARK_GOLD, 36);
@@ -1171,7 +1223,11 @@ fn publish(w: &World) {
         w.tick(),
         ArcadeEmpire::HZ,
     );
-    hud.testing = w.resource::<Session>().career.is_some();
+    let session = w.resource::<Session>();
+    hud.testing = session.career.is_some();
+    let portfolio = if hud.testing { &session.demo } else { &session.portfolio };
+    let now = session.clock_offset_ms + w.tick() as f64 * 1000.0 / f64::from(ArcadeEmpire::HZ);
+    hud.branches = portfolio.rows(&w.resource::<Arcade>(), now, tuning, perks);
     w.publish_record(&hud);
 }
 

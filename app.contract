@@ -101,7 +101,20 @@ shape FranchiseHud
   next_bonus_pct: number
   lifetime: number
 
+shape Branch
+  slot: number
+  name: string
+  specialty: string
+  unlock: number
+  current: bool
+  owned: bool
+  available: bool
+  level: number
+  cash: number
+  banked: number
+
 shape Hud
+  branches: Branch[]
   testing: bool
   presented: bool
   cash: number
@@ -324,6 +337,13 @@ component ArcadeEmpire
   state moreInShop = false
   state manageTab = "overview"
   state saved = "" persist
+  state confirmBranch = -1
+  state branch0 = "" persist
+  state branch1 = "" persist
+  state branch2 = "" persist
+  state branch3 = "" persist
+  state branch4 = "" persist
+  state branch5 = "" persist
   state unread = "" persist
   resource hud = exactSurface("world") as shape Hud
   resource time = exactTime() as shape Time
@@ -376,6 +396,30 @@ component ArcadeEmpire
         postMessage(`start ${round(time.epochAtZero + performanceNow())}`, "world")
       else
         postMessage(`load ${round(time.epochAtZero + performanceNow())} ${saved}`, "world")
+      if branch0 != ""
+        postMessage(`venue 0 ${branch0}`, "world")
+      if branch1 != ""
+        postMessage(`venue 1 ${branch1}`, "world")
+      if branch2 != ""
+        postMessage(`venue 2 ${branch2}`, "world")
+      if branch3 != ""
+        postMessage(`venue 3 ${branch3}`, "world")
+      if branch4 != ""
+        postMessage(`venue 4 ${branch4}`, "world")
+      if branch5 != ""
+        postMessage(`venue 5 ${branch5}`, "world")
+    else if m.startsWith("venue 0 ")
+      branch0 = m.slice(8)
+    else if m.startsWith("venue 1 ")
+      branch1 = m.slice(8)
+    else if m.startsWith("venue 2 ")
+      branch2 = m.slice(8)
+    else if m.startsWith("venue 3 ")
+      branch3 = m.slice(8)
+    else if m.startsWith("venue 4 ")
+      branch4 = m.slice(8)
+    else if m.startsWith("venue 5 ")
+      branch5 = m.slice(8)
     else if m.startsWith("save ")
       saved = m.slice(5)
     else if m == "loadfailed"
@@ -414,7 +458,17 @@ component ArcadeEmpire
     postMessage(c, "world")
     panel = ""
 
+  action branchAction(slot: number, owned: bool)
+    if owned or confirmBranch == slot
+      haptic("success")
+      postMessage(`branch ${owned ? "visit" : "open"} ${slot}`, "world")
+      confirmBranch = -1
+      panel = ""
+    else
+      confirmBranch = slot
+
   action show(p: string)
+    confirmBranch = -1
     panel = panel == p ? "" : p
 
   action closePanel
@@ -427,6 +481,7 @@ component ArcadeEmpire
     tab = t
 
   action setManageTab(t: string)
+    confirmBranch = -1
     manageTab = t
 
   action toggleMute
@@ -816,12 +871,27 @@ component ArcadeEmpire
                         image "assets/ui/crown.png" alt="" width=22 height=22 image-rendering="pixelated"
                         text `Branch #${hud.franchise.location}` class=Display font-size=22 color="#ffd23f"
                       text `${stars(hud.franchise.stars)} (+${hud.franchise.bonus_pct}%)` class=Tabular font-size=12 font-weight=800 color="#6bff95"
-                    column padding=10 gap=4 border-radius=4 background-color="#0e081a" border="1px solid #4d3d7a"
-                      text `Lifetime earnings: ${money(hud.franchise.lifetime)}` class=Tabular font-size=13 font-weight=700 color="#f8f5ff"
-                      text `Resetting now earns +${stars(hud.franchise.pending_stars)} for +${hud.franchise.next_bonus_pct}% total permanent pay.` class=Tabular font-size=12 color="#cfc4ea"
-                      text "Keeps Combo Codex, Golden Tokens, Stars, and lifetime milestones." font-size=11 color="#52e5ff"
-                    button press=runSuccess("franchise") disabled=(not canFranchise) testId="btn-franchise" class=PixelBtn width="100%" min-height=44 padding=10 border=(canFranchise ? "2px solid #9cffb8" : "2px solid #4d3d7a") background-color=(canFranchise ? "#5ee886" : "#19112b")
-                      text (canFranchise ? `Open Branch #${hud.franchise.location + 1} (+${stars(hud.franchise.pending_stars)})` : (hud.franchise.unlocked ? "Earn more lifetime cash for your next Star" : "Reach LV 10 and $150K lifetime to expand")) font-size=13 font-weight=800 color=(canFranchise ? "#140d24" : "#a89bc9")
+                    column padding=8 gap=4 border-radius=4 background-color="#0e081a" border="1px solid #4d3d7a"
+                      text `Lifetime earnings ${money(hud.franchise.lifetime)}` class=Tabular font-size=13 font-weight=700 color="#f8f5ff"
+                      text (canFranchise ? `Open a new arcade for +${stars(hud.franchise.pending_stars)} · +${hud.franchise.next_bonus_pct}% total pay` : (hud.franchise.unlocked ? "Earn more lifetime cash for another Star." : "Reach LV 10 and $150K lifetime to expand.")) font-size=12 font-weight=700 color="#ffd23f"
+                      text "Each arcade keeps its own cash, staff and layout. Visit to collect passive income. Stars, tokens, themes and the Codex travel with you." font-size=11 color="#cfc4ea"
+                    for b in hud.branches key=b.slot
+                      column class=PixelCard padding=9 gap=6 border=(b.current ? "2px solid #52e5ff" : "2px solid #4d3d7a") background-color=(b.current ? "#112943" : "#19112b")
+                        row gap=6 align-items="center"
+                          column flex=1 min-width=0 gap=3
+                            text b.name testId=`district-${b.slot}` font-size=14 font-weight=800 color=(b.current ? "#52e5ff" : "#f8f5ff")
+                            text b.specialty font-size=11 color="#cfc4ea"
+                            if b.owned
+                              text `LV ${b.level} · ${money(b.cash)}${b.banked > 0 ? " · +" + money(b.banked) + " waiting" : ""}` font-size=11 font-weight=700 color="#6bff95"
+                          if b.current
+                            text "HERE" font-size=11 font-weight=800 color="#52e5ff"
+                          else
+                            button press=branchAction(b.slot, b.owned) testId=(b.slot == 1 ? "btn-franchise" : `branch-${b.slot}`) disabled=(not b.available) class=PixelBtn min-height=44 min-width=86 padding=8 background-color=(b.available ? "#5ee886" : "#23183d") border=(b.available ? "2px solid #9cffb8" : "2px solid #4d3d7a")
+                              text (b.owned ? "Visit" : (confirmBranch == b.slot ? "Confirm" : (b.available ? "Open" : `LV ${b.unlock}`))) font-size=12 font-weight=800 color=(b.available ? "#140d24" : "#cfc4ea")
+                        if confirmBranch == b.slot
+                          text `Start ${b.name} at LV 1 with $600? You can visit your current arcade anytime.` font-size=12 font-weight=700 color="#ffd23f"
+                          button press=setManageTab("franchise") testId="cancel-branch" class=PixelBtn min-height=44 background-color="#23183d" border="2px solid #7c65b8"
+                            text "Stay here" font-size=12 font-weight=800 color="#ffffff"
 
             row testId="nav" flex-shrink=0 pointer-events="none" padding-top=2 padding-left=drawerLeft padding-right=drawerRight padding-bottom="calc(var(--exact-safe-area-inset-bottom) + 10px)" gap=8 justify-content="center"
               NavButton(label="Build", compact=compactKeys, accent="#86c3ff", icon="assets/ui/nav_build.png", id="nav-build", on=(panel == "build"), still=still, pick=show("build"))

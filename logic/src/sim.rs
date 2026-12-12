@@ -390,6 +390,7 @@ impl Arcade {
         };
         (tuning.arrivals_per_appeal * appeal * mood * drawn * fever)
             .min(self.arrivals_cap(tuning, perks) * fever)
+            * if crate::empire::district(self.location) == 5 { 1.25 } else { 1.0 }
     }
 
     /// The customers that the arcade's places hold at once.
@@ -443,6 +444,7 @@ impl Arcade {
         let plays = tuning.plays_wanted * (0.8 + 0.4 * eager);
         let richer = 1.0 + total(perks, &self.perks, Effect::Budget);
         let wallet = (average * plays).max(top as f32) * archetype.budget_mult() * richer;
+        let wallet = if crate::empire::district(self.location) == 4 { wallet * 1.3 } else { wallet };
         (wallet.round() as i64).max(tuning.base_budget)
     }
 
@@ -669,13 +671,7 @@ impl Arcade {
         }
         self.crowd.arrival_progress -= 1.0;
         let roll = dice.roll();
-        let archetype = if roll < 0.55 {
-            Archetype::Casual
-        } else if roll < 0.8 {
-            Archetype::Kid
-        } else {
-            Archetype::Pro
-        };
+        let archetype = crate::empire::visitors(self.location, roll);
         self.admit(
             archetype,
             ctx.catalog,
@@ -1253,6 +1249,7 @@ impl Arcade {
         if behavior == Some(Behavior::PrizeRedemption) && tickets > 0 {
             let value = ctx.tuning.ticket_value
                 * (1.0 + bonus.ticket_value)
+                * if crate::empire::district(self.location) == 1 { 1.25 } else { 1.0 }
                 * stats.pay
                 * if staffed { 1.0 + crate::staff::CASHIER_PAY } else { 1.0 }
                 * self.global_pay_mult();
@@ -1296,7 +1293,8 @@ impl Arcade {
             };
             self.credit_income(reason, paid, price);
             self.xp += ctx.tuning.xp_play;
-            self.hype.on_play(1.0 + bonus.hype);
+            let district_hype = if crate::empire::district(self.location) == 2 { 1.25 } else { 1.0 };
+            self.hype.on_play((1.0 + bonus.hype) * district_hype);
             events.push(Event::Paid {
                 object,
                 tile: object_at,

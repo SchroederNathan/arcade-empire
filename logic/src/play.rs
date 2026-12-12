@@ -359,16 +359,7 @@ impl Table<'_> {
                     self.feedback.push(Feedback::Boosted);
                 }
             }
-            HudMessage::Franchise => {
-                if self.manage(Order::Franchise) {
-                    let stars = self.arcade.franchise_stars;
-                    self.pick(Tool::Inspect);
-                    self.ui.say(
-                        format!("A new location opens. You hold {stars} franchise stars."),
-                        self.tick,
-                    );
-                }
-            }
+            HudMessage::Franchise | HudMessage::Travel { .. } => {}
             HudMessage::Grant { id } => {
                 self.manage(Order::Grant { id });
             }
